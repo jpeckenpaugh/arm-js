@@ -13,3 +13,6 @@
 [submodule "vendor/jpeckenpaugh.github.io"]
 	path = vendor/jpeckenpaugh.github.io
 	url = git@github.com:jpeckenpaugh/jpeckenpaugh.github.io.git
+[submodule "vendor/llw-livive-net"]
+	path = vendor/llw-livive-net
+	url = git@github.com:jpeckenpaugh/llw-livive-net.git

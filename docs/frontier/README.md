@@ -35,6 +35,7 @@ reduced copy of the original.
 | [`lodolite`](../research/2026-12-06-tiny-rs-dimensional-reduction.md) | virtual NPU, cycle-accurate | `step()` = one virtual cycle; no wall clock inside | fixed-seed test fixtures | counters, state, waves | time as tick count; wall clock only for benchmarks |
 | [`tiny-rs`](../research/2026-12-06-tiny-rs-dimensional-reduction.md) | TINY 2.1 model organism | none/static; greedy | DOS `rand()` for creativity; Rust argmax | terminal output, state, confidence, layers | model-organism reduction; differential oracle |
 | [`jpeckenpaugh.github.io`](../research/2026-12-06-output-parity-python-rust.md) | Python TUI → Rust slice | freeze clock; actor warmup; no-blink | parity fixtures (`--parity`) | PTY + pyte frames; class/span/bbox diffs | output parity; pin time/random; isolate layers |
+| [`LodaLiteWeb`](https://github.com/jpeckenpaugh/llw-livive-net) | self-describing browser TTY appliance | logical clock/ticks | no ambient entropy in core | manifest, help, manual, screen, report, provenance | the machine emits its own contract/manual; hosts adapt, not invent |
 | [`LLM determinism probe`](../research/2026-12-06-llm-determinism.md) | problem-space framing | run manifest + replay | seed/stream key; replay vs independent | R0–R4 levels; logits/tokens/text | bisect state → compute → sampling → harness |
 | [`entangled time/random`](../research/2026-12-06-entangled-time-random.md) | design note | Start + ticks | shared stream key vs distinct keys | trace/commitment | entangled = must agree; diverging = independence policy |
 
@@ -108,6 +109,7 @@ reduced copy of the original.
 | `vendor/lodolite-livive-net` | `273399f` | virtual-cycle NPU; time = `step()` count |
 | `vendor/tiny-rs-livive-net` | `29f259a` | TINY 2.1 model organism; DOS vs Rust greedy A/B |
 | `vendor/jpeckenpaugh.github.io` | `1b676e5` | Python TUI → Rust output-parity capture/diff method |
+| `vendor/llw-livive-net` | `460efb6` | LodaLiteWeb: generated contract, help/manual, report, provenance |
 | `js/simpleterm` | `a60b96c` | terminal front-end submodule (not a research artifact) |
 
 ## Open questions that would revise this map
