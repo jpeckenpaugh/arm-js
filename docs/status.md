@@ -1,7 +1,8 @@
 # Status
 
-As of **2026-12-05**, working tree based on upstream `5afce12`.
-Local changes are not yet committed.
+As of **2026-12-06**, local work is based on upstream `5afce12` and is
+committed on `master` (fork: `jpeckenpaugh/arm-js`). The 2026-12-06 session was
+documentation/research only; code state matches the 2026-12-05 eval snapshot.
 
 ## Ready / verified
 
@@ -25,7 +26,9 @@ Local changes are not yet committed.
 Latest durable snapshots:
 
 - [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md)
+- [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md)
 - [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md)
+- [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
 
 ## Blocked / known defects
 
