@@ -189,11 +189,12 @@ function VirtioVring(memctlr, mmio) {
 VirtioVring.prototype.get_desc = function(index) {
     var addr = this.get_desc_addr() + index * 16;
     var memctlr = this.memctlr;
+    // virtio spec: addr[8], len[4], flags[2], next[2]
     return {
         addr: memctlr.ld_word_fast(addr),
         len: memctlr.ld_word_fast(addr + 8),
-        next: memctlr.ld_halfword_fast(addr + 12),
-        flags: memctlr.ld_halfword_fast(addr + 14),
+        flags: memctlr.ld_halfword_fast(addr + 12),
+        next: memctlr.ld_halfword_fast(addr + 14),
     };
 };
 
@@ -202,8 +203,8 @@ VirtioVring.prototype.fill_desc = function(index, descaddr, len, next, flags) {
     var memctlr = this.memctlr;
     memctlr.st_word_fast(addr, descaddr);
     memctlr.st_word_fast(addr + 8, len);
-    memctlr.st_halfword_fast(addr + 12, next);
-    memctlr.st_halfword_fast(addr + 14, flags);
+    memctlr.st_halfword_fast(addr + 12, flags);
+    memctlr.st_halfword_fast(addr + 14, next);
 };
 
 VirtioVring.prototype.consume_desc = function(desc_idx, desc_len) {
@@ -218,7 +219,7 @@ VirtioVring.prototype.consume_desc = function(desc_idx, desc_len) {
 
 VirtioVring.prototype.notify_callback = function(index) {
     //this.dump_ring();
-    return this._notify_callback(this.get_desc(index));
+    return this._notify_callback(this.get_desc(index), index);
 };
 
 VirtioVring.prototype.set_notify_callback = function(cb) {
@@ -311,62 +312,171 @@ function Virtio9P(memctlr, vring) {
     this.vring.set_notify_callback(this.receive_request.bind(this));
 }
 
-Virtio9P.prototype.receive_request = function(desc) {
-    var memctlr = this.memctlr;
-    var addr = desc.addr;
-
-    var bytes = [];
-    var len = this.net9p.get_header_size();
-    for (var i=0; i < len; i++) {
-        bytes.push(memctlr.ld_byte_fast(addr + i));
+Virtio9P.prototype._desc_chain = function(head_index, head_desc) {
+    var chain = [];
+    var idx = head_index;
+    var d = head_desc;
+    for (var n = 0; n < 256; n++) {
+        chain.push({ index: idx, desc: d });
+        if (!(d.flags & 1))  // VIRTQ_DESC_F_NEXT
+            break;
+        idx = d.next;
+        d = this.vring.get_desc(idx);
     }
-    var header = this.net9p.unmarshal_header(bytes);
-    //display.log("size=" + header.size + ", id=" + header.id + ", tag=" + header.tag.toString(16));
+    return chain;
+};
 
-    addr += len;
-    var remained = desc.len - len;
-    var next_data = function() {
-        if (remained-- > 0)
-            return memctlr.ld_byte_fast(addr++);
-        else
-            return null;
+Virtio9P.prototype.receive_request = function(desc, head_index) {
+    var memctlr = this.memctlr;
+    if (head_index === undefined)
+        head_index = 0;
+
+    var chain = this._desc_chain(head_index, desc);
+    var readable = [];
+    var writable = [];
+    var first_write = null;
+    var total_readable = 0;
+    for (var c = 0; c < chain.length; c++) {
+        var item = chain[c];
+        if (item.desc.flags & 2) { // VIRTQ_DESC_F_WRITE
+            if (first_write === null)
+                first_write = item.index;
+            writable.push(item);
+        } else if (first_write === null) {
+            readable.push(item);
+            total_readable += item.desc.len;
+        }
+    }
+
+    var read_readable = function(off, n) {
+        var out = [];
+        var skip = off;
+        for (var r = 0; r < readable.length && out.length < n; r++) {
+            var d = readable[r].desc;
+            if (skip >= d.len) {
+                skip -= d.len;
+                continue;
+            }
+            var take = Math.min(n - out.length, d.len - skip);
+            for (var j = 0; j < take; j++)
+                out.push(memctlr.ld_byte_fast(d.addr + skip + j));
+            skip = 0;
+        }
+        return out;
     };
 
-    var reply = this.net9p.proto[header.id](header.id, header.tag, next_data);
-    if (reply) {
-        desc = this.vring.get_desc(1);
-        if (reply.length > desc.len)
-            abort("reply too long: " + reply.length + " > " + desc.len);
-        addr = desc.addr;
-        for (var i=0; i < reply.length; i++)
-            memctlr.st_byte_fast(addr + i, reply[i]);
-        this.vring.consume_desc(0, reply.length);
+    var trace = (typeof process !== 'undefined' && process.env && process.env.HEADLESS_9P_TRACE);
+    var hdr = read_readable(0, 7);
+    if (hdr.length < 7)
+        abort("9p: short request header");
+    var size = (hdr[0] | (hdr[1] << 8) | (hdr[2] << 16) | (hdr[3] << 24)) >>> 0;
+    var id = hdr[4];
+    var tag = hdr[5] | (hdr[6] << 8);
+    var header = { size: size, id: id, tag: tag };
 
-        // Reply data is ready. Issue interrupt
-        return true;
-    } else {
-        return false;
+    // TWRITE is special: the header is 23 bytes and the payload is carried
+    // separately (zero-copy readable descriptors). The 9P `size` field may
+    // cover only the header, so use the count field at offset 19.
+    var needed = size;
+    var count = 0;
+    if (id === 118) {
+        var cb = read_readable(19, 4);
+        if (cb.length === 4) {
+            count = (cb[0] | (cb[1] << 8) | (cb[2] << 16) | (cb[3] << 24)) >>> 0;
+            needed = 23 + count;
+        }
     }
+    if (needed < 7)
+        needed = 7;
+    if (needed > total_readable) {
+        if (trace)
+            process.stderr.write("[9p-trace] truncation: needed=" + needed
+                + " readable=" + total_readable + "\n");
+        needed = total_readable;
+    }
+
+    var frame = new Array(needed);
+    var pos = 0;
+    for (var r = 0; r < readable.length && pos < needed; r++) {
+        var d = readable[r].desc;
+        for (var j = 0; j < d.len && pos < needed; j++)
+            frame[pos++] = memctlr.ld_byte_fast(d.addr + j);
+    }
+    while (pos < needed)
+        frame[pos++] = 0;
+
+    // Patch the 9P size field so the engine sees a complete message.
+    frame[0] = needed & 0xff;
+    frame[1] = (needed >>> 8) & 0xff;
+    frame[2] = (needed >>> 16) & 0xff;
+    frame[3] = (needed >>> 24) & 0xff;
+
+    // Keep the Rust9p adapter's view of the frame in sync with the
+    // reconstructed zero-copy request.
+    this.net9p.last = { size: needed, id: id, tag: tag };
+
+    if (trace) {
+        var chain_str = "";
+        for (var t = 0; t < chain.length; t++)
+            chain_str += chain[t].index + "{len=" + chain[t].desc.len
+                + ",fl=" + chain[t].desc.flags + ",nx=" + chain[t].desc.next + "} ";
+        process.stderr.write("[9p-trace] req id=" + id + " tag=" + tag.toString(16)
+            + " size=" + size + " needed=" + needed + " count=" + count
+            + " head=" + head_index + " first_write=" + first_write
+            + " chain=[" + chain_str + "]\n");
+    }
+
+    // Remember the reply destination for the legacy async Net9p path.
+    this._reply_start = first_write;
+    this._head_index = head_index;
+
+    var off = 7;
+    var next_data = function() {
+        return off < needed ? frame[off++] : null;
+    };
+
+    var reply = this.net9p.proto[id](id, tag, next_data);
+    if (reply) {
+        this._write_reply(reply, first_write, head_index);
+        return true;
+    }
+    return false;
+};
+
+/*
+ * Write a reply across the device-writable descriptor chain starting at
+ * start_index. Linux uses scatter/gather: the first writable descriptor is
+ * the 9P reply header, followed by payload descriptors.
+ */
+Virtio9P.prototype._write_reply = function(reply, start_index, head_index) {
+    var memctlr = this.memctlr;
+    if (start_index === undefined || start_index === null)
+        start_index = 1;
+    if (head_index === undefined)
+        head_index = 0;
+
+    var chain = this._desc_chain(start_index, this.vring.get_desc(start_index));
+    var capacity = 0;
+    var i;
+    for (i = 0; i < chain.length; i++) {
+        if (!(chain[i].desc.flags & 2))
+            abort("9p: non-writable reply descriptor");
+        capacity += chain[i].desc.len;
+    }
+    if (reply.length > capacity)
+        abort("9p reply too long: " + reply.length + " > " + capacity);
+
+    var pos = 0;
+    for (i = 0; i < chain.length && pos < reply.length; i++) {
+        var d = chain[i].desc;
+        for (var j = 0; j < d.len && pos < reply.length; j++)
+            memctlr.st_byte_fast(d.addr + j, reply[pos++]);
+    }
+    this.vring.consume_desc(head_index, reply.length);
 };
 
 Virtio9P.prototype.send_reply = function(reply) {
-    var memctlr = this.memctlr;
-    var idx = 1;
-    var desc = this.vring.get_desc(idx);
-    var addr = desc.addr;
-    var rest = desc.len;
-    offset = 0;
-    for (var i=0; i < reply.length; i++, offset++, rest--) {
-        if (rest <= 0) {
-            idx += 1;
-            desc = this.vring.get_desc(idx);
-            addr = desc.addr;
-            rest = desc.len;
-            offset = 0;
-        }
-        this.memctlr.st_byte_fast(addr + offset, reply[i]);
-    }
-    this.vring.consume_desc(0, reply.length);
+    this._write_reply(reply, this._reply_start, this._head_index);
     this.vring.kick();
 };
 
