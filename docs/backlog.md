@@ -1,8 +1,8 @@
 # Backlog and sprint plan
 
 **Owner:** Project Manager (agent)
-**Last updated:** 2026-12-05
-**Base:** upstream `5afce12` + uncommitted local work
+**Last updated:** 2026-12-06
+**Base:** upstream `5afce12` + committed local work on `master`
 
 ## Objectives (ordered)
 
@@ -87,23 +87,24 @@ behavior changes.
 ### Sprint 1 — Unblock (B05–B08)
 
 Gate: `sleep 1` works; guest writes 64 B–4 KiB and 1 MiB to `/v9fs` with
-byte-identical host content; no oops; the three destructive skips are removed.
+byte-identical host content; no oops. B05/B06/B07 checks pass; only the
+expensive large-seek scenario remains skipped.
 
 Status (2026-12-06): **B05, B06, B07, B08 done.** B05 was a CPU-coprocessor
 trap issue (FPA/NWFPE) plus an `LDRT` writeback bug, not a frozen clocksource;
-`sleep` returns and the skip is removed. The only timer-side debt is the
-non-deterministic SP804 `setTimeout` staircase, tracked as a follow-up.
+`sleep` returns and the skip is removed. The SP804 now derives a free-running
+counter from `System.now_ns()` and supports `HEADLESS_DETERMINISTIC_TIME=1`;
+see `results/2026-12-06-b05-free-running-clock.md`.
 
 ### Sprint 2 — Capability (B09–B12)
 
 Gate: executable payloads from `/v9fs`; ARM test corpus passes; QEMU
 differential (at least payload-level) passes; expanded guest workloads pass.
 
-Status (2026-12-06): **B09 and B12 done** (host scripts execute; 45+ guest
-checks). **B10/B11 are unblocked** — Docker plus container network were
-verified; `python:3.12-slim` + `gcc-arm-linux-gnueabi` + `qemu-user` work, so
-a static ARM corpus and a `qemu-arm` user-mode differential oracle are
-available. B13 remains the next browser/async item.
+Status (2026-12-06): **B09 and B12 done** (host scripts execute; 46 guest
+checks). **B10/B11 are done** — 13 static ARM payloads pass against the
+`qemu-arm` user-mode differential oracle. B13 remains the next browser/async
+item.
 
 ### Sprint 3 — Browser/async (B13–B15)
 
@@ -344,12 +345,12 @@ You are implementing <ID> from docs/backlog.md.
 
 ## Risks
 
-- **B05/B06/B07 may be deeper than the 9P/JS layer** (CPU decode, MMU,
-  user-copy). Timebox them; document before proceeding.
-- **Wall-clock timers** make traces nondeterministic; B03 must normalize or
-  virtualize before golden tests are trustworthy.
-- **Docker/browser automation** may need network/tools; B10/B11/B14/B15 can
-  become `blocked-external`.
+- **Resolved blockers are regression-sensitive.** B05/B06/B07/B10/B11 now pass;
+  keep their tests and payloads as gates rather than re-litigating them.
+- **Wall-clock timers** still make traces nondeterministic unless
+  `HEADLESS_DETERMINISTIC_TIME=1` or normalized.
+- **Browser automation** may need network/Playwright; B14/B15 can become
+  `blocked-external`. B10/B11 are done.
 - **Rust CPU port scope** (B16–B19) is large; each item may need splitting.
   Keep the JS oracle and differential tests as the source of truth.
 - **Guest test constraints**: no `$((...))`, 34 applets, no RTC/network;

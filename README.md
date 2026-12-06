@@ -55,7 +55,7 @@ Upstream links:
 | Headless boot to `~ #` | Works |
 | Rust 9P engine + wasm bridge | Works; 2 KiB/10 KiB/1 MiB guest writes verified |
 | Host `/v9fs` share | Works in the headless harness |
-| Automated eval | Works; last recorded: 22 unittest tests (20 pass, 2 skipped), 45/45 guest checks |
+| Automated eval | Works; last recorded: 21 unittest tests (20 pass, 1 skipped), 46/46 guest checks |
 | Legacy browser demo | Historical; browser 9P/save-restore depend on the removed Chrome File System API |
 | ARMv6 + Linux 3.10 Rust initiative | Proposal only; M0 oracle gate not passed |
 

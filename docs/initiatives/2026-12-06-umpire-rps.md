@@ -1,7 +1,7 @@
 # UMPIRE — deterministic RPS authority (RPS-0)
 
 **Status:** design/proposal. No implementation yet.
-**Submodule:** `vendor/umpire-livive-net` at `20a9fa5`
+**Submodule:** `vendor/umpire-livive-net` at `b4287c3`
 **Canonical design:** [umpire-livive-net/docs/DESIGN.md](https://github.com/jpeckenpaugh/umpire-livive-net/blob/main/docs/DESIGN.md)
 **Context/lineage:** [umpire-livive-net/docs/CONTEXT.md](https://github.com/jpeckenpaugh/umpire-livive-net/blob/main/docs/CONTEXT.md)
 
@@ -26,7 +26,7 @@ Tagline: **the rules own the game; clients only play.**
 - It separates **authority** (`umpire-core`) from **wasm/native builds** and
   **host clients**, so we can test the core natively and the ABI through wasm.
 - It demonstrates **replay vs entangled vs diverging** with seeds/stream keys,
-  without needing the ARM guest or the unresolved timer path.
+  without needing the ARM guest or the emulator timer path.
 - It is a clean place to develop client examples, golden transcripts, and
   conformance tests before applying them to the emulator/LLM work.
 
@@ -48,7 +48,7 @@ Tagline: **the rules own the game; clients only play.**
 
 - Signed sandbox/witness.
 - ARM guest/Linux integration, 9P, side-cars.
-- Animation/timers/B05.
+- Animation/timers (RPS-0 is input/event only).
 - Remote broker/anticheat.
 - Performance claims.
 

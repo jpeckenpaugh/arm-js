@@ -59,8 +59,10 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
   `9pnet_virtio: no channels available` is expected there.
 - The guest busybox `ash` has **no `$((...))` arithmetic**. Guest scripts must
   use applets and `[ ]` numeric tests.
-- `sleep 1` currently stops the emulator (`MCR p1`). Do not add `sleep` to
-  default evals. See `docs/known-issues.md`.
+- B05/`sleep` is resolved (FPA/NWFPE plus `LDRT` writeback). `sleep 1` returns
+  and is in the guest eval. The SP804 now has a free-running clock and a
+  deterministic mode; see `docs/known-issues.md` and
+  `docs/results/2026-12-06-b05-free-running-clock.md`.
 - Guest writes to `/v9fs` are fixed up to at least 1 MiB (virtio descriptor
   chain fix). The virtio used-ring index wraps modulo `QueueNum`; without it,
   multi-MiB `/v9fs` reads corrupt adjacent guest memory (KI-8, fixed).

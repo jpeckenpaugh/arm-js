@@ -1,5 +1,10 @@
 # 2026-12-06 — frontier docs, submodules, ARMv6 initiative
 
+> **Superseded (later 2026-12-06):** B05/KI-1, KI-8, and B10/B11 are now
+> resolved. Current eval: **21 unittest tests (20 pass, 1 skipped), 46/46
+> guest checks, 3 external checks**. See `docs/status.md` and the B05/KI-1
+> results. This file is a historical snapshot.
+
 **Purpose:** durable handoff snapshot for the documentation/research work added
 on 2026-12-06. This session was docs/submodules only; no emulator code changed.
 
@@ -33,13 +38,14 @@ on 2026-12-06. This session was docs/submodules only; no emulator code changed.
 
 ## Current project state
 
-- Code state is unchanged since the 2026-12-05 eval snapshot: **22 unittest
-  tests (20 pass, 2 skipped), 15 Rust tests, 45/45 guest checks**.
-- **B05 (`sleep`/timer) remains blocked.** The next high-value work is still the
-  virtual clock/timer deadline model, not a second emulator.
+- Code state at capture: **22 unittest tests (20 pass, 2 skipped), 15 Rust
+  tests, 45/45 guest checks**. This is historical; current is 21/20/1 and
+  46/46.
+- At capture, **B05 (`sleep`/timer) was still blocked**; it was resolved later.
 - **B06/B07/B08/B09/B12 are done** (9P write fix, fuzz guards, executable mode
   bits, workload expansion).
-- **B10/B11 are blocked-external** (ARM/QEMU toolchain).
+- At capture, **B10/B11 were blocked-external**; both were completed later
+  (13-payload corpus + `qemu-arm` differential).
 - The ARMv6/3.10 initiative is a **proposal**, not started. Both the
   conservative and theorist reviews recommend an M0 oracle gate before code.
 

@@ -26,8 +26,8 @@ coverage tooling in detail.
 1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — **11 protocol tests**.
 2. `node misc/rust9p-selftest.js` — **15 synthetic 9P checks**.
 3. `node misc/virtio-usedring-test.js` — virtio used-ring wrap/no-overrun test.
-3. `python3 -m unittest discover -s eval -p 'test_*.py' -v`:
-   - `test_boot.py` — one boot + 45 guest `RESULT` checks
+4. `python3 -m unittest discover -s eval -p 'test_*.py' -v`:
+   - `test_boot.py` — one boot + 46 guest `RESULT` checks
    - `trace_test.py` — deterministic early-boot golden trace (3 tests)
    - `coverage_test.py` — instruction coverage report (3 tests)
    - `test_forensics.py` — crash-report formatting (11 tests)
@@ -35,18 +35,18 @@ coverage tooling in detail.
 ## Expected result
 
 ```text
-Ran 22 tests in ~7.5s
-OK (skipped=2)
-[eval] mode=all checks=3(0 failed) tests=22 passed=20 failed=0 skipped=2 errors=0
+Ran 21 tests in ~7.5s
+OK (skipped=1)
+[eval] mode=all checks=3(0 failed) tests=21 passed=20 failed=0 skipped=1 errors=0
 ```
 
 The ~70 s boot happens in `setUpModule`, outside unittest's per-test timer.
 
 Skipped:
 
-- `test_sleep` — KI-1 (`sleep` never expires; B05 blocked)
 - `test_large_9p_seek` — expensive in the boot suite; the used-ring wrap that
-  caused it is covered by `misc/virtio-usedring-test.js` in the fast checks
+  caused it is covered by `misc/virtio-usedring-test.js` in the fast checks.
+  KI-8 is fixed; this is a runtime-cost skip, not a defect.
 
 ## Guest checks
 
@@ -76,11 +76,11 @@ Skipped:
 Constraints of this image:
 
 - No `$((...))` arithmetic in the guest shell.
-- Avoid `sleep` (KI-1).
+- `sleep` works; keep timing tests bounded.
 - 34 busybox applets only; no `grep`, `sed`, `awk`, `dd`, `md5sum`, `seq`.
-- Large `/v9fs` reads/`tail` now work (KI-8 fixed), but keep them out of the
-  default suite: they add minutes of emulated I/O. Use the fast used-ring test
-  for the ring-wrap regression.
+- Large `/v9fs` reads/`tail` work (KI-8 fixed), but keep the expensive seek
+  scenario out of the default suite. Use the fast used-ring test for the
+  ring-wrap regression.
 
 ### Host/protocol-side
 

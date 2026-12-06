@@ -1,15 +1,12 @@
 # HANDOFF — 2026-12-06
 
-> **Update (2026-12-06, later session): B05 / KI-1 is RESOLVED.** The `sleep`
-> failure was not the timer: guest busybox is an FPA build, and arm-js killed
-> the host loop on the guest's CP1 trap instead of taking the undefined-
-> instruction vector. `ldrt_a1` also dropped the post-indexed writeback NWFPE
-> depends on. `sleep` now returns; `test_sleep` is unskipped. See
-> `docs/results/2026-12-06-ki1-sleep-fixed.md` and
-> `docs/results/2026-12-06-b05-timer-probe.md`. B10/B11 are also unblocked
-> (Docker + `gcc-arm-linux-gnueabi` + `qemu-user` verified). The B05 guidance
-> below is historical; the remaining time debt is the deterministic SP804
-> virtual clock, not `sleep` itself.
+> **Update (2026-12-06, later session): B05/KI-1 and the SP804 time model are
+> resolved.** `sleep` was FPA/NWFPE plus a missing `LDRT` writeback, not a
+> frozen clocksource. The SP804 now derives a free-running counter from
+> `System.now_ns()` and supports `HEADLESS_DETERMINISTIC_TIME=1`. B10/B11 are
+> done (13-payload corpus + `qemu-arm` differential). See
+> `docs/results/2026-12-06-ki1-sleep-fixed.md`,
+> `docs/results/2026-12-06-b05-free-running-clock.md`, and `docs/status.md`.
 
 This is the “last day on the job” manual. The chat is disposable; this file and
 `docs/` are the durable memory. If you only have ten minutes, read this and
@@ -20,9 +17,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 1. **Ground truth lives in the repo, not in the conversation.** Run the tests,
    read `docs/status.md`, `docs/backlog.md`, `docs/known-issues.md`, and
    `git log`. Research notes are probes, not claims.
-2. **The load-bearing blocker is B05: `sleep`/timer.** Timer IRQs are delivered
-   and EOI’d, but the guest’s sleep clock never expires. Do not start a second
-   emulator to avoid it.
+2. **B05/KI-1 is resolved; the next work is B13/B16.** The timer is now a
+   free-running/deterministic model. Do not start a second emulator as a
+   detour.
 3. **The ARMv6/3.10 initiative is a proposal, not a project.** The M0 oracle
    gate comes first; QEMU likely has no PB1176. Read
    `docs/initiatives/2026-12-06-armv6-linux310-rust.md` and
@@ -49,7 +46,7 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU likely has no
   PB1176. (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved;
-  SP804 time is coarse/nondeterministic, not broken.)
+  SP804 has a free-running clock and a deterministic mode.)
 - **Submodules:** pinned in `.gitmodules` and `.git/` gitlinks. A fresh clone
   needs `git submodule update --init --recursive`.
 
@@ -92,8 +89,8 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 2. Read `HANDOFF.md`, `docs/frontier/README.md`, `docs/status.md`,
    `docs/backlog.md`, `docs/known-issues.md`.
 3. Run `./eval.sh --fast`; run `./eval.sh` if changing behavior.
-4. If touching the emulator: start with B05 (virtual clock/timer deadlines),
-   not a new target.
+4. If touching the emulator: B05 is resolved; start with B13 (async/OPFS) or
+   B16–B20 (Rust core).
 5. If touching ARMv6: do **M0 only** — establish a reference PB1176/3.10 armel
    boot or explicitly re-scope. Do not write the Rust core before M0 passes.
 
@@ -102,8 +99,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 - Don’t treat research notes, analogies, or reviews as facts; they are scaffolds.
 - Don’t use `setTimeout`/`Date.now()` as guest time; model time as
   `Start + ticks` and deadlines.
-- Don’t start a second emulator because B05 is hard.
-- Don’t delete skipped tests; they are documented defects (KI-1).
+- Don’t start a second emulator as a detour; B05 is resolved.
+- Don’t delete the remaining expensive skip (`test_large_9p_seek`); KI-8 is
+  fixed and covered by `misc/virtio-usedring-test.js`.
 - Don’t revert the virtio chain fix, the 9P mode bits, or port 8181 in
   `misc/simple-http-server.rb` without a reason.
 - Don’t claim determinism from `no_std`, a seed, or temperature 0.

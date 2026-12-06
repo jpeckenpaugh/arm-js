@@ -24,7 +24,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |
-| SP804 timer clock | corrected from 100 kHz to 1 MHz |
+| SP804 timer clock | free-running from `System.now_ns()`; 1 MHz; `HEADLESS_DETERMINISTIC_TIME=1` mode |
 
 Latest durable snapshots:
 

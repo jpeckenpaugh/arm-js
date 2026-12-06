@@ -30,7 +30,7 @@ reduced copy of the original.
 
 | Artifact | What it is | Time model | Entropy model | Observation | Durable lesson |
 |---|---|---|---|---|---|
-| **arm-js / this repo** | ARMv7 emulator + Rust 9P + eval | host `setTimeout` + guest timer (B05 unresolved) | none/external not yet modeled | UART, eval, traces | externalize time; timer deadlines in virtual cycles |
+| **arm-js / this repo** | ARMv7 emulator + Rust 9P + eval | free-running SP804 from `System.now_ns()`; optional deterministic mode | none/external not yet modeled | UART, eval, traces | time is explicit; B05/KI-1 resolved; keep deadlines in virtual cycles |
 | [`wasm-fb` time model](../research/2026-12-06-wasm-fb-time-model.md) | deterministic `no_std` appliance | host-injected `app_set_time`; trajectory virtual time | host `Date` vs pinned trajectory | framebuffer/ABI; state fields | time is input; avoid `pumpClock` wall-clock for guest time |
 | [`lodolite`](../research/2026-12-06-tiny-rs-dimensional-reduction.md) | virtual NPU, cycle-accurate | `step()` = one virtual cycle; no wall clock inside | fixed-seed test fixtures | counters, state, waves | time as tick count; wall clock only for benchmarks |
 | [`tiny-rs`](../research/2026-12-06-tiny-rs-dimensional-reduction.md) | TINY 2.1 model organism | none/static; greedy | DOS `rand()` for creativity; Rust argmax | terminal output, state, confidence, layers | model-organism reduction; differential oracle |
@@ -86,8 +86,9 @@ reduced copy of the original.
 
 ## Reading paths
 
-- **“Why doesn’t arm-js sleep/timer work?”**
-  [`backlog.md`](../backlog.md) B05 → [`wasm-fb` time](../research/2026-12-06-wasm-fb-time-model.md)
+- **“How does arm-js time work?”**
+  [`results/2026-12-06-b05-free-running-clock.md`](../results/2026-12-06-b05-free-running-clock.md)
+  → [`wasm-fb` time](../research/2026-12-06-wasm-fb-time-model.md)
   → this map → [`known-issues.md`](../known-issues.md) KI-1.
 - **“How should random/entropy work?”**
   [`entangled time/random`](../research/2026-12-06-entangled-time-random.md)
@@ -111,7 +112,7 @@ reduced copy of the original.
 | `vendor/tiny-rs-livive-net` | `29f259a` | TINY 2.1 model organism; DOS vs Rust greedy A/B |
 | `vendor/jpeckenpaugh.github.io` | `1b676e5` | Python TUI → Rust output-parity capture/diff method |
 | `vendor/llw-livive-net` | `460efb6` | LodaLiteWeb: generated contract, help/manual, report, provenance |
-| `vendor/umpire-livive-net` | `20a9fa5` | UMPIRE: deterministic RPS authority; RPS-0 design/context |
+| `vendor/umpire-livive-net` | `b4287c3` | UMPIRE: deterministic RPS authority; RPS-0 design/context |
 | `js/simpleterm` | `a60b96c` | terminal front-end submodule (not a research artifact) |
 
 ## Open questions that would revise this map

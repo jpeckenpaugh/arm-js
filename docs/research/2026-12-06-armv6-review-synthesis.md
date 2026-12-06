@@ -5,6 +5,11 @@
 **Method:** two independent read-only sub-agent reviews — one conservative
 systems engineer, one theory-oriented reviewer.
 
+> **Update (2026-12-06, later session):** B05/KI-1 and the SP804 time model are
+> resolved; B10/B11 are done (13-payload corpus + `qemu-arm` differential). The
+> ARMv6 M0/oracle analysis below remains current, but the “B05 remains
+> broken” and “attack B05 first” lines are historical.
+
 ## Consensus
 
 Both reviewers reject launching the initiative **as written** and converge on a
@@ -18,7 +23,7 @@ bounded, gated M0 spike.
 | arm-js parity is confounded | different kernel/config/board/CPU; not a fidelity oracle for the Rust core | only the PB1176 reference is the fidelity oracle; arm-js is a regression check |
 | Side-cars need discipline | start minimal; avoid a second OS | specify mailbox/algebra/ownership; entropy denial at M0; normalization as oracle spec |
 | 9P/eval gap | M5 shell tests depend on `/v9fs`; PB1176 has no virtio-mmio | storage deferred but tests depend on it |
-| Mainline risk | high opportunity cost; B05 remains broken | durable yield is the method/interface algebra, not the v6 core |
+| Mainline risk | high opportunity cost; B05 was broken at review time (now resolved) | durable yield is the method/interface algebra, not the v6 core |
 
 ## Where they differ
 
@@ -37,7 +42,7 @@ bounded, gated M0 spike.
    ATAGS) reference, M0 fails; choose real hardware, ARMv6K EB MPCore, BCM2835
    (with a kernel-version change), or stop.
 3. **P0:** extract the virtual clock/timer deadline model into arm-js and
-   attack B05 first.
+   attack B05 first (done later: B05/KI-1 resolved).
 4. **P1:** if the Rust core is the goal, build it against the existing vexpress
    ARMv7 oracle first (B16–B20), then add ARMv6 as a second backend.
 5. **P1:** make explicit: `advance(n) ≡ n·step`; WFI stutter equivalence; IRQ
