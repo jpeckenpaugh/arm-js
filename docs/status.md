@@ -21,7 +21,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
-| UMPIRE guest client | `misc/umpire-guest-demo.py` → canonical match to `expected/basic.events` |
+| UMPIRE guest clients | `umpire-guest-demo.py` (JSONL) and `umpire-play-demo.py` (menu) |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |

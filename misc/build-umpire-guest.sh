@@ -1,11 +1,12 @@
 #!/bin/sh
-# Build the freestanding ARM UMPIRE guest client.
+# Build the freestanding ARM UMPIRE guest clients.
 #
 #   misc/build-umpire-guest.sh
 #
 # Produces:
-#   rust/umpire-guest/target/umpire-guest.arm
-#   share/umpire-guest                     (for ./run-9p.sh)
+#   rust/umpire-guest/target/umpire-guest.arm   canonical JSONL client
+#   rust/umpire-guest/target/umpire-play.arm    interactive menu client
+#   share/umpire-guest, share/umpire-play       (for ./run-9p.sh)
 #
 # Requires: host cargo + the armv7-unknown-linux-gnueabi target, and Docker
 # with the cached B10 toolchain image (armjs-payload-builder:py312).
@@ -14,7 +15,6 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 IMAGE=${ARMJS_PAYLOAD_IMAGE:-armjs-payload-builder:py312}
 TARGET=armv7-unknown-linux-gnueabi
-OUT="$ROOT/rust/umpire-guest/target/umpire-guest.arm"
 LIB="$ROOT/rust/umpire-guest/target/$TARGET/release/libumpire_guest.a"
 
 echo "==> rust staticlib ($TARGET)"
@@ -36,26 +36,33 @@ if [ ! -f "$LIB" ]; then
     exit 1
 fi
 
-echo "==> link freestanding ARM client"
-mkdir -p "$(dirname "$OUT")"
-docker run --rm \
-    -v "$ROOT":/w \
-    -w /w \
-    "$IMAGE" \
-    arm-linux-gnueabi-gcc \
-    -O2 -static -nostdlib -ffreestanding -fno-builtin -fno-stack-protector \
-    -march=armv7-a -mfloat-abi=soft \
-    -Wl,-e,_start -Wl,--build-id=none \
-    -o /w/rust/umpire-guest/target/umpire-guest.arm \
-    misc/umpire-guest.c \
-    rust/umpire-guest/target/$TARGET/release/libumpire_guest.a \
-    -lgcc
+echo "==> link freestanding ARM clients"
+mkdir -p "$ROOT/rust/umpire-guest/target" "$ROOT/share"
 
-if command -v file >/dev/null 2>&1; then
-    file "$OUT"
-fi
+link_client() {
+    name="$1"
+    src="$2"
+    out="$ROOT/rust/umpire-guest/target/$name.arm"
+    docker run --rm \
+        -v "$ROOT":/w \
+        -w /w \
+        "$IMAGE" \
+        arm-linux-gnueabi-gcc \
+        -O2 -static -nostdlib -ffreestanding -fno-builtin -fno-stack-protector \
+        -march=armv7-a -mfloat-abi=soft \
+        -Wl,-e,_start -Wl,--build-id=none \
+        -o "/w/rust/umpire-guest/target/$name.arm" \
+        "$src" \
+        "rust/umpire-guest/target/$TARGET/release/libumpire_guest.a" \
+        -lgcc
+    if command -v file >/dev/null 2>&1; then
+        file "$out"
+    fi
+    cp "$out" "$ROOT/share/$name"
+    chmod +x "$ROOT/share/$name"
+    echo "==> $out"
+    echo "==> $ROOT/share/$name"
+}
 
-mkdir -p "$ROOT/share"
-cp "$OUT" "$ROOT/share/umpire-guest"
-echo "==> $OUT"
-echo "==> $ROOT/share/umpire-guest"
+link_client umpire-guest misc/umpire-guest.c
+link_client umpire-play misc/umpire-play.c

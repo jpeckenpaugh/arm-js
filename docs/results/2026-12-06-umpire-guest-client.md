@@ -10,13 +10,19 @@ Status: works. The guest runs a self-contained ARM binary that uses the real
   `vendor/umpire-livive-net/core`): parses intent lines, applies them, renders
   canonical events, exposes score/hash/diagnostic getters.
 - `misc/umpire-guest.c` — freestanding ARM `_start` adapter: raw `svc #0`
-  read/write/exit, static buffers, no libc. This is the terminal client.
+  read/write/exit, static buffers, no libc. This is the canonical JSONL
+  client.
+- `misc/umpire-play.c` — the interactive menu client (same staticlib): `n`
+  new, `n <seed>` new with seed, `r`/`p`/`s` moves, `x` reset, `q` quit.
+  Compact round/score output, no JSON typing.
 - `misc/build-umpire-guest.sh` — builds the Rust staticlib for
-  `armv7-unknown-linux-gnueabi`, then links the C client inside the cached B10
-  Docker toolchain image (`arm-linux-gnueabi-gcc -nostdlib -lgcc`).
+  `armv7-unknown-linux-gnueabi`, then links both C clients inside the cached
+  B10 Docker toolchain image (`arm-linux-gnueabi-gcc -nostdlib -lgcc`).
 - `misc/umpire-guest-demo.py` — boots the headless guest, runs the `basic`
-  scenario through the client, and diffs the result against
+  scenario through the JSONL client, and diffs the result against
   `vendor/umpire-livive-net/expected/basic.events`.
+- `misc/umpire-play-demo.py` — boots the guest, drives the menu client
+  (`n r p s r p q`), and checks every round line plus the final hash.
 
 The client (not the host) owns the terminal I/O; the authority owns the rules.
 `umpire-core` is unchanged.
@@ -24,14 +30,43 @@ The client (not the host) owns the terminal I/O; the authority owns the rules.
 ## Build and test
 
 ```sh
-sh misc/build-umpire-guest.sh          # -> share/umpire-guest
-python3 misc/umpire-guest-demo.py      # boots once, diffs basic scenario
+sh misc/build-umpire-guest.sh          # -> share/umpire-guest, share/umpire-play
+python3 misc/umpire-guest-demo.py      # canonical JSONL scenario
+python3 misc/umpire-play-demo.py       # menu client transcript + hash
 ```
 
-Expected demo result: `PASS` and a final line containing
-`"hash":"0x48f2082f6ae60e09"`.
+Expected demo result: `PASS`, with a final line containing
+`"hash":"0x48f2082f6ae60e09"` (JSONL) or
+`FINAL score 1-2-2  hash 0x48f2082f6ae60e09` (menu).
 
-Interactive use:
+## Interactive menu
+
+```sh
+./run-9p.sh
+# in the guest:
+/v9fs/umpire-play
+```
+
+```text
+UMPIRE RPS-0
+n new  q quit
+> n
+seed 42  round 1/5  score 0-0-0
+r rock  p paper  s scissors  x reset  q quit
+> r
+R1 you R ai P -> LOSS  score 0-1-0
+> p
+R2 you P ai R -> WIN  score 1-1-0
+> q
+```
+
+Keys: `n` new (seed 42), `n <seed>` new with a decimal seed, `r`/`p`/`s`
+moves, `x` reset, `q` quit. Input is line-oriented (press Enter), which works
+on the guest's canonical serial console. The menu prints on start, after a new
+game, after reset, and on invalid input; between moves it prints only `> `.
+The final line is `FINAL score W-L-D  hash 0x...`.
+
+## Interactive use (JSONL client)
 
 ```sh
 ./run-9p.sh
