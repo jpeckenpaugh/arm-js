@@ -3,11 +3,21 @@
 ## Commands
 
 ```sh
+make check                # fast checks + full boot eval
+make fast                 # fast checks only
+make eval                 # full run
+make scenarios            # deterministic + timer + KI-8 boot checks
+make external             # Docker: payload corpus + UMPIRE clients
+
 ./eval.sh                 # cargo + wasm checks, then one boot/guest session
-./eval.sh --fast          # cargo + wasm checks only (<1 s)
+./eval.sh --fast          # cargo + wasm + virtio used-ring checks only
 ./eval.sh --boot          # boot/guest suite only (skips cargo/node checks)
 ./eval.sh --json PATH     # full run, write armjs-eval-report/v1 JSON
 ./eval.sh --timeout N     # boot/script timeout for this run
+
+python3 eval/payload_diff.py --no-build   # 15 payloads vs qemu-arm
+python3 misc/umpire-guest-demo.py         # JSONL guest client
+python3 misc/umpire-play-demo.py          # menu guest client
 ```
 
 Environment:
@@ -16,6 +26,12 @@ Environment:
 ARMJS_BOOT_TIMEOUT=180     # seconds to wait for the guest prompt
 ARMJS_SCRIPT_TIMEOUT=240   # seconds to wait for __EVAL_DONE__
 ARMJS_KEEP_SHARE=1         # keep the temporary 9P share for inspection
+HEADLESS_TIMER_DEBUG=1     # SP804 load/control/deadline/read trace
+HEADLESS_MMU_DEBUG=1       # guest MMU fault trace
+HEADLESS_CPU_DEBUG=1       # fault/register trace ring
+HEADLESS_PC_TRACE=LO:HI    # per-instruction PC/register trace (hex range)
+HEADLESS_DETERMINISTIC_TIME=1  # instruction-driven guest time
+HEADLESS_STOP_COUNTER=N    # stop after N instructions and emit metrics
 ```
 
 `eval/README.md` documents the Sprint 0 JSON schema, crash artifact, trace, and
@@ -23,8 +39,9 @@ coverage tooling in detail.
 
 ## What runs
 
-1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — **11 protocol tests**.
-2. `node misc/rust9p-selftest.js` — **15 synthetic 9P checks**.
+1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — 11 protocol + 4 fuzz
+   tests.
+2. `node misc/rust9p-selftest.js` — 15 synthetic 9P checks.
 3. `node misc/virtio-usedring-test.js` — virtio used-ring wrap/no-overrun test.
 4. `python3 -m unittest discover -s eval -p 'test_*.py' -v`:
    - `test_boot.py` — one boot + 46 guest `RESULT` checks
@@ -35,12 +52,13 @@ coverage tooling in detail.
 ## Expected result
 
 ```text
-Ran 21 tests in ~7.5s
+Ran 21 tests in ~10-15s
 OK (skipped=1)
 [eval] mode=all checks=3(0 failed) tests=21 passed=20 failed=0 skipped=1 errors=0
 ```
 
-The ~70 s boot happens in `setUpModule`, outside unittest's per-test timer.
+The boot happens in `setUpModule`, outside unittest's per-test timer.
+`--fast` is typically 1-2 s on a warm cargo cache.
 
 Skipped:
 
@@ -64,6 +82,35 @@ Skipped:
   `touch`, 9P→ramfs copy
 - shell language: `for`, `case`, `if`
 - host sync: guest-created files removed; host sentinel intact
+
+## Differential corpus and guest clients
+
+These need Docker (`armjs-payload-builder:py312`) and are not in the default
+`./eval.sh` path:
+
+```sh
+make payloads        # build + diff 15 payloads vs qemu-arm
+make payload-diff    # reuse eval/payloads/build
+make umpire          # build the JSONL/menu guest clients
+make umpire-demo     # canonical JSONL vs expected/basic.events
+make umpire-play     # menu transcript + golden hash
+```
+
+`eval/payload_diff.py` writes `eval/payloads/last_diff.json`. The guest client
+demos boot once each and check the golden hash `0x48f2082f6ae60e09`.
+
+## Reproducible boot scenarios
+
+`make scenarios` runs, without Docker:
+
+- `misc/deterministic-check.py` — two instruction-budgeted
+  `HEADLESS_DETERMINISTIC_TIME=1` runs; stdout and host trace must match
+  byte-for-byte.
+- `misc/timer-probe.py` — runs `eval/timer_probe.sh` in the guest; checks
+  `/proc/uptime` advances and the SP804 trace is present.
+- `misc/ki8-check.py` — 1 MiB and 4 MiB `/v9fs` reads plus `tail`; no oops.
+
+Logs are `eval/last_timer_probe.log` and `eval/last_ki8.log` (gitignored).
 
 ## Adding tests
 

@@ -1,5 +1,11 @@
 # B10/B11 phase 1 — Docker ARM payload corpus + QEMU differential
 
+> **Update (later 2026-12-06):** the divergences below (D1–D3) were fixed and
+> the corpus grew to **15/15** (added register ROR, user faults, splitmix64,
+> MOVW/MOVT). D4 is a kernel `CONFIG_KUSER_HELPERS=n` constraint, not an
+> emulator bug. See §8, `docs/known-issues.md` KI-10/KI-11, and
+> `docs/status.md`. The body is the historical phase-1 snapshot.
+
 **Date:** 2026-12-06
 **Items:** B10 (cross-compiled ARM test payload corpus), B11 phase 1
 (per-payload `qemu-arm` oracle)

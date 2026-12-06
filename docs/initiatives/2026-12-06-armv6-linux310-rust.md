@@ -154,8 +154,11 @@ is a second system to debug.
 
 ## Risks and blockers
 
-- **Reference availability:** QEMU’s `realview` machine may not match PB1176’s
-  memory map or ATAGS. This is the top decision risk.
+- **Reference availability (verified 2026-12-06, QEMU 10.0):** there is no
+  PB1176 machine. `realview-eb` is ARM926EJ-S, `realview-eb-mpcore` is
+  ARM11MPCore, and `realview-pb-a8`/`realview-pbx-a9` are ARMv7; only
+  `raspi0`/`raspi1ap` are ARM1176. M0 needs real PB1176 hardware or the
+  documented raspi0 re-scope. This is the top decision risk.
 - **ARMv6 MMU/CP15:** different from ARMv7; the main porting effort.
 - **ATAGS/board file:** 3.10 RealView has no DT; the boot protocol is a new
   surface compared with arm-js’s DTB.

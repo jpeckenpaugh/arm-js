@@ -11,3 +11,5 @@ Decision / Alternatives / Consequences.
 | [0004](0004-unittest-eval.md) | stdlib `unittest` for the eval suite | accepted |
 | [0005](0005-virtio-scatter-replies.md) | Scatter/gather replies in Virtio9P | accepted |
 | [0006](0006-virtio-descriptor-chains.md) | Traverse virtio descriptor chains for 9P | accepted |
+| [0007](0007-guest-time-model.md) | Free-running SP804 + deterministic time mode | accepted |
+| [0008](0008-cpu-differential-corpus.md) | qemu-arm differential payload corpus as CPU gate | accepted |

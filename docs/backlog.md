@@ -67,10 +67,10 @@
 | B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | done (15) |
 | B11 | 11 | 2 Capability | QEMU differential oracle (payloads; boot if feasible) | M | B10 | outputs/exit codes match | done (qemu-arm) |
 | B12 | 12 | 2 Capability | Guest workload suite expansion | M | B05–B07 | expanded eval passes under timeouts | done |
-| B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | ready |
+| B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | ready (browser lane) |
 | B14 | 14 | 3 Browser/async | OPFS HostFs backend (Worker) | L | B13 | browser mounts `/v9fs`, reads/writes | queued |
 | B15 | 15 | 3 Browser/async | Save/restore on OPFS | M | B14 | save → reload → restore matches | queued |
-| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | queued |
+| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | ready (mainline) |
 | B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | queued |
 | B18 | 18 | 4 Rust core | MMU/CP15 port | L | B17 | page-table/fault traces match JS | queued |
 | B19 | 19 | 4 Rust core | Devices + boot same image with Rust core | L | B18 | UART diff vs JS golden | queued |
@@ -102,7 +102,7 @@ Gate: executable payloads from `/v9fs`; ARM test corpus passes; QEMU
 differential (at least payload-level) passes; expanded guest workloads pass.
 
 Status (2026-12-06): **B09 and B12 done** (host scripts execute; 46 guest
-checks). **B10/B11 are done** — 13 static ARM payloads pass against the
+checks). **B10/B11 are done** — 15 static ARM payloads pass against the
 `qemu-arm` user-mode differential oracle. B13 remains the next browser/async
 item.
 
@@ -171,9 +171,9 @@ the JS golden within defined tolerances; performance report published.
   post-indexed writeback that NWFPE's look-ahead loop depends on. `sleep 1/2/
   0.2/1s` now return; `test_sleep` skip removed and `RESULT sleep` added.
   Evidence in `results/2026-12-06-ki1-sleep-fixed.md`.
-- **Follow-up:** the SP804 clocksource is still a host-`setTimeout`-driven
-  10 ms staircase (guest time 0.64-0.96x wall). Deterministic virtual time
-  remains open; see `results/2026-12-06-b05-timer-probe.md`.
+- **Follow-up:** resolved. The SP804 is now a free-running counter from
+  `System.now_ns()` with a deterministic mode; the old 10 ms `setTimeout`
+  staircase is gone. See `results/2026-12-06-b05-free-running-clock.md`.
 - **Research:** `research/2026-12-06-wasm-fb-time-model.md` — inject time as
   state, compute guest-requested deadlines in virtual cycles, avoid
   wall-clock `setTimeout` as the guest time source.
@@ -290,7 +290,8 @@ the JS golden within defined tolerances; performance report published.
 - **Goal:** start the real Rust emulator core.
 - **Work:** `rust/arm-core` (`no_std`): `Bus`, `Trap`, `Host`, CPU state,
   memory, step loop, panic/alloc policy; micro-tests.
-- **Validation:** micro-program traces match JS oracle.
+- **Validation:** micro-program traces match JS oracle **and** the
+  `eval/payload_diff.py` corpus subset runs under the Rust core.
 - **Exit:** core runs synthetic instruction sequences.
 
 ### B17 — Data-processing/branch/load-store port
@@ -298,7 +299,8 @@ the JS golden within defined tolerances; performance report published.
 - **Goal:** first real instruction coverage.
 - **Work:** port classes; randomized instruction sequences; compare registers,
   flags, memory, PC with JS.
-- **Validation:** differential harness with seed corpus.
+- **Validation:** differential harness with seed corpus **and** the qemu-arm
+  payload corpus.
 - **Exit:** no diffs in covered classes.
 
 ### B18 — MMU/CP15 port

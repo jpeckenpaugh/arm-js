@@ -6,7 +6,7 @@
 systems engineer, one theory-oriented reviewer.
 
 > **Update (2026-12-06, later session):** B05/KI-1 and the SP804 time model are
-> resolved; B10/B11 are done (13-payload corpus + `qemu-arm` differential). The
+> resolved; B10/B11 are done (15-payload corpus + `qemu-arm` differential). The
 > ARMv6 M0/oracle analysis below remains current, but the “B05 remains
 > broken” and “attack B05 first” lines are historical.
 

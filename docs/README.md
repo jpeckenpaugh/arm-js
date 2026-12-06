@@ -18,6 +18,7 @@ and constraints, then use this index.
 | [`journal/2026-12-05-headless-9p-eval.md`](journal/2026-12-05-headless-9p-eval.md) | Session provenance and discoveries |
 | [`journal/2026-12-05-virtio-chain-fix.md`](journal/2026-12-05-virtio-chain-fix.md) | Root cause and fix for 9P write failures |
 | [`journal/2026-12-06-ki8-used-ring-wrap.md`](journal/2026-12-06-ki8-used-ring-wrap.md) | KI-8: used-ring index wrap caused the large-file tty oops |
+| [`journal/2026-12-06-movt-and-cpu-diff.md`](journal/2026-12-06-movt-and-cpu-diff.md) | MOVT bug found via qemu PC-range register comparison |
 | [`results/2026-12-05-eval.md`](results/2026-12-05-eval.md) | Initial eval snapshot |
 | [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md) | Sprint 0 + 9P write fix snapshot |
 | [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md) | B05 `sleep` blocker evidence |
@@ -28,6 +29,7 @@ and constraints, then use this index.
 | [`results/2026-12-06-b05-free-running-clock.md`](results/2026-12-06-b05-free-running-clock.md) | Free-running SP804 clock + deterministic time mode |
 | [`results/2026-12-06-b10-payload-corpus.md`](results/2026-12-06-b10-payload-corpus.md) | qemu-arm differential corpus (15 payloads) |
 | [`results/2026-12-06-umpire-guest-client.md`](results/2026-12-06-umpire-guest-client.md) | Freestanding ARM UMPIRE client in the guest |
+| [`results/2026-12-06-reproducibility-makefile.md`](results/2026-12-06-reproducibility-makefile.md) | Root Makefile + deterministic/timer/KI-8 scenario checks |
 | [`research/2026-12-06-wasm-fb-time-model.md`](research/2026-12-06-wasm-fb-time-model.md) | wasm-fb deterministic time model: lessons for B05 |
 | [`research/2026-12-06-entangled-time-random.md`](research/2026-12-06-entangled-time-random.md) | Start/tick/entropy model for entangled vs diverging randomness |
 | [`research/2026-12-06-llm-determinism.md`](research/2026-12-06-llm-determinism.md) | Problem-space probe and diagnostic protocol for local LLM determinism |
@@ -38,6 +40,8 @@ and constraints, then use this index.
 ## Conventions
 
 - `docs/` is canonical. `eval/last_boot.log` is a transient debug artifact.
+- Reproducible scenarios live in the root `Makefile` (`make help`); prefer it
+  over ad-hoc `/tmp` drivers.
 - Dated journals/results are immutable snapshots; update `status.md` instead of
   rewriting history.
 - Decisions go in `decisions/NNNN-title.md`; keep them short

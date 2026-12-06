@@ -4,9 +4,11 @@
 > resolved.** `sleep` was FPA/NWFPE plus a missing `LDRT` writeback, not a
 > frozen clocksource. The SP804 now derives a free-running counter from
 > `System.now_ns()` and supports `HEADLESS_DETERMINISTIC_TIME=1`. B10/B11 are
-> done (13-payload corpus + `qemu-arm` differential). See
-> `docs/results/2026-12-06-ki1-sleep-fixed.md`,
-> `docs/results/2026-12-06-b05-free-running-clock.md`, and `docs/status.md`.
+> done (15-payload corpus + `qemu-arm` differential), and UMPIRE has
+> JSONL/menu guest clients. Use the root `Makefile` (`make help`) for the
+> reproducible scenarios. See `docs/results/2026-12-06-ki1-sleep-fixed.md`,
+> `docs/results/2026-12-06-b05-free-running-clock.md`,
+> `docs/results/2026-12-06-reproducibility-makefile.md`, and `docs/status.md`.
 
 This is the “last day on the job” manual. The chat is disposable; this file and
 `docs/` are the durable memory. If you only have ten minutes, read this and
@@ -18,8 +20,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
    read `docs/status.md`, `docs/backlog.md`, `docs/known-issues.md`, and
    `git log`. Research notes are probes, not claims.
 2. **B05/KI-1 is resolved; the next work is B13/B16.** The timer is now a
-   free-running/deterministic model. Do not start a second emulator as a
-   detour.
+   free-running/deterministic model. Use `make scenarios` for the boot checks
+   and `make external` for the Docker CPU/UMPIRE scenarios. Do not start a
+   second emulator as a detour.
 3. **The ARMv6/3.10 initiative is a proposal, not a project.** The M0 oracle
    gate comes first; QEMU likely has no PB1176. Read
    `docs/initiatives/2026-12-06-armv6-linux310-rust.md` and
@@ -42,17 +45,18 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - executable mode bits through 9P (`p9_exec`);
   - 9P fuzz/msize/name guards (`rust/arm9p`);
   - SP804 `TIMCLK` corrected to 1 MHz (`js/vexpress.js`);
-  - free-running SP804 clock + deterministic time mode;
-  - CP1/FPA + `LDRT`, guest aborts, `MOVT`, DSP halfword multiply, `PKH`,
-    and `Number64` borrow fixes (CPU core);
+  - free-running SP804 clock + deterministic time mode; host-timed debug
+    snapshots disabled in deterministic mode (byte-identical traces);
+  - root `Makefile`: `make check` / `make scenarios` / `make external`;
+  - CP1/FPA→UND, `LDRT` writeback, guest MMU/`udf` aborts, `MOVT`, DSP halfword
+    multiply, `PKH`, and `Number64` borrow fixes (CPU core);
   - UMPIRE guest clients: freestanding ARM binaries running `umpire-core`
     (`misc/build-umpire-guest.sh`; JSONL `umpire-guest`, menu `umpire-play`;
     demos `misc/umpire-guest-demo.py`, `misc/umpire-play-demo.py`);
-  - coprocessor exceptions report cp/instruction/address (`js/armv7-cpu.js`).
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
-  has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU likely has no
-  PB1176. (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved;
-  SP804 has a free-running clock and a deterministic mode.)
+  has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
+  (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a
+  free-running clock and a deterministic mode.)
 - **Submodules:** pinned in `.gitmodules` and `.git/` gitlinks. A fresh clone
   needs `git submodule update --init --recursive`.
 
@@ -62,10 +66,11 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   claimed reduction is real along CPU/MMU, but it also changes board, boot
   protocol, ABI, toolchain, and possibly the oracle. Do not claim it isolates
   only the ISA.
-- **PB1176/QEMU:** the conservative review’s specific claim is that QEMU has
-  no PB1176 (`realview-eb` ARM926; `realview-eb-mpcore` ARM11MPCore;
-  `pb-a8`/`pbx-a9` ARMv7; only `raspi0/1` for ARM1176). Verify before any work;
-  if true, M0 fails without real hardware or a re-scope.
+- **PB1176/QEMU (verified 2026-12-06, QEMU 10.0):** there is no PB1176 machine.
+  `realview-eb` is ARM926EJ-S, `realview-eb-mpcore` is ARM11MPCore, and
+  `realview-pb-a8`/`realview-pbx-a9` are ARMv7; only `raspi0`/`raspi1ap` are
+  ARM1176. M0 therefore needs real PB1176 hardware or the documented raspi0
+  re-scope before any ARMv6 core work.
 - **Side-car architecture:** clock/console/loader/trace are plausible; the
   interfaces (`advance(n) ≡ n·step`, WFI stutter equivalence, IRQ sampling,
   ownership of time/SP804/GIC, mailbox trace) are not yet specified.
@@ -128,19 +133,25 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 | What is the cross-project map? | `docs/frontier/README.md` |
 | Why did we choose this? | `docs/decisions/` |
 | What happened on a date? | `docs/journal/`, `docs/results/` |
+| How do I reproduce a scenario? | `Makefile` (`make help`) |
 | What is the ARMv6 proposal? | `docs/initiatives/`, `docs/research/*armv6*` |
 | What is the Python→Rust parity method? | `docs/research/2026-12-06-output-parity-python-rust.md` |
 | What is the UMPIRE RPS status? | `vendor/umpire-livive-net/README.md`, `docs/initiatives/2026-12-06-umpire-rps.md` |
 
 ## What is actually next
 
-1. **B13** — async `HostFs` or OPFS/Worker; browser parity.
-2. **B14/B15** — OPFS browser backend + save/restore.
-3. **B16–B20** — Rust core on vexpress first; ARMv6 only after the core is
-   factored and M0 is proven.
+1. **B16–B20** — Rust core on vexpress first, using the 15-payload `qemu-arm`
+   oracle as the gate; grow the corpus as instruction classes land. ARMv6 only
+   after the core is factored and M0 is proven.
+2. **B13** — async `HostFs` or OPFS/Worker; browser parity.
+3. **B14/B15** — OPFS browser backend + save/restore.
 4. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
-   26/26 conformance, ABI v2 journal); useful as the Tier-0
-   authority/adapter/conformance reference.
+   28/28 conformance, ABI v2 journal); useful as the Tier-0
+   authority/adapter/conformance reference. The arm-js guest clients are in
+   `docs/results/2026-12-06-umpire-guest-client.md`.
+
+Reproduce: `make check` (green gate), `make scenarios` (determinism/timer/KI-8),
+`make external` (payload corpus + guest clients).
 
 The ground is smaller than it looks, but it is real: a pushed fork, a green eval
 suite, a fixed 9P write path, and a deterministic timer. Keep those. Everything

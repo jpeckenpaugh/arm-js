@@ -22,6 +22,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
 | UMPIRE guest clients | `umpire-guest-demo.py` (JSONL) and `umpire-play-demo.py` (menu) |
+| Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
@@ -38,6 +39,7 @@ Latest durable snapshots:
 - [`results/2026-12-06-ki1-sleep-fixed.md`](results/2026-12-06-ki1-sleep-fixed.md)
 - [`results/2026-12-06-b10-payload-corpus.md`](results/2026-12-06-b10-payload-corpus.md)
 - [`results/2026-12-06-umpire-guest-client.md`](results/2026-12-06-umpire-guest-client.md)
+- [`results/2026-12-06-reproducibility-makefile.md`](results/2026-12-06-reproducibility-makefile.md)
 - [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
@@ -50,6 +52,8 @@ See [`known-issues.md`](known-issues.md) for repros and hypotheses.
 | KI-1 | `sleep` never expires / `MCR p1` on sleep path | blocks timers, scheduler, sleep | high | **resolved** |
 | KI-8 | large-file `tail`/seek on `/v9fs` oopses | used-ring index now wraps; guarded by `misc/virtio-usedring-test.js` | medium | **resolved** |
 | KI-9 | guest memory/`udf` faults killed the emulator | now delivered as `SIGSEGV`/`SIGILL`; guarded by payload 13 | high | **resolved** |
+| KI-10 | `MOVT` mangled the high half of constants | silent wrong `movw`/`movt` values | high | **resolved** |
+| KI-11 | DSP halfword multiply / `PKH` halted the loop | common compiler patterns stopped the CPU | medium | **resolved** |
 | KI-4 | Browser 9P/save-restore dead (Chrome File System API removed) | browser parity lost | medium | open |
 | KI-5 | Guest `ash` has no `$((...))` math | constrains guest scripts | low | constraint |
 | KI-7 | 9P stat mode fixed at 0644 (no exec bit) | resolved; host scripts execute | — | resolved |
@@ -91,15 +95,22 @@ sake; the placeholder remains documented rather than hidden.
 - Performance benchmarks / JS-vs-Rust differential metrics.
 - Non-`alloc` `no_std` variant.
 
+## Completed since handoff
+
+- Free-running SP804 clock + deterministic time mode; the 250 ms debug snapshot
+  is disabled in deterministic mode so traces are byte-identical.
+- 15-payload `qemu-arm` differential corpus; CPU core bugs fixed (shifts,
+  SMULL, ROR, MOVT, DSP halfword multiply, PKH, Number64 borrow).
+- UMPIRE JSONL/menu guest clients against the real `umpire-core`.
+- Root `Makefile` with `make check` / `make scenarios` / `make external`.
 
 ## Recommended next steps (ordered)
 
-1. **Deterministic virtual time** — DONE (B05 follow-up): free-running SP804
-   from `System.now_ns()` plus `HEADLESS_DETERMINISTIC_TIME=1`. See
-   `results/2026-12-06-b05-free-running-clock.md`.
+1. **B16–B20** — Rust CPU/MMU/devices port, gated by the 15-payload qemu-arm
+   differential oracle; grow the corpus as instruction classes land.
 2. **B13** — async `HostFs` `Step`/`resume` wrapper.
 3. **B14/B15** — OPFS browser backend + save/restore.
-4. **B16–B20** — Rust CPU/MMU/devices port, gated by the 13-payload qemu-arm
-   differential oracle and the ever-growing corpus.
+4. **UMPIRE** — keep as the Tier-0 authority/adapter reference; guest clients
+   already run in arm-js.
 
 See [`backlog.md`](backlog.md) for the 20-turn plan and gates.

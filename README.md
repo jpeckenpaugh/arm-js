@@ -43,7 +43,13 @@ Upstream links:
 - **`/v9fs` share:** exports a host directory to the guest over virtio-9p
   (`run-9p.sh`).
 - **Eval suite:** fast protocol checks plus a boot/guest session
-  (`eval.sh`, `eval/`).
+  (`eval.sh`, `eval/`), with a root `Makefile` of reproducible scenarios.
+- **CPU differential corpus:** static ARM payloads compared against
+  `qemu-arm` (`eval/payloads/`, `eval/payload_diff.py`).
+- **Deterministic guest time:** free-running SP804 plus
+  `HEADLESS_DETERMINISTIC_TIME=1`.
+- **UMPIRE guest clients:** freestanding ARM JSONL and menu clients running
+  `umpire-core` in the guest (`misc/umpire-*.c`, `rust/umpire-guest/`).
 - **Research and handoff docs:** the frontier map, time/entropy notes, the
   Python→Rust output-parity method, and the proposed ARMv6/3.10 initiative
   (`docs/`).
@@ -56,6 +62,9 @@ Upstream links:
 | Rust 9P engine + wasm bridge | Works; 2 KiB/10 KiB/1 MiB guest writes verified |
 | Host `/v9fs` share | Works in the headless harness |
 | Automated eval | Works; last recorded: 21 unittest tests (20 pass, 1 skipped), 46/46 guest checks |
+| CPU differential corpus | Works; 15/15 payloads match `qemu-arm` |
+| Deterministic guest time | Works (`HEADLESS_DETERMINISTIC_TIME=1`) |
+| UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |
 | Legacy browser demo | Historical; browser 9P/save-restore depend on the removed Chrome File System API |
 | ARMv6 + Linux 3.10 Rust initiative | Proposal only; M0 oracle gate not passed |
 
@@ -64,6 +73,15 @@ For current readiness, blockers, and test state, see
 not claims of truth.
 
 ## Quick start
+
+### Reproducible scenarios
+
+```sh
+make help                    # list targets
+make check                   # fast checks + full boot eval
+make scenarios               # determinism + SP804 + KI-8 boot checks
+make external                # Docker: payload corpus + UMPIRE clients
+```
 
 ### Headless terminal
 
@@ -112,6 +130,10 @@ maintained local experience.
 - **Node** for the headless harness and eval driver.
 - **Rust** plus the `wasm32-unknown-unknown` target for the 9P bridge.
 - **Python 3** for the eval suite.
+- **Docker** with the cached `armjs-payload-builder:py312` image for the CPU
+  corpus and guest clients (`sh eval/payloads/build.sh` builds it once).
+- **Rust `armv7-unknown-linux-gnueabi` target** for the guest clients
+  (`rustup target add armv7-unknown-linux-gnueabi`; the build script checks).
 - **Ruby** only for the legacy browser server.
 
 Submodules are required for the original terminal widget and the research
@@ -128,10 +150,16 @@ js/                      upstream JavaScript emulator core
 arm-js.html              upstream browser entry point
 misc/headless.js         Node headless harness
 misc/rust9p.js           Node HostFs + Rust9p adapter
+misc/umpire-*.c          freestanding ARM UMPIRE clients
 rust/arm9p/              Rust no_std 9P engine
 rust/arm9p-wasm/         wasm C ABI bridge
+rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh, eval/           automated eval suite
+eval/payloads/           static ARM payload corpus + Docker toolchain
+eval/payload_diff.py     qemu-arm differential runner
+Makefile                 reproducible scenario targets
 run-9p.sh                boot with ./share exported to /v9fs
+vendor/                  research submodules (umpire, llw, wasm-fb, ...)
 docs/                    architecture, status, backlog, research, decisions
 HANDOFF.md               "last day" handoff for the next agent
 AGENTS.md                agent entrypoint and working constraints

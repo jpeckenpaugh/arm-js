@@ -2,9 +2,9 @@
 
 > **Superseded (later 2026-12-06):** B05/KI-1, KI-8, and B10/B11 are now
 > resolved. Current eval: **21 unittest tests (20 pass, 1 skipped), 46/46
-> guest checks, 3 external checks**. UMPIRE RPS-0 is now implemented in the
-> submodule (44 core tests, 26/26 conformance). See `docs/status.md` and the
-> B05/KI-1 results. This file is a historical snapshot.
+> guest checks, 3 external checks**. UMPIRE RPS-0 is implemented in the
+> submodule (44 core tests, 28/28 conformance). The CPU corpus is 15/15. See
+> `docs/status.md` and the B05/KI-1 results. This file is a historical snapshot.
 
 **Purpose:** durable handoff snapshot for the documentation/research work added
 on 2026-12-06. This session was docs/submodules only; no emulator code changed.

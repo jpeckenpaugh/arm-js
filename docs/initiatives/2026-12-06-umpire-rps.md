@@ -1,7 +1,7 @@
 # UMPIRE — deterministic RPS authority (RPS-0)
 
 **Status:** RPS-0 implemented (M0–M5), ABI v2 with an event journal.
-**Submodule:** `vendor/umpire-livive-net` at `f52e235`
+**Submodule:** `vendor/umpire-livive-net` at `5637e18`
 **Canonical design:** [umpire-livive-net/docs/DESIGN.md](https://github.com/jpeckenpaugh/umpire-livive-net/blob/main/docs/DESIGN.md)
 **Context/lineage:** [umpire-livive-net/docs/CONTEXT.md](https://github.com/jpeckenpaugh/umpire-livive-net/blob/main/docs/CONTEXT.md)
 

@@ -10,10 +10,13 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a headless Node terminal harness,
 - a Rust `no_std` 9P2000.u protocol engine,
 - a wasm bridge that exports a host directory to the guest as `/v9fs`,
-- an automated eval suite.
+- a CPU differential corpus (static ARM payloads vs `qemu-arm`),
+- a deterministic guest-time mode and a free-running SP804 clock,
+- UMPIRE JSONL/menu guest clients,
+- an automated eval suite and a root `Makefile` of reproducible scenarios.
 
 Base upstream: `5afce12`. Local work is committed on `master` and pushed to
-the fork `jpeckenpaugh/arm-js`. Work described here spans **2026-12-05** and
+`origin` (`jpeckenpaugh/arm-js`). Work described here spans **2026-12-05** and
 **2026-12-06**.
 
 ## Read first
@@ -31,18 +34,30 @@ the fork `jpeckenpaugh/arm-js`. Work described here spans **2026-12-05** and
 ## Quick commands
 
 ```sh
+# List reproducible scenario targets
+make help
+
+# Green gate: fast checks + full boot eval
+make check
+
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js
 
 # Boot with ./share exported to the guest as /v9fs
-./run-9p.sh
+make run9p
 ./run-9p.sh --share /tmp/myshare
 
-# Fast checks (cargo + wasm 9P selftest), ~2s
+# Fast checks (cargo + wasm + virtio used-ring), ~2s
 ./eval.sh --fast
 
-# Full eval (boots once, ~70-90s total)
+# Full eval (boots once)
 ./eval.sh
+
+# Deterministic / timer / KI-8 boot checks
+make scenarios
+
+# Docker-dependent CPU corpus + UMPIRE guest clients
+make external
 
 # Rust 9P engine only
 cargo test --manifest-path rust/arm9p/Cargo.toml
@@ -74,9 +89,14 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
   works today.
 - `misc/simple-http-server.rb` has a pre-existing local change (port 8181).
   Do not revert it unless asked.
-- `js/virtio.js` intentionally contains a scatter/gather reply fix; do not
-  revert it. `js/armv7-cpu.js` intentionally contains an improved
-  coprocessor-exception message.
+- `js/virtio.js` intentionally contains the scatter/gather reply and used-ring
+  wrap fixes; do not revert them. `js/armv7-cpu.js` intentionally contains the
+  CP1/FPA→UND path, `LDRT` writeback, `MOVT` bit-range fix, DSP halfword
+  multiply, `PKHBT`/`PKHTB`, and guest-abort delivery; do not revert them.
+  `js/vexpress.js` contains the free-running clock/`now_ns()` model.
+- The root `Makefile` is the reproducible entry point (`make help`); prefer it
+  over ad-hoc `/tmp` drivers. `eval/last_*.log` and `last_diff.json` are
+  generated artifacts.
 
 ## Map
 
@@ -85,12 +105,21 @@ js/                      upstream emulator core (ES5 global scripts)
 misc/headless.js         Node harness; shims browser edges, attaches UART0
 misc/rust9p.js           Node HostFs + Rust9p adapter for Virtio9P
 misc/rust9p-selftest.js  synthetic 9P client over the wasm engine
-rust/arm9p/              no_std 9P2000.u protocol engine (11 tests)
+misc/umpire-guest.c      freestanding ARM JSONL client (canonical events)
+misc/umpire-play.c       freestanding ARM menu client
+misc/*-demo.py           guest client demos
+misc/*-check.py          deterministic / timer / KI-8 scenario drivers
+rust/arm9p/              no_std 9P2000.u protocol engine (11 protocol tests)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
+rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner
 eval/test_boot.py        unittest boot/eval suite
 eval/guest_eval.sh       guest-side checks (RESULT lines)
+eval/payloads/           static ARM corpus + Docker toolchain
+eval/payload_diff.py     qemu-arm differential runner
+Makefile                 reproducible scenario targets (make help)
 run-9p.sh                boot with ./share exported as /v9fs
+vendor/                  research submodules (umpire, llw, wasm-fb, ...)
 docs/                    durable architecture/status/issues/decisions/results
 ```
 

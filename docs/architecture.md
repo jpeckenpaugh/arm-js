@@ -113,6 +113,51 @@ Using the raw index walks past the array and corrupts adjacent guest memory
 after 256 completions (KI-8, observed as a clobbered `tty_struct`). Guarded by
 `misc/virtio-usedring-test.js`.
 
+## Time model
+
+Guest-visible time has one source, `System.now_ns()`:
+
+- **realtime** (default): monotonic host clock (`process.hrtime.bigint()`,
+  `performance.now()`, `Date.now()` fallback).
+- **deterministic** (`HEADLESS_DETERMINISTIC_TIME=1`, Node): instruction count ×
+  1000 ns plus an idle fast-forward offset; no host clock on guest paths.
+
+`DualTimer` stores `{start_ns, start_value}` per timer and interpolates
+`Value1`/`Value2` on read (free-running, periodic, one-shot; prescale and
+16/32-bit width). Deadlines come from `Load`/`Control`; realtime arms a host
+timeout, deterministic polls at instruction boundaries and fast-forwards WFI to
+the next deadline. `CLOCK_24MHZ` (the kernel's `sched_clock`) also derives from
+`now_ns()`. The host-timed 250 ms debug snapshot is disabled in deterministic
+mode so traces are comparable. See ADR 0007.
+
+## CPU differential corpus
+
+`eval/payloads/` holds freestanding static ARM binaries (raw syscalls, no libc)
+built by the Docker image `armjs-payload-builder:py312`. `eval/payload_diff.py`
+runs each under `qemu-arm` user mode (oracle) and in the guest from `/v9fs`,
+comparing stdout and exit status; it writes `last_diff.json` and exits non-zero
+on a mismatch. 15 payloads cover ALU/conditions, shifts, multiply/divide,
+load/store, unaligned access, strings, recursion, structs/loops, bitfields,
+shift boundaries, register ROR, user faults, splitmix64, and MOVW/MOVT. See
+ADR 0008. The corpus is the acceptance gate for B16–B20.
+
+## Guest clients
+
+`rust/umpire-guest` is a `no_std` Rust staticlib (C ABI shim over
+`vendor/umpire-livive-net/core`) linked into two freestanding ARM adapters:
+`misc/umpire-guest.c` (canonical JSONL) and `misc/umpire-play.c` (menu). The
+authority owns rules; the C clients only map keys/lines to intents and render
+events/state. `misc/build-umpire-guest.sh` builds both.
+
+## Fault policy
+
+- Guest-visible faults: CP1/FPA (non-CP15) and `udf` throw `"UND"` → guest
+  undefined-instruction vector; MMU permission/translation/domain faults throw
+  `"PF"` with CP15 DFAR/DFSR/IFAR/IFSR → guest data/prefetch abort. A user
+  process gets SIGSEGV/SIGILL instead of stopping the emulator.
+- Host-fatal emulator limits: supersections, large pages, `SCTLR.A` alignment
+  paths without DFSR status, and genuinely unimplemented instructions.
+
 ## Boot / teardown flow
 
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at
@@ -124,8 +169,13 @@ after 256 completions (KI-8, observed as a clobbered `tty_struct`). Guarded by
 
 ## Eval architecture
 
-`./eval.sh` runs fast checks, then `python3 -m unittest` discovers
-`eval/test_boot.py`. The unittest module boots once with `--9p` and a temp
-share, runs `eval/guest_eval.sh` over 9P, parses `RESULT <name> PASS|FAIL`
-lines, asserts them with `subTest`, checks host/share synchronization, and
-writes the serial log to `eval/last_boot.log` (gitignored).
+`./eval.sh` runs fast checks, then `python3 -m unittest` discovers every
+`eval/test_*.py`. The boot module boots once with `--9p` and a temp share, runs
+`eval/guest_eval.sh` over 9P, parses `RESULT <name> PASS|FAIL` lines, asserts
+them with `subTest`, checks host/share synchronization, and writes the serial
+log to `eval/last_boot.log` (gitignored). The fast phase also runs the Rust 9P
+tests, the wasm selftest, and the virtio used-ring unit test.
+
+The root `Makefile` wraps the reproducible scenarios: `make check` (fast +
+boot), `make scenarios` (deterministic/timer/KI-8), and `make external` (Docker
+payload corpus + UMPIRE guest clients).
