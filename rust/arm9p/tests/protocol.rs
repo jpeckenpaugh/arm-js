@@ -99,6 +99,7 @@ impl HostFs for MemFs {
             is_dir: n.is_dir,
             size: n.data.len() as u64,
             mtime_ms: n.mtime,
+            mode: if n.is_dir { 0o755 } else { 0o644 },
         })
     }
 

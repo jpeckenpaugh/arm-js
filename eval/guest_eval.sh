@@ -54,6 +54,14 @@ esac
 # yes emits "y\n"; 1000 lines = 2000 bytes.
 n=$(yes | head -n 1000 | wc -c)
 [ "$n" -eq 2000 ] && ok pipe_wc || no pipe_wc
+n=$(yes | head -n 100000 | wc -c)
+[ "$n" -eq 200000 ] && ok pipe_big || no pipe_big
+
+n=$(busybox --list | wc -l)
+[ "$n" -eq 34 ] && ok busybox_list || no busybox_list
+[ -n "$(dmesg)" ] && ok dmesg || no dmesg
+[ -n "$(ulimit -a)" ] && ok ulimit || no ulimit
+[ -n "$(cat /proc/self/maps)" ] && ok proc_maps || no proc_maps
 
 # fork + signal + /dev/null
 yes > /dev/null & p=$!
@@ -71,6 +79,11 @@ mv $T/b $T/c
 [ -f $T/c ] && ok file_rename || no file_rename
 rm $T/c
 [ ! -f $T/c ] && ok file_remove || no file_remove
+touch $T/t
+[ -f $T/t ] && ok touch || no touch
+cp /v9fs/big_host.txt $T/copy19
+[ "$(wc -c < $T/copy19)" -eq 10000 ] && ok v9fs_to_ramfs_copy || no v9fs_to_ramfs_copy
+rm -f $T/copy19
 
 mkdir $T/d
 [ -d $T/d ] && ok mkdir || no mkdir
@@ -87,6 +100,9 @@ case "$(cat /v9fs/host.txt 2>/dev/null)" in
     *armjs-host-sentinel*) ok p9_host_read ;;
     *) no p9_host_read ;;
 esac
+
+# Executable mode bits must survive 9P stat; run a host script directly.
+[ "$(/v9fs/exec.sh 2>/dev/null)" = "EXEC_OK" ] && ok p9_exec || no p9_exec
 
 echo hello-armjs > /v9fs/guest.txt
 [ "$(cat /v9fs/guest.txt)" = "hello-armjs" ] && ok p9_write_read || no p9_write_read

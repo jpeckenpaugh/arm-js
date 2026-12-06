@@ -16,6 +16,8 @@ pub struct Meta {
     pub size: u64,
     /// Milliseconds since the Unix epoch, matching js/utils.js `getCurrentTime`.
     pub mtime_ms: u32,
+    /// Unix permission bits (0o7777). 0 means "use the default".
+    pub mode: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

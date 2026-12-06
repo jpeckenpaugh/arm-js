@@ -38,16 +38,24 @@ EXPECTED = [
     "pstree",
     "date",
     "pipe_wc",
+    "pipe_big",
+    "busybox_list",
+    "dmesg",
+    "ulimit",
+    "proc_maps",
     "fork_kill",
     "file_write",
     "file_lines",
     "file_copy",
     "file_rename",
     "file_remove",
+    "touch",
+    "v9fs_to_ramfs_copy",
     "mkdir",
     "rmdir",
     "p9_mount",
     "p9_host_read",
+    "p9_exec",
     "p9_write_read",
     "p9_2k_size",
     "p9_2k_lines",
@@ -216,6 +224,9 @@ def setUpModule():
         SHARE = Path(tempfile.mkdtemp(prefix="armjs-eval-"))
         (SHARE / "host.txt").write_text("armjs-host-sentinel\n")
         (SHARE / "big_host.txt").write_text("y\n" * 5000)
+        exec_sh = SHARE / "exec.sh"
+        exec_sh.write_text("#!/bin/sh\necho EXEC_OK\n")
+        exec_sh.chmod(0o755)
         shutil.copy(str(GUEST_SCRIPT), str(SHARE / "guest_eval.sh"))
         RUN_COMMAND = [
             "node misc/headless.js --9p %s" % SHARE,
@@ -269,6 +280,7 @@ class TestBoot(unittest.TestCase):
             self.fail(BOOT_ERROR)
         self.assertTrue((SHARE / "host.txt").exists(), "host sentinel disappeared")
         self.assertTrue((SHARE / "big_host.txt").exists(), "host file disappeared")
+        self.assertTrue((SHARE / "exec.sh").exists(), "exec script disappeared")
         for name in ("guest.txt", "guest2.txt", "app.txt", "med.txt", "big.txt"):
             self.assertFalse(
                 (SHARE / name).exists(),

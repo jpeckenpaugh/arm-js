@@ -89,7 +89,7 @@ impl HostFs for JsFs {
     }
 
     fn meta(&mut self, e: Entry) -> Result<Meta, Errno> {
-        let mut out = [0u8; 13];
+        let mut out = [0u8; 17];
         let r = unsafe { host_meta(e.0, out.as_mut_ptr()) };
         if r < 0 {
             return Err(errno((-r) as u32));
@@ -97,10 +97,12 @@ impl HostFs for JsFs {
         let is_dir = out[0] != 0;
         let size = u64::from_le_bytes(out[1..9].try_into().unwrap());
         let mtime_ms = u32::from_le_bytes(out[9..13].try_into().unwrap());
+        let mode = u32::from_le_bytes(out[13..17].try_into().unwrap());
         Ok(Meta {
             is_dir,
             size,
             mtime_ms,
+            mode,
         })
     }
 

@@ -147,6 +147,11 @@ impl<H: HostFs> Machine<H> {
         let fid = r.u32().map_err(|_| Errno::Inval)?;
         let newfid = r.u32().map_err(|_| Errno::Inval)?;
         let nwname = r.u16().map_err(|_| Errno::Inval)? as usize;
+        // Bound allocations from untrusted frames. Linux's client stays far
+        // below this; arbitrary frames must not force a huge allocation.
+        if nwname > 256 {
+            return Err(Errno::Inval);
+        }
 
         let mut names: Vec<Vec<u8>> = Vec::with_capacity(nwname);
         for _ in 0..nwname {
@@ -259,6 +264,9 @@ impl<H: HostFs> Machine<H> {
         let fid = r.u32().map_err(|_| Errno::Inval)?;
         let offset = r.u64().map_err(|_| Errno::Inval)?;
         let count = r.u32().map_err(|_| Errno::Inval)?;
+        if count > self.msize {
+            return Err(Errno::Inval);
+        }
 
         let f = self.fids.get(&fid).cloned().ok_or(Errno::NotFound)?;
         let meta = self.host.meta(f.entry)?;
@@ -283,6 +291,9 @@ impl<H: HostFs> Machine<H> {
         let fid = r.u32().map_err(|_| Errno::Inval)?;
         let offset = r.u64().map_err(|_| Errno::Inval)?;
         let count = r.u32().map_err(|_| Errno::Inval)?;
+        if count > self.msize {
+            return Err(Errno::Inval);
+        }
         let data = r
             .bytes(count as usize)
             .map_err(|_| Errno::Inval)?
@@ -387,10 +398,15 @@ fn build_stat(name: &[u8], meta: Meta, q: Qid, atime: u32, mtime: u32) -> Vec<u8
     w.u16(0); // type
     w.u32(0); // dev
     w.qid(&q);
-    w.u32(if meta.is_dir {
-        DMDIR | 0o755
+    let mode_bits = if meta.mode == 0 {
+        if meta.is_dir { 0o755 } else { 0o644 }
     } else {
-        0o644
+        meta.mode & 0o7777
+    };
+    w.u32(if meta.is_dir {
+        DMDIR | mode_bits
+    } else {
+        mode_bits
     });
     w.u32(atime);
     w.u32(mtime);

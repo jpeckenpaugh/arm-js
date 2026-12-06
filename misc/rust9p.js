@@ -242,6 +242,9 @@ function loadRust9p(wasmPath, rootDir) {
                 const mtime = Buffer.alloc(4);
                 mtime.writeUInt32LE(st.mtimeMs >>> 0);
                 mem.set(mtime, out + 9);
+                const mode = Buffer.alloc(4);
+                mode.writeUInt32LE((st.mode & 0o7777) >>> 0);
+                mem.set(mode, out + 13);
                 return 0;
             }),
             host_read: wrap((entry, lo, hi, count, out) => {
