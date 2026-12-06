@@ -124,7 +124,7 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 | What happened on a date? | `docs/journal/`, `docs/results/` |
 | What is the ARMv6 proposal? | `docs/initiatives/`, `docs/research/*armv6*` |
 | What is the Python→Rust parity method? | `docs/research/2026-12-06-output-parity-python-rust.md` |
-| What is the UMPIRE RPS design? | `vendor/umpire-livive-net/docs/DESIGN.md`, `docs/initiatives/2026-12-06-umpire-rps.md` |
+| What is the UMPIRE RPS status? | `vendor/umpire-livive-net/README.md`, `docs/initiatives/2026-12-06-umpire-rps.md` |
 
 ## What is actually next
 
@@ -132,9 +132,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 2. **B14/B15** — OPFS browser backend + save/restore.
 3. **B16–B20** — Rust core on vexpress first; ARMv6 only after the core is
    factored and M0 is proven.
-4. **UMPIRE-0** — optional Tier-0 deterministic RPS authority; design only in
-   `vendor/umpire-livive-net`; useful for authority/adapter/conformance work
-   without the ARM/timer blockers.
+4. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
+   26/26 conformance, ABI v2 journal); useful as the Tier-0
+   authority/adapter/conformance reference.
 
 The ground is smaller than it looks, but it is real: a pushed fork, a green eval
 suite, a fixed 9P write path, and a deterministic timer. Keep those. Everything

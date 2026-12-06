@@ -1,7 +1,7 @@
 # UMPIRE — deterministic RPS authority (RPS-0)
 
-**Status:** design/proposal. No implementation yet.
-**Submodule:** `vendor/umpire-livive-net` at `b4287c3`
+**Status:** RPS-0 implemented (M0–M5), ABI v2 with an event journal.
+**Submodule:** `vendor/umpire-livive-net` at `f52e235`
 **Canonical design:** [umpire-livive-net/docs/DESIGN.md](https://github.com/jpeckenpaugh/umpire-livive-net/blob/main/docs/DESIGN.md)
 **Context/lineage:** [umpire-livive-net/docs/CONTEXT.md](https://github.com/jpeckenpaugh/umpire-livive-net/blob/main/docs/CONTEXT.md)
 
@@ -30,7 +30,7 @@ Tagline: **the rules own the game; clients only play.**
 - It is a clean place to develop client examples, golden transcripts, and
   conformance tests before applying them to the emulator/LLM work.
 
-## First proof (RPS-0)
+## First proof (RPS-0) — implemented
 
 - Five rounds; seeded AI:
   `ai = splitmix64(seed ^ round ^ purpose) % 3`.
@@ -43,6 +43,12 @@ Tagline: **the rules own the game; clients only play.**
 - Conformance: same intent transcript + seed ⇒ same event log/hash across
   clients; entangled pair agrees; diverging pair has distinct commitments.
 - Negative tests: invalid move, out-of-turn, duplicate, contract/ABI mismatch.
+- Journal: bounded ordered event history with `seq`/levels; persisted in
+  snapshot v2; never folded into the match hash.
+
+Validation: `cargo test` → 44 core tests, 1 CLI golden, 4 journal tests;
+`./scripts/conformance.sh` → **26/26** checks across native, wasm/Node, Python,
+replay, entangled/diverging, negative transcripts, snapshots, and journal.
 
 ## Non-goals for RPS-0
 

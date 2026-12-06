@@ -21,6 +21,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 13/13 vs `qemu-arm` |
+| UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 26/26 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |
@@ -83,8 +84,7 @@ sake; the placeholder remains documented rather than hidden.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.
 - Non-`alloc` `no_std` variant.
-- UMPIRE-0 deterministic RPS authority — design only; see
-  [`initiatives/2026-12-06-umpire-rps.md`](initiatives/2026-12-06-umpire-rps.md).
+
 
 ## Recommended next steps (ordered)
 
