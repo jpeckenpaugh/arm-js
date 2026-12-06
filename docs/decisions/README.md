@@ -10,3 +10,4 @@ Decision / Alternatives / Consequences.
 | [0003](0003-wasm-node-hostfs.md) | wasm C ABI + JS HostFs for integration | accepted |
 | [0004](0004-unittest-eval.md) | stdlib `unittest` for the eval suite | accepted |
 | [0005](0005-virtio-scatter-replies.md) | Scatter/gather replies in Virtio9P | accepted |
+| [0006](0006-virtio-descriptor-chains.md) | Traverse virtio descriptor chains for 9P | accepted |

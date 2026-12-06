@@ -55,15 +55,15 @@
 
 | ID | Turn | Sprint | Item | Size | Depends | Primary validation | Status |
 |---|---|---|---|---|---|---|---|
-| B01 | 1 | 0 Instrument | Machine-readable eval report + CLI modes | S | — | `./eval.sh --json` parses | ready |
-| B02 | 2 | 0 Instrument | Crash forensics + fail-fast artifact | S | B01 | injected KI-2 run writes `last_failure.md` | ready |
-| B03 | 3 | 0 Instrument | Deterministic golden boot/instruction trace | M | B01 | two runs byte-identical after normalization | ready |
-| B04 | 4 | 0 Instrument | Instruction coverage + unimplemented report | M | B01 | `--coverage` artifact, no silent `abort_not_impl` | ready |
-| B05 | 5 | 1 Unblock | Fix `sleep`/`MCR p1` (KI-1) | M | B03,B04 | guest `sleep 1` completes; eval unskip | ready (P0) |
-| B06 | 6 | 1 Unblock | Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) | M | B04 | guest writes 64B/512B/2K/4K, host matches | ready (P0) |
-| B07 | 7 | 1 Unblock | Fix ~10 KiB `/v9fs` write/oops (KI-3) | M | B06 | 10K/256K/1M writes, no oops, host matches | ready (P0) |
-| B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | queued |
-| B09 | 9 | 2 Capability | Executable 9P files (mode bits, KI-7) | S | B07 | run script/binary from `/v9fs` | queued |
+| B01 | 1 | 0 Instrument | Machine-readable eval report + CLI modes | S | — | `./eval.sh --json` parses | done |
+| B02 | 2 | 0 Instrument | Crash forensics + fail-fast artifact | S | B01 | injected KI-2 run writes `last_failure.md` | done |
+| B03 | 3 | 0 Instrument | Deterministic golden boot/instruction trace | M | B01 | two runs byte-identical after normalization | done |
+| B04 | 4 | 0 Instrument | Instruction coverage + unimplemented report | M | B01 | `--coverage` artifact, no silent `abort_not_impl` | done |
+| B05 | 5 | 1 Unblock | Fix `sleep`/`MCR p1` (KI-1) | M | B03,B04 | guest `sleep 1` completes; eval unskip | **blocked** |
+| B06 | 6 | 1 Unblock | Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) | M | B04 | guest writes 64B/512B/2K/4K, host matches | done |
+| B07 | 7 | 1 Unblock | Fix ~10 KiB `/v9fs` write/oops (KI-3) | M | B06 | 10K/256K/1M writes, no oops, host matches | done |
+| B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | ready |
+| B09 | 9 | 2 Capability | Executable 9P files (mode bits, KI-7) | S | B07 | run script/binary from `/v9fs` | ready |
 | B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | queued |
 | B11 | 11 | 2 Capability | QEMU differential oracle (payloads; boot if feasible) | M | B10 | outputs/exit codes match | queued |
 | B12 | 12 | 2 Capability | Guest workload suite expansion | M | B05–B07 | expanded eval passes under timeouts | queued |
@@ -88,6 +88,12 @@ behavior changes.
 
 Gate: `sleep 1` works; guest writes 64 B–4 KiB and 1 MiB to `/v9fs` with
 byte-identical host content; no oops; the three destructive skips are removed.
+
+Status (2026-12-05): **B06 and B07 done** — the virtio descriptor-chain fix
+makes 2 KiB, 10 KiB, and 1 MiB writes byte-correct. **B05 is blocked** (see
+`results/2026-12-05-b05-blocked.md`): timer IRQs are delivered and EOI'd, but
+the guest's sleep clock never expires. **B08 is next**; it is independent of
+B05. A new issue, KI-8 (large-file `tail`/seek), is documented and skipped.
 
 ### Sprint 2 — Capability (B09–B12)
 
@@ -153,6 +159,8 @@ the JS golden within defined tolerances; performance report published.
 - **Validation:** guest `sleep 1` returns; date delta ~1 s; unskip
   `test_sleep`; add timer checks.
 - **Exit:** blocker removed; `docs/known-issues.md` updated.
+- **Status:** blocked. Evidence in `results/2026-12-05-b05-blocked.md`.
+  SP804 TIMCLK corrected to 1 MHz; CP1 no-op tried and reverted.
 
 ### B06 — Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) — P0
 
@@ -162,6 +170,8 @@ the JS golden within defined tolerances; performance report published.
   64 B, 512 B, 2 KiB, 4 KiB.
 - **Validation:** host content matches; unskip `test_2k_9p_write`.
 - **Exit:** blocker removed; history documented.
+- **Status:** done. Root cause was virtio descriptor `flags`/`next` layout and
+  missing chain traversal, not the Rust engine. 2 KiB writes verified.
 
 ### B07 — Fix ~10 KiB `/v9fs` write/oops (KI-3) — P0
 
@@ -171,6 +181,8 @@ the JS golden within defined tolerances; performance report published.
 - **Validation:** host content matches; no tty corruption/oops; unskip
   `test_large_9p_write`.
 - **Exit:** blocker removed; stress test in eval (bounded).
+- **Status:** done. 10 KiB and 1 MiB host files match; large-file seek is a
+  separate issue (KI-8).
 
 ### B08 — 9P fuzz/robustness
 

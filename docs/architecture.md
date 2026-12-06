@@ -90,11 +90,21 @@ Design choices:
 
 ## Virtio detail that matters
 
-Linux's 9p virtio client uses scatter/gather replies: a tiny reply-header
-descriptor followed by payload descriptors. `js/virtio.js` previously only
-supported that in the async `send_reply()` path. `Virtio9P._write_reply()`
-now centralizes scatter and is used by both immediate and async replies. Our
-synchronous Rust engine relies on it.
+Linux's 9p virtio client uses zero-copy scatter/gather in both directions:
+
+- TWRITE: a 23-byte 9P header in descriptor 0, payload in following
+  **readable** descriptors, then the writable reply header.
+- TREAD: request header in descriptor 0, then a writable reply header and
+  payload pages.
+
+The original emulator read only descriptor 0 and wrote replies starting at
+descriptor 1, and it read `flags`/`next` from the wrong offsets. `js/virtio.js`
+now corrects the descriptor layout, walks the chain, gathers the full readable
+request (using the TWRITE `count` at offset 19 and patching the 9P `size`), and
+writes replies across the writable chain. See ADR 0006.
+
+This is what makes 2 KiB/10 KiB/1 MiB guest writes correct; the Rust engine
+itself is unchanged.
 
 ## Boot / teardown flow
 
