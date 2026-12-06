@@ -83,6 +83,8 @@ sake; the placeholder remains documented rather than hidden.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.
 - Non-`alloc` `no_std` variant.
+- UMPIRE-0 deterministic RPS authority — design only; see
+  [`initiatives/2026-12-06-umpire-rps.md`](initiatives/2026-12-06-umpire-rps.md).
 
 ## Recommended next steps (ordered)
 
