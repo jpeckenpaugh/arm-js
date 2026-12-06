@@ -5,6 +5,7 @@ and constraints, then use this index.
 
 | Document | Purpose |
 |---|---|
+| [`frontier/README.md`](frontier/README.md) | Cross-project map: time, determinism, entropy, output parity, dimensional reduction |
 | [`architecture.md`](architecture.md) | Components, data flow, host seams, 9P engine design |
 | [`backlog.md`](backlog.md) | 20-turn backlog, sprint plan, autonomy/blocker policy |
 | [`status.md`](status.md) | Ready / blocked / deferred, with next steps |
@@ -21,6 +22,7 @@ and constraints, then use this index.
 | [`research/2026-12-06-entangled-time-random.md`](research/2026-12-06-entangled-time-random.md) | Start/tick/entropy model for entangled vs diverging randomness |
 | [`research/2026-12-06-llm-determinism.md`](research/2026-12-06-llm-determinism.md) | Problem-space probe and diagnostic protocol for local LLM determinism |
 | [`research/2026-12-06-tiny-rs-dimensional-reduction.md`](research/2026-12-06-tiny-rs-dimensional-reduction.md) | tiny-rs as a Tier-0 reduced fixture for LLM determinism |
+| [`research/2026-12-06-output-parity-python-rust.md`](research/2026-12-06-output-parity-python-rust.md) | Output-based Python→Rust port validation (PTY/pyte/diffs) |
 
 ## Conventions
 

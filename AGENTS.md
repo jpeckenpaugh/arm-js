@@ -18,11 +18,13 @@ work described here: **2026-12-05**.
 ## Read first
 
 1. `docs/README.md` — index of durable docs.
-2. `docs/backlog.md` — 20-turn plan, sprint gates, autonomy/blocker policy.
-3. `docs/status.md` — what is ready / blocked / deferred.
-4. `docs/known-issues.md` — known defects and exact repros.
-5. `docs/architecture.md` — components and data flow.
-6. `docs/eval.md` — how the test suite works.
+2. `docs/frontier/README.md` — cross-project map of time, determinism, entropy,
+   output parity, and dimensional reduction.
+3. `docs/backlog.md` — 20-turn plan, sprint gates, autonomy/blocker policy.
+4. `docs/status.md` — what is ready / blocked / deferred.
+5. `docs/known-issues.md` — known defects and exact repros.
+6. `docs/architecture.md` — components and data flow.
+7. `docs/eval.md` — how the test suite works.
 
 ## Quick commands
 
