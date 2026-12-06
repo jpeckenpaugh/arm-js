@@ -1,5 +1,16 @@
 # HANDOFF — 2026-12-06
 
+> **Update (2026-12-06, later session): B05 / KI-1 is RESOLVED.** The `sleep`
+> failure was not the timer: guest busybox is an FPA build, and arm-js killed
+> the host loop on the guest's CP1 trap instead of taking the undefined-
+> instruction vector. `ldrt_a1` also dropped the post-indexed writeback NWFPE
+> depends on. `sleep` now returns; `test_sleep` is unskipped. See
+> `docs/results/2026-12-06-ki1-sleep-fixed.md` and
+> `docs/results/2026-12-06-b05-timer-probe.md`. B10/B11 are also unblocked
+> (Docker + `gcc-arm-linux-gnueabi` + `qemu-user` verified). The B05 guidance
+> below is historical; the remaining time debt is the deterministic SP804
+> virtual clock, not `sleep` itself.
+
 This is the “last day on the job” manual. The chat is disposable; this file and
 `docs/` are the durable memory. If you only have ten minutes, read this and
 `docs/frontier/README.md`.
@@ -23,8 +34,8 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   `upstream` = `git@github.com:ozaki-r/arm-js.git`; branch `master`.
 - **Checkpoint:** tag `checkpoint-2026-12-06` marks the pre-handoff snapshot;
   this file is committed on top (see `git log -1`).
-- **Eval state:** `./eval.sh` → 22 unittest tests (20 pass, 2 skipped),
-  15 Rust tests (11 protocol + 4 fuzz), 15 wasm 9P checks, 45/45 guest checks.
+- **Eval state:** `./eval.sh` → 21 unittest tests (20 pass, 1 skipped),
+  15 Rust tests (11 protocol + 4 fuzz), 15 wasm 9P checks, 46/46 guest checks.
 - **Fast check:** `./eval.sh --fast`.
 - **Working fixes:**
   - virtio descriptor-chain fix: 2 KiB, 10 KiB, and 1 MiB guest writes are
@@ -33,9 +44,10 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - 9P fuzz/msize/name guards (`rust/arm9p`);
   - SP804 `TIMCLK` corrected to 1 MHz (`js/vexpress.js`);
   - coprocessor exceptions report cp/instruction/address (`js/armv7-cpu.js`).
-- **Known blockers:** B05 `sleep`/timer; KI-8 large-file `tail`/seek oops;
+- **Known blockers:** KI-8 large-file `tail`/seek oops;
   browser 9P/save-restore dead (Chrome FS API); guest ash has no `$((...))`
   arithmetic; PB1176 has no virtio-9P; QEMU likely has no PB1176.
+  (`sleep`/B05 is resolved; SP804 time is coarse/nondeterministic, not broken.)
 - **Submodules:** pinned in `.gitmodules` and `.git/` gitlinks. A fresh clone
   needs `git submodule update --init --recursive`.
 
@@ -115,11 +127,14 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 
 ## What is actually next
 
-1. **B05** — implement virtual time: `now_cycles`, SP804 load/control →
-   `deadline_cycles`, IRQ at deadline, WFI fast-forward, deterministic trace,
-   negative controls. This is the highest-value shared piece.
-2. **B13** — async `HostFs` or OPFS/Worker; browser parity.
-3. **B10/B11** — ARM payload/QEMU toolchain (blocked-external; Docker/network).
+1. **Deterministic virtual time (B05 follow-up)** — the SP804 still advances in
+   a host-`setTimeout`-driven 10 ms staircase (0.64-0.96x wall). Replace with
+   `now_cycles` + `deadline_cycles`, IRQ at deadline, WFI fast-forward, and a
+   deterministic trace. This no longer blocks `sleep`, but it is the highest
+   value shared piece for evals.
+2. **B10/B11** — build the static ARM payload corpus and `qemu-arm` user-mode
+   differential oracle (Docker/toolchain verified ready).
+3. **B13** — async `HostFs` or OPFS/Worker; browser parity.
 4. **B16–B20** — Rust core on vexpress first; ARMv6 only after the core is
    factored and M0 is proven.
 

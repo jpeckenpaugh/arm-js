@@ -21,7 +21,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
-| Automated eval | `./eval.sh` → 22 tests, 20 passed, 2 skipped; 45/45 guest checks |
+| Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |
 | SP804 timer clock | corrected from 100 kHz to 1 MHz |
 
