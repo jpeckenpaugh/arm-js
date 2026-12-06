@@ -1,0 +1,135 @@
+{
+  "schema": "armjs-payload-manifest/v1",
+  "comment": "Expected stdout+exit for the B10 corpus. stdout was captured from qemu-arm; every payload is deterministic. See docs/results/2026-12-06-b10-payload-corpus.md.",
+  "payloads": [
+    {
+      "name": "01-alu-cond",
+      "description": "integer ALU, signed/unsigned condition codes, conditional selects",
+      "exercises": [
+        "add",
+        "adc",
+        "cmp",
+        "mov<cond>",
+        "branches"
+      ],
+      "exit": 21,
+      "stdout": "flags 000000f9\nsum 80000001\ndiff 80000001\nsub 7fffffff\nmax 0009fbf1\nmin fffe1dc0\nabsneg 0001e240\ncond 0000aa00\nwide_hi 00000000\nwide_lo 80000001\n"
+    },
+    {
+      "name": "02-shifts",
+      "description": "32/64-bit shifts and rotates, logical and arithmetic",
+      "exercises": [
+        "lsl",
+        "lsr",
+        "asr",
+        "orr/rotate",
+        "64-bit shift expansion"
+      ],
+      "exit": 22,
+      "stdout": "shl d5b7dde0\nshr 0000001b\nsar fc465360\nrotl d5b7ddfb\nrotr 7ef56df7\nw_lsl_hi 468acf13\nw_lsl_lo 579bde00\nw_llsr_hi 000091a2\nw_llsr_lo b3c4d5e6\nw_asr_hi 000091a2\nw_asr_lo b3c4d5e6\nbswap efbeadde\n"
+    },
+    {
+      "name": "03-multiply",
+      "description": "MUL/MLA/UMULL/SMULL signed and unsigned",
+      "exercises": [
+        "mul",
+        "mla",
+        "umull",
+        "smull",
+        "mls pattern"
+      ],
+      "exit": 23,
+      "stdout": "mul_lo 5af83ccd\numull_hi 0000deb0\numull_lo 5af83ccd\numull2_hi 0000deb0\numull2_lo 5af83ccd\nsmull_hi fe4eceeb\nsmull_lo 0400ac7b\nmla 160fe8ae\nmls 0c123974\ncross_hi f99965a1\ncross_lo 31e4f365\nxor 00000000\n"
+    },
+    {
+      "name": "04-divide",
+      "description": "32/64-bit signed and unsigned division via libgcc",
+      "exercises": [
+        "__aeabi_uidiv",
+        "__aeabi_idiv",
+        "__aeabi_uldivmod"
+      ],
+      "exit": 24,
+      "stdout": "udiv_q 81004\nudiv_r 5627\nsdiv_q ffffcf2c\nsdiv_r ffffe57b\nu64_div_hi 24924924\nu64_div_lo 92492490\nu64_rem_hi 00000000\nu64_rem_lo 00000000\ns64_div_hi ffffffff\ns64_div_lo ff6765fc\ns64_rem_hi ffffffff\ns64_rem_lo ffffe05c\ndiv3 333333335\nmod10 7\n"
+    },
+    {
+      "name": "05-memops",
+      "description": "aligned word/byte/halfword load/store",
+      "exercises": [
+        "ldr/str",
+        "ldrb/strb",
+        "ldrh/strh",
+        "addressing modes"
+      ],
+      "exit": 25,
+      "stdout": "w0 11111111\nw3 deadbeef\nwsum 77777776\nb5 000000a5\nbsum 00000378\nh6 0000cafe\nhsum 00000000\n"
+    },
+    {
+      "name": "06-unaligned",
+      "description": "unaligned and packed-structure accesses, byte assembly",
+      "exercises": [
+        "packed struct",
+        "byte loads/stores",
+        "memcpy",
+        "unaligned"
+      ],
+      "exit": 26,
+      "stdout": "assembled 55443322\nmemcpy_off 66554433\nstored_off deadc0de\nrec_value 1e2d3c4b\nrec_half 000099aa\nrec_tail 0000009c\nrec_tag 0000004a\nrec_size 00000008\n"
+    },
+    {
+      "name": "07-strings",
+      "description": "hand-written string and memory loops",
+      "exercises": [
+        "byte loops",
+        "strcmp",
+        "memmove",
+        "branches"
+      ],
+      "exit": 27,
+      "stdout": "len 21\neq 0\nlt_neg 4294967295\ngt_pos 1\nchecksum 1ded87f3\nmoved 01082249\ntail 00000079\n"
+    },
+    {
+      "name": "08-recursion",
+      "description": "recursion, mutual recursion, branch chains",
+      "exercises": [
+        "bl/bx",
+        "stack frames",
+        "deep branches"
+      ],
+      "exit": 28,
+      "stdout": "fib18 2584\ngcd 21\nack 9\neven20 1\nodd21 1\ndigitsum 45\n"
+    },
+    {
+      "name": "09-loops-struct",
+      "description": "loops, struct arrays, linked list",
+      "exercises": [
+        "nested loops",
+        "struct offsets",
+        "pointer chase"
+      ],
+      "exit": 29,
+      "stdout": "sorted0 00000005\nsorted1 0000000c\nsorted9 0000005b\nsum 0003b713\nwsum 000000d7\nnested 0000009d\ntag7 00000065\n"
+    },
+    {
+      "name": "10-bitfield",
+      "description": "bitfields, bit tests, popcount, clz, sign extension",
+      "exercises": [
+        "bitfield insert/extract",
+        "clz",
+        "and/orr/eor/bic"
+      ],
+      "exit": 30,
+      "stdout": "bits d5e6e38d\nfield_a 00000005\nfield_b 00000011\nfield_c 00000063\nfield_d 0001abcd\npopcount 13\nclz 3\nclz0 32\nnib 00000005\next 00000678\nmix 98a60c02\n"
+    },
+    {
+      "name": "11-shift-boundary",
+      "description": "register shift-count boundaries (Rs[7:0], >=32 semantics)",
+      "exercises": [
+        "lsl/lsr/asr reg",
+        "shift by 31/32/33/233"
+      ],
+      "exit": 31,
+      "stdout": "count 00000000\nlsl 89abcdef\nlsr 89abcdef\nasr_neg 80000001\nasr_pos 40000000\ncount 00000009\nlsl 579bde00\nlsr 0044d5e6\nasr_neg ffc00000\nasr_pos 00200000\ncount 0000001f\nlsl 80000000\nlsr 00000001\nasr_neg ffffffff\nasr_pos 00000000\ncount 00000020\nlsl 00000000\nlsr 00000000\nasr_neg ffffffff\nasr_pos 00000000\ncount 00000021\nlsl 00000000\nlsr 00000000\nasr_neg ffffffff\nasr_pos 00000000\ncount 000000e9\nlsl 00000000\nlsr 00000000\nasr_neg ffffffff\nasr_pos 00000000\n"
+    }
+  ]
+}
