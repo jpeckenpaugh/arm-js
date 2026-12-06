@@ -484,7 +484,11 @@ function DualTimer(baseaddr, irq, gic) {
         //display.log("IntClr2: " + word);
     });
 
-    if (this.timer_debug) {
+    // The 250 ms snapshot is host-timed; in deterministic mode it would make
+    // the debug trace nondeterministic even though guest time is not.
+    var deterministic = typeof process !== 'undefined' && process &&
+        process.env && process.env.HEADLESS_DETERMINISTIC_TIME === '1';
+    if (this.timer_debug && !deterministic) {
         this.timer_debug_dump = setInterval(function() {
             that.trace_snapshot();
         }, 250);

@@ -1,5 +1,10 @@
 # B05 follow-up — free-running SP804 clock and deterministic time mode
 
+> **Update (later 2026-12-06):** the corpus referenced below later grew to
+> 15/15; see `docs/status.md`. The deterministic trace is now fully
+> byte-identical (the host-timed debug snapshot is disabled in deterministic
+> mode).
+
 Date: **2026-12-06**
 Scope: `js/vexpress.js` only. Defaults unchanged for the browser; the new
 `HEADLESS_DETERMINISTIC_TIME=1` switch is Node/headless-only.
