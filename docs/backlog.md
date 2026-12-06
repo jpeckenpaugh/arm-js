@@ -59,7 +59,7 @@
 | B02 | 2 | 0 Instrument | Crash forensics + fail-fast artifact | S | B01 | injected KI-2 run writes `last_failure.md` | done |
 | B03 | 3 | 0 Instrument | Deterministic golden boot/instruction trace | M | B01 | two runs byte-identical after normalization | done |
 | B04 | 4 | 0 Instrument | Instruction coverage + unimplemented report | M | B01 | `--coverage` artifact, no silent `abort_not_impl` | done |
-| B05 | 5 | 1 Unblock | Fix `sleep`/`MCR p1` (KI-1) | M | B03,B04 | guest `sleep 1` completes; eval unskip | **blocked** |
+| B05 | 5 | 1 Unblock | Fix `sleep`/`MCR p1` (KI-1) | M | B03,B04 | guest `sleep 1` completes; eval unskip | **done** |
 | B06 | 6 | 1 Unblock | Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) | M | B04 | guest writes 64B/512B/2K/4K, host matches | done |
 | B07 | 7 | 1 Unblock | Fix ~10 KiB `/v9fs` write/oops (KI-3) | M | B06 | 10K/256K/1M writes, no oops, host matches | done |
 | B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | done |
@@ -89,21 +89,21 @@ behavior changes.
 Gate: `sleep 1` works; guest writes 64 B–4 KiB and 1 MiB to `/v9fs` with
 byte-identical host content; no oops; the three destructive skips are removed.
 
-Status (2026-12-05): **B06 and B07 done** — the virtio descriptor-chain fix
-makes 2 KiB, 10 KiB, and 1 MiB writes byte-correct. **B05 is blocked** (see
-`results/2026-12-05-b05-blocked.md`): timer IRQs are delivered and EOI'd, but
-the guest's sleep clock never expires. **B08 is next**; it is independent of
-B05. A new issue, KI-8 (large-file `tail`/seek), is documented and skipped.
+Status (2026-12-06): **B05, B06, B07, B08 done.** B05 was a CPU-coprocessor
+trap issue (FPA/NWFPE) plus an `LDRT` writeback bug, not a frozen clocksource;
+`sleep` returns and the skip is removed. The only timer-side debt is the
+non-deterministic SP804 `setTimeout` staircase, tracked as a follow-up.
 
 ### Sprint 2 — Capability (B09–B12)
 
 Gate: executable payloads from `/v9fs`; ARM test corpus passes; QEMU
 differential (at least payload-level) passes; expanded guest workloads pass.
 
-Status (2026-12-05): **B09 and B12 done** (host scripts execute; 45 guest
-checks). **B10/B11 are blocked-external** — Docker is available but no cached
-ARM cross-toolchain image; a network pull/toolchain is required. B13 is the next
-implementable turn.
+Status (2026-12-06): **B09 and B12 done** (host scripts execute; 45+ guest
+checks). **B10/B11 are unblocked** — Docker plus container network were
+verified; `python:3.12-slim` + `gcc-arm-linux-gnueabi` + `qemu-user` work, so
+a static ARM corpus and a `qemu-arm` user-mode differential oracle are
+available. B13 remains the next browser/async item.
 
 ### Sprint 3 — Browser/async (B13–B15)
 
@@ -164,8 +164,15 @@ the JS golden within defined tolerances; performance report published.
 - **Validation:** guest `sleep 1` returns; date delta ~1 s; unskip
   `test_sleep`; add timer checks.
 - **Exit:** blocker removed; `docs/known-issues.md` updated.
-- **Status:** blocked. Evidence in `results/2026-12-05-b05-blocked.md`.
-  SP804 TIMCLK corrected to 1 MHz; CP1 no-op tried and reverted.
+- **Status:** done (2026-12-06). Root cause was two CPU bugs, not the clock:
+  `mcr_a1`/`mrc_a1` killed the host loop on the guest's FPA (CP1) instruction
+  instead of taking the undefined-instruction vector, and `ldrt_a1` omitted the
+  post-indexed writeback that NWFPE's look-ahead loop depends on. `sleep 1/2/
+  0.2/1s` now return; `test_sleep` skip removed and `RESULT sleep` added.
+  Evidence in `results/2026-12-06-ki1-sleep-fixed.md`.
+- **Follow-up:** the SP804 clocksource is still a host-`setTimeout`-driven
+  10 ms staircase (guest time 0.64-0.96x wall). Deterministic virtual time
+  remains open; see `results/2026-12-06-b05-timer-probe.md`.
 - **Research:** `research/2026-12-06-wasm-fb-time-model.md` — inject time as
   state, compute guest-requested deadlines in virtual cycles, avoid
   wall-clock `setTimeout` as the guest time source.

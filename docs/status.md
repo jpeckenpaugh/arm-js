@@ -1,8 +1,9 @@
 # Status
 
 As of **2026-12-06**, local work is based on upstream `5afce12` and is
-committed on `master` (fork: `jpeckenpaugh/arm-js`). The 2026-12-06 session was
-documentation/research only; code state matches the 2026-12-05 eval snapshot.
+committed on `master` (fork: `jpeckenpaugh/arm-js`). The 2026-12-06 session
+resolved the long-standing `sleep`/timer blocker (KI-1): it was a userspace FPA
+coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 
 ## Ready / verified
 
@@ -16,6 +17,7 @@ documentation/research only; code state matches the 2026-12-05 eval snapshot.
 | Guest reads host files (incl. 10 KiB) | `p9_host_large_*` checks |
 | Guest writes 2 KiB / 10 KiB / 1 MiB | virtio descriptor-chain fix; host bytes match |
 | Guest rename/remove/small append | `p9_*` checks |
+| Guest `sleep` / FPA via NWFPE | `sleep 1` returns; `RESULT sleep PASS` |
 | Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -37,15 +39,21 @@ See [`known-issues.md`](known-issues.md) for repros and hypotheses.
 
 | ID | Issue | Impact | Severity | Status |
 |---|---|---|---|---|
-| KI-1 | `sleep` never expires / `MCR p1` on sleep path | blocks timers, scheduler, sleep | high | **blocked** |
+| KI-1 | `sleep` never expires / `MCR p1` on sleep path | blocks timers, scheduler, sleep | high | **resolved** |
 | KI-8 | large-file `tail`/seek on `/v9fs` oopses | blocks large-file seek tests | medium | open |
 | KI-4 | Browser 9P/save-restore dead (Chrome File System API removed) | browser parity lost | medium | open |
 | KI-5 | Guest `ash` has no `$((...))` math | constrains guest scripts | low | constraint |
 | KI-7 | 9P stat mode fixed at 0644 (no exec bit) | resolved; host scripts execute | — | resolved |
 
-Resolved this session: KI-2 (~2 KiB write `EFAULT`) and KI-3 (~10 KiB write
-tty corruption/oops). Root cause was the virtio descriptor layout/chain, not
-the Rust 9P engine.
+Resolved this session: KI-1 (`sleep`, FPA/NWFPE + `LDRT`), KI-2 (~2 KiB write
+`EFAULT`), and KI-3 (~10 KiB write tty corruption/oops). The write bugs were
+the virtio descriptor layout/chain, not the Rust 9P engine.
+
+Known timer-model debt (not a blocker): the SP804 clocksource advances in a
+10 ms staircase driven by host `setTimeout` callbacks, so guest time runs
+~0.64-0.96x wall and is load-dependent. See
+`results/2026-12-06-b05-timer-probe.md`; the deterministic virtual-clock work
+(B05's original research direction) remains open.
 
 The default eval suite skips only `sleep` and large-file seek; both are
 documented tests, not hidden failures.
@@ -61,13 +69,15 @@ documented tests, not hidden failures.
 
 ## Recommended next steps (ordered)
 
-1. **B10/B11** — ARM payload corpus + QEMU oracle. Docker is available, but no
-   cached ARM cross-toolchain image; treat as `blocked-external` until a
-   toolchain image is available.
-2. **B13** — async `HostFs` `Step`/`resume` wrapper (next implementable turn).
-3. **B05** — continue KI-1 investigation (clockevent/clocksource math,
-   `clocksource_cyc2ns`, WFI wakeup). Blocked; do not let it stall B13.
+1. **B10/B11** — ARM payload corpus + QEMU oracle. Docker and container
+   network are verified working (`python:3.12-slim` + `gcc-arm-linux-gnueabi`
+   + `qemu-user`); no longer `blocked-external`.
+2. **Deterministic virtual time** — replace the SP804 `setTimeout`-driven
+   staircase with a virtual-cycle clock and deadlines (B05's original
+   research direction). Not a `sleep` blocker anymore.
+3. **B13** — async `HostFs` `Step`/`resume` wrapper.
 4. **B14/B15** — OPFS browser backend + save/restore.
-5. **B16–B20** — Rust CPU/MMU/devices port.
+5. **B16–B20** — Rust CPU/MMU/devices port, now with a payload differential
+   oracle as the gate.
 
 See [`backlog.md`](backlog.md) for the 20-turn plan and gates.
