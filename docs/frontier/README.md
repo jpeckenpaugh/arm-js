@@ -112,7 +112,7 @@ reduced copy of the original.
 | `vendor/tiny-rs-livive-net` | `29f259a` | TINY 2.1 model organism; DOS vs Rust greedy A/B |
 | `vendor/jpeckenpaugh.github.io` | `1b676e5` | Python TUI → Rust output-parity capture/diff method |
 | `vendor/llw-livive-net` | `460efb6` | LodaLiteWeb: generated contract, help/manual, report, provenance |
-| `vendor/umpire-livive-net` | `b4287c3` | UMPIRE: deterministic RPS authority; RPS-0 design/context |
+| `vendor/umpire-livive-net` | `f52e235` | UMPIRE: RPS-0 implemented; ABI v2 journal; 26/26 conformance |
 | `js/simpleterm` | `a60b96c` | terminal front-end submodule (not a research artifact) |
 
 ## Open questions that would revise this map
