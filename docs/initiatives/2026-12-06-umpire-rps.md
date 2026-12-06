@@ -46,9 +46,10 @@ Tagline: **the rules own the game; clients only play.**
 - Journal: bounded ordered event history with `seq`/levels; persisted in
   snapshot v2; never folded into the match hash.
 
-Validation: `cargo test` → 44 core tests, 1 CLI golden, 4 journal tests;
-`./scripts/conformance.sh` → **26/26** checks across native, wasm/Node, Python,
-replay, entangled/diverging, negative transcripts, snapshots, and journal.
+Validation: `cargo test` → 44 core tests, 1 CLI golden, 6 journal/stream tests;
+`./scripts/conformance.sh` → **28/28** checks across native, wasm/Node, Python,
+replay, entangled/diverging, negative transcripts, snapshots, streams, and
+journal.
 
 ## Non-goals for RPS-0
 
