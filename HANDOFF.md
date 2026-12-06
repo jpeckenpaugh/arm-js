@@ -126,20 +126,18 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 | What happened on a date? | `docs/journal/`, `docs/results/` |
 | What is the ARMv6 proposal? | `docs/initiatives/`, `docs/research/*armv6*` |
 | What is the Python→Rust parity method? | `docs/research/2026-12-06-output-parity-python-rust.md` |
+| What is the UMPIRE RPS design? | `vendor/umpire-livive-net/docs/DESIGN.md`, `docs/initiatives/2026-12-06-umpire-rps.md` |
 
 ## What is actually next
 
-1. **Deterministic virtual time (B05 follow-up)** — the SP804 still advances in
-   a host-`setTimeout`-driven 10 ms staircase (0.64-0.96x wall). Replace with
-   `now_cycles` + `deadline_cycles`, IRQ at deadline, WFI fast-forward, and a
-   deterministic trace. This no longer blocks `sleep`, but it is the highest
-   value shared piece for evals.
-2. **B10/B11** — build the static ARM payload corpus and `qemu-arm` user-mode
-   differential oracle (Docker/toolchain verified ready).
-3. **B13** — async `HostFs` or OPFS/Worker; browser parity.
-4. **B16–B20** — Rust core on vexpress first; ARMv6 only after the core is
+1. **B13** — async `HostFs` or OPFS/Worker; browser parity.
+2. **B14/B15** — OPFS browser backend + save/restore.
+3. **B16–B20** — Rust core on vexpress first; ARMv6 only after the core is
    factored and M0 is proven.
+4. **UMPIRE-0** — optional Tier-0 deterministic RPS authority; design only in
+   `vendor/umpire-livive-net`; useful for authority/adapter/conformance work
+   without the ARM/timer blockers.
 
 The ground is smaller than it looks, but it is real: a pushed fork, a green eval
-suite, a fixed 9P write path, and a clear blocker. Keep those. Everything else
-is allowed to change.
+suite, a fixed 9P write path, and a deterministic timer. Keep those. Everything
+else is allowed to change.
