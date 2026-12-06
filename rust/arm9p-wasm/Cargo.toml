@@ -1,0 +1,13 @@
+[package]
+name = "arm9p-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "wasm C ABI shim around arm9p, with a JS-provided HostFs"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+arm9p = { path = "../arm9p" }
