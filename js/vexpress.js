@@ -387,6 +387,8 @@ function DualTimer(baseaddr, irq, gic) {
     this.baseaddr = baseaddr;
     this.irq = irq;
     this.gic = gic;
+    // Set by VersatileExpress to the owning System; supplies now_ns().
+    this.system = null;
 
     // Opt-in tracing for KI-1 (headless only). Off by default, zero effect
     // in the browser where `process` is undefined.
@@ -395,6 +397,17 @@ function DualTimer(baseaddr, irq, gic) {
     this.timer_debug_reads = {1: 0, 2: 0};
 
     this.TIMCLK = 1000000;  // 1 MHz clock pulse input
+    this.NS_PER_TICK = 1000000000 / this.TIMCLK;  // 1000 ns @ prescale 1:1
+
+    // Free-running counter state, derived from System.now_ns():
+    //   start_ns     time at which the counter held start_value
+    //   start_value  counter value at start_ns
+    //   next_deadline_ns  absolute time of the next interrupt (Infinity none)
+    //   timeout      host setTimeout handle (realtime mode only)
+    this.tstate = {
+        1: {start_ns: 0, start_value: 0, next_deadline_ns: Infinity, timeout: null},
+        2: {start_ns: 0, start_value: 0, next_deadline_ns: Infinity, timeout: null},
+    };
 
     this.Load1    = this.baseaddr + 0x00;
     this.Load2    = this.baseaddr + 0x20;
@@ -409,18 +422,27 @@ function DualTimer(baseaddr, irq, gic) {
 
     // Load Register, TimerXLoad
     this.register_writable("Load1", 0, null, function(word) {
-        // TODO
+        word = word >>> 0;
         that.data["Load1"] = word;
+        // Writing Load reloads the counter immediately.
+        var st = that.tstate[1];
+        st.start_ns = that._now();
+        st.start_value = word;
         that.data["Value1"] = word;
+        that.program(1);
         if (that.timer_debug)
             that.trace_log("write Load1=" + toStringHex32(word) +
                 " (Value1 set to Load1)");
     });
 
     this.register_writable("Load2", 0, null, function(word) {
-        // TODO
+        word = word >>> 0;
         that.data["Load2"] = word;
+        var st = that.tstate[2];
+        st.start_ns = that._now();
+        st.start_value = word;
         that.data["Value2"] = word;
+        that.program(2);
         if (that.timer_debug)
             that.trace_log("write Load2=" + toStringHex32(word) +
                 " (Value2 set to Load2)");
@@ -439,15 +461,19 @@ function DualTimer(baseaddr, irq, gic) {
     });
 
     // Trace the counter reads (the clocksource reads these registers).
+    // Values are interpolated from now_ns() so they advance continuously
+    // between timer ticks rather than in a 10 ms staircase.
     this.read[this.Value1] = function() {
-        var v = that.data["Value1"];
+        var v = that.value_of(1);
+        that.data["Value1"] = v;
         if (that.timer_debug)
             that.trace_value_read(1, v);
         return v;
     };
 
     this.read[this.Value2] = function() {
-        var v = that.data["Value2"];
+        var v = that.value_of(2);
+        that.data["Value2"] = v;
         if (that.timer_debug)
             that.trace_value_read(2, v);
         return v;
@@ -500,30 +526,133 @@ DualTimer.prototype.trace_value_read = function(id, value) {
 };
 
 DualTimer.prototype.trace_snapshot = function() {
-    this.trace_log("snapshot Value1=" + toStringHex32(this.data["Value1"]) +
-        " Value2=" + toStringHex32(this.data["Value2"]) +
+    this.trace_log("snapshot now_ns=" + Math.round(this._now()) +
+        " Value1=" + toStringHex32(this.value_of(1)) +
+        " Value2=" + toStringHex32(this.value_of(2)) +
         " Load1=" + toStringHex32(this.data["Load1"]) +
         " Load2=" + toStringHex32(this.data["Load2"]) +
         " Control1=" + toStringHex32(this.data["Control1"].value) +
-        " Control2=" + toStringHex32(this.data["Control2"].value));
+        " Control2=" + toStringHex32(this.data["Control2"].value) +
+        " deadline1_ns=" + this.tstate[1].next_deadline_ns +
+        " deadline2_ns=" + this.tstate[2].next_deadline_ns);
+};
+
+DualTimer.prototype._now = function() {
+    return this.system ? this.system.now_ns() : 0;
+};
+
+DualTimer.prototype.prescale = function(ctl) {
+    switch (ctl.Pre) {
+        case 0: return 1;
+        case 1: return 16;
+        case 2: return 256;
+        default: return 256;
+    }
+};
+
+// Wrap period in cycles. Periodic mode reloads from Load, so the period is
+// Load+1 (Load=0xffffffff is effectively a 32-bit free-runner). Free-running
+// mode wraps at the counter width.
+DualTimer.prototype.period_cycles = function(id, ctl) {
+    if (ctl.Mode) {
+        var load = this.data["Load" + id] >>> 0;
+        if (ctl.Size)
+            return load + 1;  // 0xffffffff -> 4294967296
+        return (load & 0xffff) + 1;
+    }
+    return ctl.Size ? 4294967296 : 65536;
+};
+
+// Counter value at `now` (default: now_ns()), interpolated between IRQs.
+DualTimer.prototype.value_of = function(id, now) {
+    if (now === undefined)
+        now = this._now();
+    var st = this.tstate[id];
+    var ctl = this.data["Control" + id];
+    if (!ctl || !ctl.En)
+        return st.start_value >>> 0;
+    var ns_per_cycle = this.NS_PER_TICK * this.prescale(ctl);
+    var elapsed = Math.floor((now - st.start_ns) / ns_per_cycle);
+    if (elapsed < 0)
+        elapsed = 0;
+    var v = st.start_value - elapsed;
+    if (ctl.OneShot) {
+        if (v < 0)
+            v = 0;
+        return v >>> 0;
+    }
+    var period = this.period_cycles(id, ctl);
+    v = ((v % period) + period) % period;
+    return v >>> 0;
+};
+
+// Absolute time of the next interrupt, derived from Load/Control + now.
+DualTimer.prototype.deadline_for = function(id, now) {
+    var ctl = this.data["Control" + id];
+    if (!ctl || !ctl.En || !ctl.IntEnable)
+        return Infinity;
+    var st = this.tstate[id];
+    var ns_per_cycle = this.NS_PER_TICK * this.prescale(ctl);
+    var elapsed = Math.floor((now - st.start_ns) / ns_per_cycle);
+    if (elapsed < 0)
+        elapsed = 0;
+    var e;
+    if (ctl.OneShot) {
+        // Interrupt when the counter reaches zero, once.
+        e = st.start_value;
+        if (e <= elapsed)
+            return now;
+    } else {
+        var period = this.period_cycles(id, ctl);
+        var v = st.start_value % period;
+        // Smallest e > elapsed with value (v - e) mod period == 0.
+        var k = Math.floor((elapsed - v) / period) + 1;
+        e = v + k * period;
+        while (e <= elapsed)
+            e += period;
+        if (e <= 0)
+            e = period;
+    }
+    return st.start_ns + e * ns_per_cycle;
+};
+
+// Recompute the deadline and (realtime mode only) arm a host timeout.
+DualTimer.prototype.program = function(id) {
+    var st = this.tstate[id];
+    var now = this._now();
+    if (st.timeout) {
+        clearTimeout(st.timeout);
+        st.timeout = null;
+    }
+    st.next_deadline_ns = this.deadline_for(id, now);
+    if (this.timer_debug && isFinite(st.next_deadline_ns))
+        this.trace_log("timer" + id + " deadline +" +
+            Math.round(st.next_deadline_ns - now) + "ns");
+    var deterministic = this.system && this.system.deterministic_time;
+    if (!deterministic && isFinite(st.next_deadline_ns)) {
+        var delay = (st.next_deadline_ns - now) / 1e6;
+        if (!(delay > 0))
+            delay = 0;
+        st.timeout = setTimeout(this.timeout_timer.bind(this, id), delay);
+    }
+};
+
+DualTimer.prototype._write_control = function(id, ctl) {
+    var now = this._now();
+    var st = this.tstate[id];
+    var old = this.data["Control" + id];
+    if (old && old.En)
+        st.start_value = this.value_of(id, now);
+    this.data["Control" + id] = ctl;
+    st.start_ns = now;
+    if (this.timer_debug)
+        this.trace_log("Control" + id + " start Value" + id + "=" +
+            toStringHex32(st.start_value));
+    this.program(id);
 };
 
 DualTimer.prototype._write_Control1 = function(ctl) {
-    this.data["Control1"] = ctl;
-    if (ctl.En) {
-        // Clear old timer
-        clearTimeout(this.timeout_timer1.bind(this));
-        var val = this.data["Value1"];
-        if (val != 0xffffffff) {
-            var delay = val * 1000 / this.TIMCLK;
-            if (this.timer_debug)
-                this.trace_log("schedule timer1 in " + delay + "ms (Value1=" +
-                    toStringHex32(val) + ")");
-            setTimeout(this.timeout_timer1.bind(this), delay);
-        }
-    } else {
-        clearTimeout(this.timeout_timer1.bind(this));
-    }
+    this._write_control(1, ctl);
 };
 
 DualTimer.prototype.write_Control1 = function(word) {
@@ -534,21 +663,7 @@ DualTimer.prototype.write_Control1 = function(word) {
 };
 
 DualTimer.prototype._write_Control2 = function(ctl) {
-    this.data["Control2"] = ctl;
-    if (ctl.En) {
-        // Clear old timer
-        clearTimeout(this.timeout_timer2.bind(this));
-        var val = this.data["Value2"];
-        if (val != 0xffffffff) {
-            var delay = val * 1000 / this.TIMCLK;
-            if (this.timer_debug)
-                this.trace_log("schedule timer2 in " + delay + "ms (Value2=" +
-                    toStringHex32(val) + ")");
-            setTimeout(this.timeout_timer2.bind(this), delay);
-        }
-    } else {
-        clearTimeout(this.timeout_timer2.bind(this));
-    }
+    this._write_control(2, ctl);
 };
 
 DualTimer.prototype.write_Control2 = function(word) {
@@ -564,53 +679,60 @@ DualTimer.prototype.restore = function(params) {
     this._write_Control2(this.data["Control2"]);
 };
 
-DualTimer.prototype.timeout_timer1 = function() {
+DualTimer.prototype.next_deadline_ns = function() {
+    return Math.min(this.tstate[1].next_deadline_ns,
+        this.tstate[2].next_deadline_ns);
+};
+
+// Deterministic mode: called at every instruction boundary by System.loop.
+DualTimer.prototype.poll = function(now) {
+    for (var k in this.tstate) {
+        var id = k | 0;
+        if (now >= this.tstate[id].next_deadline_ns)
+            this.fire(id);
+    }
+};
+
+DualTimer.prototype.fire = function(id) {
+    var ctl = this.data["Control" + id];
     if (this.timer_debug)
-        this.trace_log("timeout timer1 Value1=" + toStringHex32(this.data["Value1"]) +
-            " Value2=" + toStringHex32(this.data["Value2"]) +
+        this.trace_log("timeout timer" + id +
+            " Value1=" + toStringHex32(this.value_of(1)) +
+            " Value2=" + toStringHex32(this.value_of(2)) +
             " Load1=" + toStringHex32(this.data["Load1"]) +
             " Load2=" + toStringHex32(this.data["Load2"]));
-    if (this.data["Control1"].IntEnable)
+    var st = this.tstate[id];
+    // Avoid re-firing in the same poll before program() recomputes.
+    st.next_deadline_ns = Infinity;
+    if (ctl.IntEnable)
         this.gic.send_interrupt(this.irq);
-    if (!this.data["Control1"].OneShot) {
-        var val = this.data["Value1"];
-        if (val != 0xffffffff) {
-            var delay = val * 1000 / this.TIMCLK;
-            if (this.timer_debug)
-                this.trace_log("reschedule timer1 in " + delay + "ms (Value1=" +
-                    toStringHex32(val) + ")");
-            setTimeout(this.timeout_timer1.bind(this), delay);
-        }
+    if (!ctl.OneShot && ctl.En) {
+        this.program(id);
+    } else if (this.timer_debug) {
+        this.trace_log("timer" + id + " one-shot/disabled; no reschedule");
     }
-    // XXX: Linux uses timer1 as timer interrupt generator and timer2 as counter.
-    // So we can update timer2 value on only timer1 interrupt.
-    this.data["Value2"] -= this.data["Value1"];
-    if (this.data["Value2"] < 0)
-        this.data["Value2"] = 0xffffffff + this.data["Value2"];
-    if (this.timer_debug)
-        this.trace_log("timer1 tick advanced Value2 by Value1 to " +
-            toStringHex32(this.data["Value2"]));
+};
+
+// Realtime-mode host callback. Re-check the deadline: the host timer may fire
+// slightly early; in that case re-arm for the remainder.
+DualTimer.prototype.timeout_timer = function(id) {
+    var st = this.tstate[id];
+    st.timeout = null;
+    var now = this._now();
+    if (now < st.next_deadline_ns) {
+        this.program(id);
+        return;
+    }
+    this.fire(id);
+};
+
+// Backwards-compatible names (older code/tests may call these directly).
+DualTimer.prototype.timeout_timer1 = function() {
+    this.timeout_timer(1);
 };
 
 DualTimer.prototype.timeout_timer2 = function() {
-    if (this.timer_debug)
-        this.trace_log("timeout timer2 Value1=" + toStringHex32(this.data["Value1"]) +
-            " Value2=" + toStringHex32(this.data["Value2"]) +
-            " Load1=" + toStringHex32(this.data["Load1"]) +
-            " Load2=" + toStringHex32(this.data["Load2"]));
-    //display.log("timer2 timeout");
-    if (this.data["Control2"].IntEnable)
-        this.gic.send_interrupt(this.irq);
-    if (!this.data["Control2"].OneShot) {
-        var val = this.data["Value1"];
-        if (val != 0xffffffff) {
-            var delay = val * 1000 / this.TIMCLK;
-            if (this.timer_debug)
-                this.trace_log("reschedule timer2 in " + delay + "ms (Value1=" +
-                    toStringHex32(val) + ")");
-            setTimeout(this.timeout_timer2.bind(this), delay);
-        }
-    }
+    this.timeout_timer(2);
 };
 
 DualTimer.prototype.parse_control_register = function(value) {
@@ -629,7 +751,7 @@ DualTimer.prototype.dump_timer = function(id) {
     var ctl = this.data["Control" + id];
     var header = "" + id + ": ";
     var msgs = new Array();
-    msgs.push("value=" + toStringHex32(this.data["Value" + id]));
+    msgs.push("value=" + toStringHex32(this.value_of(id)));
     msgs.push("load=" + toStringHex32(this.data["Load" + id]));
     msgs.push("En=" + (ctl.En ? "enabled" : "disabled"));
     msgs.push("Mode=" + (ctl.Mode ? "periodic" : "free-running"));
@@ -1202,7 +1324,113 @@ function System(configs, options) {
     // Chrome supports setTimeout with 1ms
     this.PAUSE_PERIOD = 1;  // in ms
     this.HALT_PERIOD = 10;  // in ms
+
+    this.init_time_model();
 }
+
+/*
+ * Emulator time model (B05).
+ *
+ * There is exactly one guest-visible time source: now_ns(). Devices (the
+ * SP804 dual timer) derive their counters and interrupt deadlines from it;
+ * nothing else may read the host clock on a guest-visible path.
+ *
+ *   realtime (default)  monotonic host clock. Guest time tracks wall time.
+ *   deterministic       HEADLESS_DETERMINISTIC_TIME=1 in Node. Time is
+ *                       n_instructions * NS_PER_INSTRUCTION plus any explicit
+ *                       idle fast-forward offset. No host clock reads, so two
+ *                       runs with the same instruction stream observe the same
+ *                       timer/uptime values.
+ *
+ * NS_PER_INSTRUCTION is deliberately ~1 us: the SP804 runs at 1 MHz, so one
+ * emulated instruction advances the counter by one tick. That keeps the
+ * clocksource smooth in deterministic mode (no 10 ms quantization).
+ */
+System.prototype.init_time_model = function() {
+    this.deterministic_time = !!(typeof process !== 'undefined' && process &&
+        process.env && process.env.HEADLESS_DETERMINISTIC_TIME === '1');
+    this.NS_PER_INSTRUCTION = 1000;
+    this.time_ns_offset = 0;
+    this.timers = [];
+
+    // Cache the host epoch so now_ns() stays monotonic and cheap.
+    this._host_time_base_ns = null;
+    if (!this.deterministic_time) {
+        if (typeof process !== 'undefined' && process &&
+            process.hrtime && process.hrtime.bigint) {
+            this._host_clock = 'hrtime';
+            this._host_time_base_ns = process.hrtime.bigint();
+        } else if (typeof performance !== 'undefined' && performance &&
+                   performance.now) {
+            this._host_clock = 'performance';
+            this._host_time_base_ns = performance.now() * 1e6;
+        } else {
+            this._host_clock = 'date';
+            this._host_time_base_ns = Date.now() * 1e6;
+        }
+    }
+};
+
+System.prototype.now_ns = function() {
+    if (this.deterministic_time)
+        return this.n_instructions * this.NS_PER_INSTRUCTION +
+            this.time_ns_offset;
+    if (this._host_clock === 'hrtime')
+        return Number(process.hrtime.bigint() - this._host_time_base_ns);
+    if (this._host_clock === 'performance')
+        return performance.now() * 1e6 - this._host_time_base_ns;
+    return Date.now() * 1e6 - this._host_time_base_ns;
+};
+
+/*
+ * Deterministic mode: deliver due timer interrupts at the current instruction
+ * boundary. Called from the top of System.loop before the GIC check so a
+ * deadline that just passed is serviced in the same iteration.
+ */
+System.prototype.timer_poll = function() {
+    if (!this.timers || this.timers.length === 0)
+        return;
+    var now = this.now_ns();
+    for (var i = 0; i < this.timers.length; i++) {
+        var t = this.timers[i];
+        if (t && t.poll)
+            t.poll(now);
+    }
+};
+
+System.prototype.next_timer_deadline_ns = function() {
+    var next = Infinity;
+    if (this.timers) {
+        for (var i = 0; i < this.timers.length; i++) {
+            var t = this.timers[i];
+            if (t && t.next_deadline_ns) {
+                var d = t.next_deadline_ns();
+                if (d < next)
+                    next = d;
+            }
+        }
+    }
+    return next;
+};
+
+/*
+ * WFI/idle in deterministic mode: advance virtual time to the next timer
+ * deadline instead of spinning. Bounded to MAX_IDLE_JUMP_NS so we never skip
+ * far past host-side events (UART input, stop counters).
+ */
+System.prototype.MAX_IDLE_JUMP_NS = 1000000000;  // 1 virtual second
+System.prototype.fast_forward_idle = function() {
+    var now = this.now_ns();
+    var next = this.next_timer_deadline_ns();
+    if (!isFinite(next) || next <= now)
+        return false;
+    var target = next;
+    var cap = now + this.MAX_IDLE_JUMP_NS;
+    if (target > cap)
+        target = cap;
+    this.time_ns_offset += target - now;
+    return true;
+};
 
 System.prototype.load_binary = function(url, phyaddr, cb) {
     var that = this;
@@ -1279,6 +1507,11 @@ System.prototype.loop = function() {
         var enable_instruction_counting = options.enable_instruction_counting;
 
         do {
+            // Deterministic time: deliver due timer interrupts at this
+            // instruction boundary, then let the GIC check below service it.
+            if (this.deterministic_time && this.timers.length)
+                this.timer_poll();
+
             if (!suppress_interrupts &&
                 !cpu.cpsr.i && gic.is_pending()) {
                 var irq = gic.pick_interrupt();
@@ -1292,6 +1525,10 @@ System.prototype.loop = function() {
             }
             // See WFI instruction
             if (cpu.is_halted) {
+                // Deterministic mode: jump virtual time to the next timer
+                // deadline instead of polling on the host clock.
+                if (this.deterministic_time && this.fast_forward_idle())
+                    continue;
                 timeout = this.HALT_PERIOD;
                 break;
             }
@@ -1590,6 +1827,8 @@ function VersatileExpress(configs, options) {
     this.configs = configs;
     this.options = options;
 
+    this.init_time_model();
+
     this.irq_base = 32;
     this.taglist_start_addr = 0x100;
 
@@ -1604,6 +1843,8 @@ function VersatileExpress(configs, options) {
     this.uart0 = new UART(0, 0x10009000, this.irq_base + 5, this.gic);
     this.io.register_io("UART0", this.uart0);
     this.timer0 = new DualTimer(0x10011000, this.irq_base + 2, this.gic);
+    this.timer0.system = this;
+    this.timers = [this.timer0];
     this.io.register_io("DualTimer#0", this.timer0);
     this.sysctrl = new SystemController(0x10001000);
     this.io.register_io("SystemController", this.sysctrl);
