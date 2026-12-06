@@ -29,6 +29,7 @@ Latest durable snapshots:
 - [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md)
 - [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md)
 - [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
+- [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Blocked / known defects
 

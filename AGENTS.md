@@ -18,14 +18,15 @@ the fork `jpeckenpaugh/arm-js`. Work described here spans **2026-12-05** and
 
 ## Read first
 
-1. `docs/README.md` — index of durable docs.
-2. `docs/frontier/README.md` — cross-project map of time, determinism, entropy,
+1. `HANDOFF.md` — last-day manual: ground vs air, traps, first hour.
+2. `docs/README.md` — index of durable docs.
+3. `docs/frontier/README.md` — cross-project map of time, determinism, entropy,
    output parity, and dimensional reduction.
-3. `docs/backlog.md` — 20-turn plan, sprint gates, autonomy/blocker policy.
-4. `docs/status.md` — what is ready / blocked / deferred.
-5. `docs/known-issues.md` — known defects and exact repros.
-6. `docs/architecture.md` — components and data flow.
-7. `docs/eval.md` — how the test suite works.
+4. `docs/backlog.md` — 20-turn plan, sprint gates, autonomy/blocker policy.
+5. `docs/status.md` — what is ready / blocked / deferred.
+6. `docs/known-issues.md` — known defects and exact repros.
+7. `docs/architecture.md` — components and data flow.
+8. `docs/eval.md` — how the test suite works.
 
 ## Quick commands
 

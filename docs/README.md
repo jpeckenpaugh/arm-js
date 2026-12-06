@@ -5,6 +5,7 @@ and constraints, then use this index.
 
 | Document | Purpose |
 |---|---|
+| [`../HANDOFF.md`](../HANDOFF.md) | Last-day manual: ground vs air, traps, first hour |
 | [`frontier/README.md`](frontier/README.md) | Cross-project map: time, determinism, entropy, output parity, dimensional reduction |
 | [`initiatives/2026-12-06-armv6-linux310-rust.md`](initiatives/2026-12-06-armv6-linux310-rust.md) | Proposed ARMv6Z + Linux 3.10 armel Rust/no_std + side-car initiative |
 | [`architecture.md`](architecture.md) | Components, data flow, host seams, 9P engine design |
@@ -25,6 +26,7 @@ and constraints, then use this index.
 | [`research/2026-12-06-llm-determinism.md`](research/2026-12-06-llm-determinism.md) | Problem-space probe and diagnostic protocol for local LLM determinism |
 | [`research/2026-12-06-tiny-rs-dimensional-reduction.md`](research/2026-12-06-tiny-rs-dimensional-reduction.md) | tiny-rs as a Tier-0 reduced fixture for LLM determinism |
 | [`research/2026-12-06-output-parity-python-rust.md`](research/2026-12-06-output-parity-python-rust.md) | Output-based Python→Rust port validation (PTY/pyte/diffs) |
+| [`research/2026-12-06-armv6-review-synthesis.md`](research/2026-12-06-armv6-review-synthesis.md) | Conservative + theorist review synthesis of the ARMv6 initiative |
 
 ## Conventions
 
