@@ -265,3 +265,48 @@ second tier.
   the default corpus because they stop the emulator immediately.
 - `docs/status.md` and the `docs/backlog.md` status column are left to the
   integrating turn (this subagent was scoped to phase 1 artifacts).
+
+## 8. Follow-up fix — D1/D2/D3 resolved (2026-12-06)
+
+The four divergences above were fixed by three minimal CPU/utility changes:
+
+- **D1 (`js/armv7-cpu.js` `shift_c`)**: replaced the `Number64`-based LSL and
+  the underlying `bitops.lsr`/`bitops.asr` calls with explicit `amount >= 32`
+  handling per the ARM ARM (`Rs[7:0]` counts). LSL by 32 keeps `value[0]` as
+  carry; LSR by 32 keeps `value[31]`; ASR by >=32 fills with `value[31]`.
+  `bitops.lsr` now returns 0 for `n >= 32` and `bitops.asr` sign-fills for
+  `n >= 32` (previously ASR #32 returned 0). `Number64.prototype.lsl` was
+  corrected for `amount >= 32` too (it is now unused by `shift_c`).
+- **D2 (`js/armv7-cpu.js`)**: new `mul_signed64()` sign-extends the operands,
+  multiplies magnitudes with the unsigned `Number64.mul`, and two's-complement
+  negates on differing signs. `SMULL`/`SMLAL` use it; `UMULL`/`UMLAL` stay
+  unsigned.
+- **D3 (`04-divide`)**: no separate change. With D1 fixed,
+  `__aeabi_uldivmod`'s long-division loop produces the correct result, which
+  confirms the shift defect was the cause.
+
+Verification (same corpus, `--no-build`, one boot, no crashes/timeouts):
+
+| Payload | Before | After |
+|---|---|---|
+| 01-alu-cond | PASS | PASS |
+| 02-shifts | FAIL | **PASS** |
+| 03-multiply | FAIL | **PASS** |
+| 04-divide | FAIL | **PASS** |
+| 05-memops | PASS | PASS |
+| 06-unaligned | PASS | PASS |
+| 07-strings | PASS | PASS |
+| 08-recursion | PASS | PASS |
+| 09-loops-struct | PASS | PASS |
+| 10-bitfield | PASS | PASS |
+| 11-shift-boundary | FAIL | **PASS** |
+
+`python3 eval/payload_diff.py --no-build`: 11/11 passed, 0 failed.
+`./eval.sh`: 21 tests OK (1 expected skip); boot, guest checks, 9P, trace
+golden unchanged.
+
+No new regression harness was added: the qemu differential corpus is the
+regression. The register-shift operand fields (`Rs[7:0]`) are exercised by
+payload 11 and match. Noted but not changed: register-shift type 3 should be
+ROR, while `decode_reg_shift` returns `SRType_RRX` (3) for that encoding; no
+payload exercises it.

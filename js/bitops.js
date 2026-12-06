@@ -271,12 +271,12 @@ BitOps.prototype.lsl = function(x, n) {
 };
 
 BitOps.prototype.lsr = function(x, n) {
-    return (n == 32) ? 0 : x >>> n;
+    return (n >= 32) ? 0 : x >>> n;
 };
 
 BitOps.prototype.asr = function(x, n) {
-    if (n == 32)
-        return 0;
+    if (n >= 32)
+        return (x & 0x80000000) ? 0xffffffff : 0;
     var ret = x >> n;
     if (ret < 0)
         ret += 0x100000000;

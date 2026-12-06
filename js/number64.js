@@ -88,8 +88,15 @@ Number64.prototype.sub = function(obj) {
 };
 
 Number64.prototype.lsl = function(amount) {
-    this.high = this.low >>> (32 - amount);
-    this.low = bitops.lsl(bitops.get_bits(this.low, 32 - amount - 1, 0), amount);
+    if (amount === 0)
+        return this;
+    if (amount >= 32) {
+        this.high = (amount == 32) ? this.low : 0;
+        this.low = 0;
+        return this;
+    }
+    this.high = (((this.high << amount) >>> 0) | (this.low >>> (32 - amount))) >>> 0;
+    this.low = (this.low << amount) >>> 0;
     return this;
 };
 

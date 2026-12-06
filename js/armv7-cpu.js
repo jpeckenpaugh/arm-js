@@ -1341,29 +1341,38 @@ ARMv7_CPU.prototype.decode_imm_shift = function(type, imm5) {
 };
 
 ARMv7_CPU.prototype.shift_c = function(value, type, amount, carry_in) {
-    var res;
     var result;
+    /*
+     * Register-specified shifts use Rs[7:0] (0-255), immediate shifts use
+     * 0-32, so amounts >= 32 are reachable and have defined results.
+     */
     if (amount === 0) {
         this.carry_out = carry_in;
         return value;
     } else {
         switch (type) {
-            // FIXME
             case 0: // LSL
-                //assert(amount > 0, "lsl: amount > 0");
-                var val64 = new Number64(0, value);
-                var extended = val64.lsl(amount);
-                this.carry_out = extended.high & 1;
-                return extended.low;
+                if (amount < 32) {
+                    this.carry_out = (value >>> (32 - amount)) & 1;
+                    return (value << amount) >>> 0;
+                }
+                this.carry_out = (amount == 32) ? (value & 1) : 0;
+                return 0;
             case 1: // LSR
-                //assert(amount > 0, "lsr: amount > 0");
-                this.carry_out = (amount == 32) ? 0 : ((value >>> (amount - 1)) & 1);
+                if (amount < 32)
+                    this.carry_out = (value >>> (amount - 1)) & 1;
+                else if (amount == 32)
+                    this.carry_out = (value >>> 31) & 1;
+                else
+                    this.carry_out = 0;
                 result = bitops.lsr(value, amount);
                 //assert(result >= 0, "lsr: result = " + result.toString());
                 return result;
             case 2: // ASR
-                //assert(amount > 0, "asr: amount > 0");
-                this.carry_out = (amount == 32) ? 0 : ((value >>> (amount - 1)) & 1);
+                if (amount < 32)
+                    this.carry_out = (value >>> (amount - 1)) & 1;
+                else
+                    this.carry_out = (value >>> 31) & 1;
                 result = bitops.asr(value, amount);
                 return result;
             case 3: // RRX
@@ -1429,8 +1438,13 @@ ARMv7_CPU.prototype.add_with_carry = function(x, y, carry_in) {
 };
 
 ARMv7_CPU.prototype.decode_reg_shift = function(type) {
-    this.shift_t = type;
-    return type;
+    /*
+     * In register-shifted-register data-processing instructions, type 3 is
+     * ROR (there is no register RRX form; RRX is immediate-only, handled by
+     * decode_imm_shift). SRType_RRX (3) and SRType_ROR (4) are distinct here.
+     */
+    this.shift_t = (type === this.SRType_RRX) ? this.SRType_ROR : type;
+    return this.shift_t;
 };
 
 ARMv7_CPU.prototype.cond_postfix = function(inst) {
@@ -2620,6 +2634,25 @@ ARMv7_CPU.prototype.lsr_reg = function(inst, addr) {
     this.print_inst_reg(addr, inst, "lsr", s, d, n, m);
 };
 
+ARMv7_CPU.prototype.ror_reg = function(inst, addr) {
+    this.print_inst("ROR (register)", inst, addr);
+    var s = inst & 0x00100000;
+    var d = (inst >>> 12) & 0xf;
+    var m = (inst >>> 8) & 0xf;
+    var n = inst & 0xf;
+
+    var shift_n = bitops.get_bits(this.reg(m), 7, 0);
+    var ret = this.shift_c(this.reg(n), this.SRType_ROR, shift_n, this.cpsr.c);
+    if (d == 15) {
+        this.branch_to = ret;
+    } else {
+        this.regs[d] = ret;
+        if (s)
+            this.set_apsr(ret, false);
+    }
+    this.print_inst_reg(addr, inst, "ror", s, d, n, m);
+};
+
 ARMv7_CPU.prototype.mcr_a1 = function(inst, addr) {
     this.print_inst("MCR, MCR2 A1", inst, addr);
     var t = (inst >>> 12) & 0xf;
@@ -2984,6 +3017,25 @@ ARMv7_CPU.prototype.sbfx = function(inst, addr) {
     this.print_inst_ubfx(addr, inst, "sbfx", d, n, lsbit, widthminus1 + 1);
 };
 
+ARMv7_CPU.prototype.mul_signed64 = function(x, y) {
+    /*
+     * ES5 has no BigInt. Sign-extend the operands to magnitudes, use the
+     * unsigned 32x32->64 multiply, then two's-complement negate the product
+     * when the operand signs differ.
+     */
+    var x_neg = (x & 0x80000000) ? 1 : 0;
+    var y_neg = (y & 0x80000000) ? 1 : 0;
+    var abs_x = x_neg ? ((-x) >>> 0) : x;
+    var abs_y = y_neg ? ((-y) >>> 0) : y;
+    var ret = new Number64(0, abs_x).mul(new Number64(0, abs_y));
+    if (x_neg != y_neg) {
+        var low = (0x100000000 - ret.low) >>> 0;
+        var high = (0xffffffff - ret.high + (ret.low === 0 ? 1 : 0)) >>> 0;
+        ret = new Number64(high, low);
+    }
+    return ret;
+};
+
 ARMv7_CPU.prototype.smlal = function(inst, addr) {
     this.print_inst("SMLAL", inst, addr);
     var s = inst & 0x00100000;
@@ -2992,10 +3044,8 @@ ARMv7_CPU.prototype.smlal = function(inst, addr) {
     var m = (inst >>> 8) & 0xf;
     var n = inst & 0xf;
 
-    var n64_n = new Number64(0, this.reg(n));
-    var n64_m = new Number64(0, this.reg(m));
     var n64 = new Number64(this.reg(dhi), this.reg(dlo));
-    var ret = n64_n.mul(n64_m).add(n64);
+    var ret = this.mul_signed64(this.reg(n), this.reg(m)).add(n64);
     this.regs[dhi] = ret.high;
     this.regs[dlo] = ret.low;
     if (s) {
@@ -3014,9 +3064,7 @@ ARMv7_CPU.prototype.smull = function(inst, addr) {
     var m = (inst >>> 8) & 0xf;
     var n = inst & 0xf;
 
-    var n64_n = new Number64(0, this.reg(n));
-    var n64_m = new Number64(0, this.reg(m));
-    var ret = n64_n.mul(n64_m);
+    var ret = this.mul_signed64(this.reg(n), this.reg(m));
     this.regs[dhi] = ret.high;
     this.regs[dlo] = ret.low;
     if (s) {
@@ -4930,7 +4978,7 @@ ARMv7_CPU.prototype.decode_dataproc_rsr = function(inst, addr) {
                     break;
                 case 3:
                     // ROR (register)
-                    this.abort_not_impl("ROR (register)", inst, addr);
+                    return "ror_reg";
                     break;
                 default:
                     break;

@@ -130,6 +130,17 @@
       ],
       "exit": 31,
       "stdout": "count 00000000\nlsl 89abcdef\nlsr 89abcdef\nasr_neg 80000001\nasr_pos 40000000\ncount 00000009\nlsl 579bde00\nlsr 0044d5e6\nasr_neg ffc00000\nasr_pos 00200000\ncount 0000001f\nlsl 80000000\nlsr 00000001\nasr_neg ffffffff\nasr_pos 00000000\ncount 00000020\nlsl 00000000\nlsr 00000000\nasr_neg ffffffff\nasr_pos 00000000\ncount 00000021\nlsl 00000000\nlsr 00000000\nasr_neg ffffffff\nasr_pos 00000000\ncount 000000e9\nlsl 00000000\nlsr 00000000\nasr_neg ffffffff\nasr_pos 00000000\n"
+    },
+    {
+      "name": "12-ror-reg",
+      "description": "register-shifted ROR (type 3 must be ROR, not RRX)",
+      "exercises": [
+        "ror reg",
+        "and with ror-shifted operand",
+        "shift counts 0/32/33/233"
+      ],
+      "exit": 32,
+      "stdout": "count 00000000\nror 89abcdef\nand 89abcdef\ncount 00000001\nror c4d5e6f7\nand c4d5e6f7\ncount 00000005\nror 7c4d5e6f\nand 7c4d5e6f\ncount 0000001f\nror 13579bdf\nand 13579bdf\ncount 00000020\nror 89abcdef\nand 89abcdef\ncount 00000021\nror c4d5e6f7\nand c4d5e6f7\ncount 000000e9\nror f7c4d5e6\nand f7c4d5e6\n"
     }
   ]
 }
