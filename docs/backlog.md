@@ -166,6 +166,9 @@ the JS golden within defined tolerances; performance report published.
 - **Exit:** blocker removed; `docs/known-issues.md` updated.
 - **Status:** blocked. Evidence in `results/2026-12-05-b05-blocked.md`.
   SP804 TIMCLK corrected to 1 MHz; CP1 no-op tried and reverted.
+- **Research:** `research/2026-12-06-wasm-fb-time-model.md` — inject time as
+  state, compute guest-requested deadlines in virtual cycles, avoid
+  wall-clock `setTimeout` as the guest time source.
 
 ### B06 — Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) — P0
 

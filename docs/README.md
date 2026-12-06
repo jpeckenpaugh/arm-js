@@ -17,6 +17,7 @@ and constraints, then use this index.
 | [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md) | Sprint 0 + 9P write fix snapshot |
 | [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md) | B05 `sleep` blocker evidence |
 | [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md) | B08/B09/B12 snapshot (fuzz, exec, workloads) |
+| [`research/2026-12-06-wasm-fb-time-model.md`](research/2026-12-06-wasm-fb-time-model.md) | wasm-fb deterministic time model: lessons for B05 |
 
 ## Conventions
 
