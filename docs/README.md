@@ -19,6 +19,7 @@ and constraints, then use this index.
 | [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md) | Sprint 0 + 9P write fix snapshot |
 | [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md) | B05 `sleep` blocker evidence |
 | [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md) | B08/B09/B12 snapshot (fuzz, exec, workloads) |
+| [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md) | Frontier docs, submodules, and ARMv6 initiative handoff |
 | [`research/2026-12-06-wasm-fb-time-model.md`](research/2026-12-06-wasm-fb-time-model.md) | wasm-fb deterministic time model: lessons for B05 |
 | [`research/2026-12-06-entangled-time-random.md`](research/2026-12-06-entangled-time-random.md) | Start/tick/entropy model for entangled vs diverging randomness |
 | [`research/2026-12-06-llm-determinism.md`](research/2026-12-06-llm-determinism.md) | Problem-space probe and diagnostic protocol for local LLM determinism |
