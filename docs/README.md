@@ -8,6 +8,7 @@ and constraints, then use this index.
 | [`../HANDOFF.md`](../HANDOFF.md) | Last-day manual: ground vs air, traps, first hour |
 | [`frontier/README.md`](frontier/README.md) | Cross-project map: time, determinism, entropy, output parity, dimensional reduction |
 | [`initiatives/2026-12-06-armv6-linux310-rust.md`](initiatives/2026-12-06-armv6-linux310-rust.md) | Proposed ARMv6Z + Linux 3.10 armel Rust/no_std + side-car initiative |
+| [`initiatives/2026-12-06-umpire-rps.md`](initiatives/2026-12-06-umpire-rps.md) | UMPIRE: deterministic RPS authority (RPS-0 design) |
 | [`architecture.md`](architecture.md) | Components, data flow, host seams, 9P engine design |
 | [`backlog.md`](backlog.md) | 20-turn backlog, sprint plan, autonomy/blocker policy |
 | [`status.md`](status.md) | Ready / blocked / deferred, with next steps |

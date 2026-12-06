@@ -52,10 +52,13 @@ Status as of **2026-12-06**.
 **Verification:** `eval/guest_eval.sh` now runs `sleep 1` (`RESULT sleep
 PASS`), and `test_boot.py` expects it. `./eval.sh --fast` stays green.
 
-**Still separate:** guest time advances slower than wall time because the
-SP804 model is driven by host `setTimeout` callback count (see
-`results/2026-12-06-b05-timer-probe.md`). That affects sleep duration scaling,
-not whether sleep returns. **Workaround no longer needed.**
+**Still separate (now resolved):** guest time used to advance slower than wall
+time because the SP804 model was driven by host `setTimeout` callback count.
+That is fixed: the timer is a free-running counter derived from
+`System.now_ns()`, guest time tracks wall at ~1.00x, and
+`HEADLESS_DETERMINISTIC_TIME=1` provides instruction-derived virtual time.
+See `results/2026-12-06-b05-free-running-clock.md`. **Workaround no longer
+needed.**
 
 ---
 

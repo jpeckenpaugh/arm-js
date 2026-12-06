@@ -32,6 +32,7 @@ Latest durable snapshots:
 - [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md)
 - [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md)
 - [`results/2026-12-06-b05-timer-probe.md`](results/2026-12-06-b05-timer-probe.md)
+- [`results/2026-12-06-b05-free-running-clock.md`](results/2026-12-06-b05-free-running-clock.md)
 - [`results/2026-12-06-ki1-sleep-fixed.md`](results/2026-12-06-ki1-sleep-fixed.md)
 - [`results/2026-12-06-b10-payload-corpus.md`](results/2026-12-06-b10-payload-corpus.md)
 - [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
@@ -64,11 +65,13 @@ Corpus is 13/13 after the fixes (payload 13 proves user faults stay in the
 guest). Static armel glibc still cannot run: the stock kernel has
 `CONFIG_KUSER_HELPERS=n`, a kernel-build constraint, not an emulator bug.
 
-Known timer-model debt (not a blocker): the SP804 clocksource advances in a
-10 ms staircase driven by host `setTimeout` callbacks, so guest time runs
-~0.64-0.96x wall and is load-dependent. See
-`results/2026-12-06-b05-timer-probe.md`; the deterministic virtual-clock work
-(B05's original research direction) remains open.
+Timer model (B05 follow-up, **resolved**): the SP804 is now a free-running
+counter derived from a single `System.now_ns()` time source, with deadlines
+computed from `Load`/`Control`. Guest time tracks wall at **~1.00x**
+(measured 1.0010-1.0021x) and `Value2` no longer repeats between ticks.
+`HEADLESS_DETERMINISTIC_TIME=1` switches to instruction-derived virtual time
+with byte-identical traces across runs. See
+`results/2026-12-06-b05-free-running-clock.md`.
 
 The default eval suite no longer needs the large-file seek skip for its own
 sake; the placeholder remains documented rather than hidden.
@@ -83,9 +86,9 @@ sake; the placeholder remains documented rather than hidden.
 
 ## Recommended next steps (ordered)
 
-1. **Deterministic virtual time** — replace the SP804 `setTimeout`-driven
-   staircase with a virtual-cycle clock and deadlines (B05's original
-   research direction). Not a `sleep` blocker anymore.
+1. **Deterministic virtual time** — DONE (B05 follow-up): free-running SP804
+   from `System.now_ns()` plus `HEADLESS_DETERMINISTIC_TIME=1`. See
+   `results/2026-12-06-b05-free-running-clock.md`.
 2. **B13** — async `HostFs` `Step`/`resume` wrapper.
 3. **B14/B15** — OPFS browser backend + save/restore.
 4. **B16–B20** — Rust CPU/MMU/devices port, gated by the 12-payload qemu-arm
