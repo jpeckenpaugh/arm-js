@@ -107,6 +107,12 @@ writes replies across the writable chain. See ADR 0006.
 This is what makes 2 KiB/10 KiB/1 MiB guest writes correct; the Rust engine
 itself is unchanged.
 
+The used ring has only `QueueNum` (256) slots, so `consume_desc` must write
+`used->ring[used->idx % QueueNum]` while storing the full 16-bit `used->idx`.
+Using the raw index walks past the array and corrupts adjacent guest memory
+after 256 completions (KI-8, observed as a clobbered `tty_struct`). Guarded by
+`misc/virtio-usedring-test.js`.
+
 ## Boot / teardown flow
 
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at

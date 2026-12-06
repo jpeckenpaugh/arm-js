@@ -20,7 +20,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Guest `sleep` / FPA via NWFPE | `sleep 1` returns; `RESULT sleep PASS` |
 | Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
-| ARM payload differential oracle | `python3 eval/payload_diff.py` → 12/12 vs `qemu-arm` |
+| ARM payload differential oracle | `python3 eval/payload_diff.py` → 13/13 vs `qemu-arm` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |
@@ -44,17 +44,25 @@ See [`known-issues.md`](known-issues.md) for repros and hypotheses.
 | ID | Issue | Impact | Severity | Status |
 |---|---|---|---|---|
 | KI-1 | `sleep` never expires / `MCR p1` on sleep path | blocks timers, scheduler, sleep | high | **resolved** |
-| KI-8 | large-file `tail`/seek on `/v9fs` oopses | blocks large-file seek tests | medium | open |
+| KI-8 | large-file `tail`/seek on `/v9fs` oopses | used-ring index now wraps; guarded by `misc/virtio-usedring-test.js` | medium | **resolved** |
+| KI-9 | guest memory/`udf` faults killed the emulator | now delivered as `SIGSEGV`/`SIGILL`; guarded by payload 13 | high | **resolved** |
 | KI-4 | Browser 9P/save-restore dead (Chrome File System API removed) | browser parity lost | medium | open |
 | KI-5 | Guest `ash` has no `$((...))` math | constrains guest scripts | low | constraint |
 | KI-7 | 9P stat mode fixed at 0644 (no exec bit) | resolved; host scripts execute | — | resolved |
 
 Resolved this session: KI-1 (`sleep`, FPA/NWFPE + `LDRT`), KI-2 (~2 KiB write
-`EFAULT`), and KI-3 (~10 KiB write tty corruption/oops). The write bugs were
-the virtio descriptor layout/chain, not the Rust 9P engine. The new qemu-arm
-payload differential also found and fixed core CPU bugs: register shift counts
->= 32 (`Rs[7:0]`), `SMULL`/`SMLAL` signed high word, and register-form `ROR`
-(routed to RRX / unimplemented). Corpus is 12/12 after the fixes.
+`EFAULT`), KI-3 (~10 KiB write tty corruption/oops), and KI-8 (large-file
+`tail`/read oops). The write bugs were the virtio descriptor layout/chain; KI-8
+was the virtio **used-ring index not wrapping modulo `QueueNum`**, which walked
+past the ring and eventually overwrote the console `tty_struct`. It was not a
+seek/`readpage`/Rread-scatter bug: Rread replies always fit and host bytes were
+always correct. Guarded by the fast `misc/virtio-usedring-test.js` check (also
+run by `eval/runner.py`). The new qemu-arm payload differential also found and
+fixed core CPU bugs: register shift counts >= 32 (`Rs[7:0]`), `SMULL`/`SMLAL`
+signed high word, and register-form `ROR` (routed to RRX / unimplemented).
+Corpus is 13/13 after the fixes (payload 13 proves user faults stay in the
+guest). Static armel glibc still cannot run: the stock kernel has
+`CONFIG_KUSER_HELPERS=n`, a kernel-build constraint, not an emulator bug.
 
 Known timer-model debt (not a blocker): the SP804 clocksource advances in a
 10 ms staircase driven by host `setTimeout` callbacks, so guest time runs
@@ -62,8 +70,8 @@ Known timer-model debt (not a blocker): the SP804 clocksource advances in a
 `results/2026-12-06-b05-timer-probe.md`; the deterministic virtual-clock work
 (B05's original research direction) remains open.
 
-The default eval suite now skips only large-file seek (KI-8); `sleep` is no
-longer skipped. Both are documented tests, not hidden failures.
+The default eval suite no longer needs the large-file seek skip for its own
+sake; the placeholder remains documented rather than hidden.
 
 ## Deferred
 

@@ -210,10 +210,14 @@ VirtioVring.prototype.fill_desc = function(index, descaddr, len, next, flags) {
 VirtioVring.prototype.consume_desc = function(desc_idx, desc_len) {
     var idx_addr = this.get_used_addr() + 2;
     var idx = this.memctlr.ld_halfword_fast(idx_addr);
-    var used_addr = idx_addr + 2 + idx * 8;
+    // The used ring holds only QueueNum entries: index it modulo the queue
+    // size. Using the raw (unbounded) used index walks past the ring array
+    // and overwrites adjacent guest memory after QueueNum completions.
+    var num = this.mmio.get_queue_num() || 1;
+    var used_addr = idx_addr + 2 + (idx % num) * 8;
     this.memctlr.st_word_fast(used_addr, desc_idx);
     this.memctlr.st_word_fast(used_addr + 4, desc_len);
-    this.memctlr.st_halfword_fast(idx_addr, idx + 1);
+    this.memctlr.st_halfword_fast(idx_addr, (idx + 1) & 0xffff);
     //this.dump_ring();
 };
 

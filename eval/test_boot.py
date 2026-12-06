@@ -289,8 +289,9 @@ class TestBoot(unittest.TestCase):
             )
 
     @unittest.skip(
-        "known limitation: seeking/large reads (tail on a 1 MiB /v9fs file) "
-        "oops the guest; sequential writes and reads now pass"
+        "long/expensive in the boot suite; the used-ring wrap that caused "
+        "large-file /v9fs tail to oops is covered by "
+        "misc/virtio-usedring-test.js in the fast checks"
     )
     def test_large_9p_seek(self):
         pass

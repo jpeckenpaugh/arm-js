@@ -93,11 +93,11 @@ and sizes match; no tty corruption or oops.
 
 ---
 
-## KI-8 — large-file seek/`tail` on `/v9fs` oopses — **open**
+## KI-8 — large-file seek/`tail` on `/v9fs` oopses — **resolved**
 
-**Severity:** medium (large-file seek/read path).
+**Severity:** medium (large-file read path; was misdiagnosed as a seek bug).
 
-**Repro**
+**Repro (original report)**
 
 ```sh
 ./run-9p.sh
@@ -109,18 +109,58 @@ tail -n 1 /v9fs/huge.txt                # oops
 **Observed**
 
 ```text
-Unable to handle kernel NULL pointer dereference at virtual address 00000082
+bad magic number for tty struct (204:64) in tty_write
+...
+Unable to handle kernel NULL pointer dereference at virtual address 00000028
 Internal error: Oops: 7 [#1] ARM
-CPU: 0 PID: 25 Comm: tail ...
-pc : [<c00b5dd0>]    lr : [<c00bd4bc>]
+CPU: 0 PID: 1 Comm: sh ...
+pc : [<c00b80ac>]
 ```
 
-Sequential full reads (`wc -c`, `wc -l`) and `head -n 1` on a 10 KiB file
-work. `tail` on a 1 MiB file triggers the oops, likely in the v9fs
-readpage/seek path or an Rread scatter edge case.
+The docs' `Comm: tail` / address `0x82` oops is the same failure: the console
+tty struct has been overwritten, so the next tty operation faults. It is not a
+seek or `readpage` bug.
 
-**Workaround:** avoid `tail`/large seeks on large `/v9fs` files in default
-evals. Documented skip: `test_large_9p_seek`.
+**Root cause**
+
+`VirtioVring.consume_desc` (`js/virtio.js`) wrote each used-ring element at
+`used->ring[used->idx]` **without reducing `idx` modulo `QueueNum`**. The used
+ring array has only `QueueNum` (256) entries; from completion 256 onward the
+device wrote each `{id, len}` pair past the array into adjacent guest memory.
+After ~900 9p completions those entries reached the console `tty_struct`
+(observed at physical `0xd63cc0`, immediately past the queue's used ring at
+`0xd62000`), overwriting its magic with a reply length (4107 = `0x100b`). The
+guest then reported `bad magic ... tty`, the kref warning, and the oops.
+
+This also explains why the failure looked like a seek problem: `tail -n 1`
+does not seek on this mount (its `lseek` is not usable, so it scans forward),
+and the crash only appears after enough 9p traffic. Keyboard repro without any
+guest write:
+
+```sh
+# 1 MiB host file exported as /v9fs/huge.txt
+wc -c /v9fs/huge.txt; wc -c /v9fs/huge.txt; tail -n 1 /v9fs/huge.txt
+```
+
+Two full reads + the tail scan issue enough completions to cross the tty; one
+read + `tail` does not. A guest-written 1 MiB file followed by `wc`/`tail`
+fails the same way.
+
+**Fix**
+
+Index the used ring by `idx % QueueNum` (and mask the stored 16-bit used idx).
+Writes other than the used-ring element were already in-bounds: every Rread
+reply fits its writable descriptor chain exactly, and host file contents were
+always byte-correct.
+
+**Verification**
+
+- `node misc/virtio-usedring-test.js` — wraps 20 completions through an
+  8-entry ring, asserts slot reuse, no writes past the array, and `0xffff -> 0`
+  idx wrap. Fails on the old code, passes now.
+- Guest: two `wc -c` plus `tail -n 1` on a host 1 MiB file, on a guest-written
+  1 MiB file, and a 2 MiB single read + tail all complete (`tail` prints `y`).
+- `cache=loose` and default `cache=none`, and `msize=1024` remounts, all pass.
 
 ---
 
@@ -184,3 +224,63 @@ better, but calendar time still starts at the epoch.
 **Verification:** a host script `exec.sh` (`#!/bin/sh`, mode 0755) is executed
 directly from `/v9fs` in the guest eval (`p9_exec PASS`). Static ARM binaries
 can now be run from `/v9fs` as well (B10).
+
+---
+
+## KI-9 — guest memory/undefined-instruction faults killed the emulator — **resolved**
+
+**Severity:** high. Any user process touching an unmapped or protected address,
+or executing `udf`, stopped the whole emulator (`[state] running=false`)
+instead of receiving `SIGSEGV`/`SIGILL`.
+
+**Root cause**
+
+- `js/armv7-mmu.js` threw descriptive host exceptions for most permission
+  faults (`"Permission Fault: ap2 == ..."`), first-level translation faults
+  (`format == 3`), and domain faults. `System.loop` only recognises the `"PF"`
+  sentinel, so these escaped the per-instruction catch and ended the CPU loop.
+- `udf #0` (`cond 0111 1111 ...`) fell through to `abort_unknown_inst`, which
+  throws `"UNKNOWN"`; `System.loop` maps only `"UND"` to
+  `cpu.undefined_instruction()`. Thus `udf` also halted the emulator.
+
+**Fix**
+
+- Every normal-access MMU fault now records CP15 state (DFAR/IFAR, DFSR/IFSR)
+  and throws `"PF"`: permission faults for all AP encodings (including the
+  reserved `AP=100`), translation faults at first level (format 0 and 3) and
+  second level (format 0), and domain faults (domain 0 and reserved domain 2).
+  `System.loop` already turns a fetch `"PF"` into `prefetch_abort()` and an
+  execute-time `"PF"` into `data_abort()`, so the guest kernel sees a real
+  data/prefetch abort.
+- `udf` is recognised in `decode()` and throws `"UND"`, taking the guest
+  undefined-instruction vector (same path as the CP1/FPA fix, KI-1).
+- Optional diagnostics: `HEADLESS_MMU_DEBUG=1` logs `[mmu] <kind> vaddr=...
+  write=... pc=... mode=... T=...` on stderr before the abort.
+- `"SUPERVISOR"` is reserved for `svc` (`call_supervisor`); it is **not** used
+  for user-mode permission faults, which must abort rather than enter SVC.
+
+**Still host-fatal (emulator limitations, not guest faults)**
+
+- Supersections and large pages are not modelled (`walk_table`).
+- Writing `SCTLR.A=1` throws `"Check unaligned access!"`, and the CPU's
+  `Unaligned ld/st_*` paths throw when `check_unaligned` is set. These are
+  alignment faults on real hardware; converting them would need DFAR/DFSR
+  alignment status. Linux does not enable `SCTLR.A`, so they are not on the
+  normal path.
+- Architecturally implemented but unemulated instructions still throw
+  `NOT IMPLEMENTED` and stop the loop.
+
+**Regression:** `eval/payloads/src/13-faults.c` forks two children: one stores
+to address 0, one executes `udf #0`. The parent reaps them with `wait4`, prints
+raw status/signal (`0x0b` / `0x04`), prints `survived`, and exits 33. Both
+qemu-arm and the guest produce identical stdout; the guest shell stays alive.
+
+**Not an emulator bug — static armel glibc / kuser helpers**
+
+The stock guest kernel is built with `CONFIG_KUSER_HELPERS=n`. The kuser helper
+page at `0xffff0000` is therefore privileged-only and poisoned with `UDF`
+instructions. Static armel glibc startup reads `__kuser_helper_version` at
+`0xffff0fe0`, takes the undefined-instruction vector, and dies. This is a
+kernel-build constraint, not an MMU/emulator defect (the earlier D4 note in
+`results/2026-12-06-b10-payload-corpus.md` misattributed it to a permission
+fault). Freestanding raw-syscall binaries remain the supported corpus style.

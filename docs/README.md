@@ -16,6 +16,7 @@ and constraints, then use this index.
 | [`decisions/`](decisions/) | Architecture Decision Records (ADRs) |
 | [`journal/2026-12-05-headless-9p-eval.md`](journal/2026-12-05-headless-9p-eval.md) | Session provenance and discoveries |
 | [`journal/2026-12-05-virtio-chain-fix.md`](journal/2026-12-05-virtio-chain-fix.md) | Root cause and fix for 9P write failures |
+| [`journal/2026-12-06-ki8-used-ring-wrap.md`](journal/2026-12-06-ki8-used-ring-wrap.md) | KI-8: used-ring index wrap caused the large-file tty oops |
 | [`results/2026-12-05-eval.md`](results/2026-12-05-eval.md) | Initial eval snapshot |
 | [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md) | Sprint 0 + 9P write fix snapshot |
 | [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md) | B05 `sleep` blocker evidence |

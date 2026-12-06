@@ -233,8 +233,8 @@ that causal link was not proven; it is recorded as a separate failing payload.
 
 ### D4 — static glibc startup faults on the ARM kuser helper page
 
-The corpus is freestanding because a normal static-glibc ARM binary cannot
-currently run in the guest. Evidence:
+The corpus is freestanding because a normal static-glibc ARM binary cannot run
+in this guest. Evidence:
 
 ```text
 $ arm-linux-gnueabi-gcc -O2 -static hello.c -o hello   # printf("hello arm 42")
@@ -246,13 +246,16 @@ Catch an exception(ffff0fe0): Permission Fault: ap2 == 1, ap10 == 1
 [state] booted=true running=false
 ```
 
-`0xffff0fe0` is `__kuser_helper_version` in the kernel's user-accessible kuser
-helpers page (`0xffff0f00`). Copying the same binary to guest ramfs (`/tmp/h`)
-faults identically, so this is not a 9P-exec issue; it is an arm-js MMU
-permission-fault on the high-vectors/kuser page. A freestanding raw-syscall
-binary runs from `/v9fs` in the same session, which is why the corpus uses a
-small local runtime. Once D4 is fixed, glibc-based payloads can be added as a
-second tier.
+**Correction (2026-12-06):** this is *not* an arm-js MMU bug. The stock guest
+kernel (`Image-3.10.29`) is built with `CONFIG_KUSER_HELPERS=n`, so it maps
+`0xffff0000` as `MT_LOW_VECTORS` (privileged read-only, no user access) and
+poisons the helper slots with `UDF`. The guest's own Linux PTE lacks
+`L_PTE_USER`, and the emulator's AP=101 permission check matches ARMv7/QEMU.
+Static glibc's `__aeabi_read_tp` jumps to `0xffff0fe0`, which is
+architecturally inaccessible here and dies (now as a guest `SIGSEGV` rather
+than an emulator halt, after KI-9). Making glibc work requires a guest kernel
+with `CONFIG_KUSER_HELPERS=y`; no emulator change is warranted. Freestanding
+raw-syscall payloads remain the supported corpus style.
 
 ## 7. Notes and next steps
 
@@ -261,8 +264,8 @@ second tier.
 - The runner is standalone and opt-in; it does not touch `./eval.sh` or the
   default unittest suite. To make it a release gate, wire an opt-in
   `./eval.sh --payloads` (or CI job) later without changing default timing.
-- Static glibc payloads should be added after D4; until then, keep them out of
-  the default corpus because they stop the emulator immediately.
+- Static glibc payloads require a kernel built with `CONFIG_KUSER_HELPERS=y`
+  (see D4); keep them out of the default corpus until such an image exists.
 - `docs/status.md` and the `docs/backlog.md` status column are left to the
   integrating turn (this subagent was scoped to phase 1 artifacts).
 

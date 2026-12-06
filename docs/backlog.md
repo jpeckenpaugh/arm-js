@@ -198,8 +198,9 @@ the JS golden within defined tolerances; performance report published.
 - **Validation:** host content matches; no tty corruption/oops; unskip
   `test_large_9p_write`.
 - **Exit:** blocker removed; stress test in eval (bounded).
-- **Status:** done. 10 KiB and 1 MiB host files match; large-file seek is a
-  separate issue (KI-8).
+- **Status:** done. 10 KiB and 1 MiB host files match. The separate large-file
+  read/`tail` oops was KI-8: `consume_desc` did not wrap the used-ring index
+  modulo `QueueNum`. Fixed and covered by `misc/virtio-usedring-test.js`.
 
 ### B08 — 9P fuzz/robustness
 

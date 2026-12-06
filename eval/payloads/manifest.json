@@ -141,6 +141,18 @@
       ],
       "exit": 32,
       "stdout": "count 00000000\nror 89abcdef\nand 89abcdef\ncount 00000001\nror c4d5e6f7\nand c4d5e6f7\ncount 00000005\nror 7c4d5e6f\nand 7c4d5e6f\ncount 0000001f\nror 13579bdf\nand 13579bdf\ncount 00000020\nror 89abcdef\nand 89abcdef\ncount 00000021\nror c4d5e6f7\nand c4d5e6f7\ncount 000000e9\nror f7c4d5e6\nand f7c4d5e6\n"
+    },
+    {
+      "name": "13-faults",
+      "description": "faulting child processes get SIGSEGV/SIGILL without stopping the emulator",
+      "exercises": [
+        "null dereference -> SIGSEGV",
+        "udf #0 -> SIGILL",
+        "fork/wait4",
+        "guest abort vector delivery"
+      ],
+      "exit": 33,
+      "stdout": "segv_status 0000000b\nsegv_signo 0000000b\nill_status 00000004\nill_signo 00000004\nsurvived\n"
     }
   ]
 }

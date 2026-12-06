@@ -41,8 +41,9 @@ Consequences:
 ## Consequences
 
 - 2 KiB, 10 KiB, and 1 MiB guest writes are byte-correct.
-- Large sequential reads (`wc`) work; `tail`/seek on a 1 MiB file still oopses
-  (KI-8, separate readpage/seek path).
+- Large sequential reads (`wc`) and large-file `tail` work. The earlier
+  large-file `tail` oops (KI-8) was a separate bug: the virtio used-ring index
+  did not wrap modulo `QueueNum`. See the 2026-12-06 KI-8 journal entry.
 - `send_reply` (legacy async Net9p) uses the last reply chain; multiple
   concurrent async requests would need per-tag reply state. The headless path
   is synchronous and unaffected.

@@ -182,6 +182,8 @@ def run_checks(log):
         ["cargo", "test", "--manifest-path", "rust/arm9p/Cargo.toml"], log))
     checks.append(_run_check(
         "wasm_9p_selftest", ["node", "misc/rust9p-selftest.js"], log))
+    checks.append(_run_check(
+        "virtio_usedring_wrap", ["node", "misc/virtio-usedring-test.js"], log))
     return checks
 
 

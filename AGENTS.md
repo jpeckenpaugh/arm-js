@@ -62,8 +62,9 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
 - `sleep 1` currently stops the emulator (`MCR p1`). Do not add `sleep` to
   default evals. See `docs/known-issues.md`.
 - Guest writes to `/v9fs` are fixed up to at least 1 MiB (virtio descriptor
-  chain fix). A remaining bug: `tail`/seek on a ~1 MiB `/v9fs` file oopses
-  (KI-8). Avoid large-file `tail` in default evals.
+  chain fix). The virtio used-ring index wraps modulo `QueueNum`; without it,
+  multi-MiB `/v9fs` reads corrupt adjacent guest memory (KI-8, fixed).
+  `misc/virtio-usedring-test.js` guards this.
 - `exit` in the guest panics PID 1 by design (init is `sh`); the harness
   auto-detaches after detecting the panic. Detach manually with `Ctrl-]`.
 - The browser save/restore and 9P paths depend on the removed Chrome File

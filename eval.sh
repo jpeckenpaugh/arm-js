@@ -94,6 +94,8 @@ if (( FAST_ONLY )); then
     cargo test --manifest-path "$ROOT/rust/arm9p/Cargo.toml"
     echo "[eval] wasm 9P bridge selftest" >&2
     node "$ROOT/misc/rust9p-selftest.js"
+    echo "[eval] virtio used-ring wrap test" >&2
+    node "$ROOT/misc/virtio-usedring-test.js"
     echo "[eval] fast checks passed" >&2
     exit 0
 fi
@@ -109,6 +111,9 @@ cargo test --manifest-path "$ROOT/rust/arm9p/Cargo.toml"
 
 echo "[eval] wasm 9P bridge selftest" >&2
 node "$ROOT/misc/rust9p-selftest.js"
+
+echo "[eval] virtio used-ring wrap test" >&2
+node "$ROOT/misc/virtio-usedring-test.js"
 
 echo "[eval] booting guest eval suite (typically 60-90s)..." >&2
 cd "$ROOT"

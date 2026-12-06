@@ -5833,6 +5833,12 @@ ARMv7_CPU.prototype.decode = function(inst, addr) {
     if (inst == 0xeef06a10)
         return "vmrs";
 
+    // UDF (permanently undefined, any condition field).  Deliver the guest's
+    // undefined-instruction vector so a user process gets SIGILL instead of
+    // stopping the emulator.
+    if ((inst & 0x0fff00f0) === 0x07f000f0)
+        throw "UND";
+
     if (cond == 0xf) {
         // Unconditional instructions
         return this.decode_uncond(inst, addr);

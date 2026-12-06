@@ -18,6 +18,8 @@ function ARMv7_CP15(options, cpu) {
 
     this.TRANS_FAULT_SECTION = 5; // 0b00101
     this.TRANS_FAULT_PAGE = 7; // 0b00111
+    this.DOMAIN_FAULT_SECTION = 9; // 0b01001
+    this.DOMAIN_FAULT_PAGE = 0xb; // 0b01011
     this.PERMISSION_FAULT_SECTION = 0xd; // 0b01101
     this.PERMISSION_FAULT_PAGE = 0xf; // 0b01111
 

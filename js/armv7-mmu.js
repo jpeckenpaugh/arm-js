@@ -19,7 +19,48 @@ function ARMv7_MMU(cpu, memctlr) {
     this.mask = (1 << (31 - this.width - 20 + 1)) - 1;
     this.cp15 = null;
     this.check_unaligned = false;
+    // Opt-in fault diagnostics (HEADLESS_MMU_DEBUG=1 in the Node harness).
+    this.debug = (typeof process !== 'undefined' && process.env &&
+                  process.env.HEADLESS_MMU_DEBUG);
 }
+
+/*
+ * Guest-visible fault helpers.  These record the fault in CP15 (DFAR/IFAR,
+ * DFSR/IFSR) and throw the "PF" sentinel that System.loop turns into a
+ * prefetch/data abort.  They never stop the emulator.
+ */
+ARMv7_MMU.prototype.log_fault = function(kind, vaddr, is_write, extra) {
+    if (!this.debug)
+        return;
+    var msg = "[mmu] " + kind +
+              " vaddr=" + toStringHex32(vaddr) +
+              " write=" + (is_write ? 1 : 0) +
+              " pc=" + toStringHex32(this.cpu.regs[15]) +
+              " mode=0x" + this.cpu.cpsr.m.toString(16) +
+              " T=" + this.cpu.cpsr.t;
+    if (extra)
+        msg += " " + extra;
+    if (typeof process !== 'undefined' && process.stderr)
+        process.stderr.write(msg + "\n");
+    else
+        display.log(msg);
+};
+
+ARMv7_MMU.prototype.raise_permission_fault = function(vaddr, is_write, is_section, why) {
+    var status = is_section ?
+        this.cp15.PERMISSION_FAULT_SECTION : this.cp15.PERMISSION_FAULT_PAGE;
+    this.cp15.set_memory_abort(vaddr, status, is_write);
+    this.log_fault("permission fault", vaddr, is_write, why);
+    throw "PF";
+};
+
+ARMv7_MMU.prototype.raise_domain_fault = function(vaddr, is_write, is_section, why) {
+    var status = is_section ?
+        this.cp15.DOMAIN_FAULT_SECTION : this.cp15.DOMAIN_FAULT_PAGE;
+    this.cp15.set_memory_abort(vaddr, status, is_write);
+    this.log_fault("domain fault", vaddr, is_write, why);
+    throw "PF";
+};
 
 ARMv7_MMU.prototype.trans_to_phyaddr = function(vaddr, is_write) {
     if (this.enabled) {
@@ -61,47 +102,48 @@ ARMv7_MMU.prototype.get_2nd_ptaddr = function(vaddr, table) {
 
 ARMv7_MMU.prototype.check_permission = function(vaddr, ap2, ap10, is_write, is_section) {
     if (ap2) {
+        // AP[2] == 1: privileged read-only variants.
         switch (ap10) {
             case 0:
-                throw "Reserved";
+                // AP=100 is reserved; treat it as a permission fault so the
+                // guest gets SIGSEGV rather than losing the emulator.
+                this.raise_permission_fault(vaddr, is_write, is_section, "ap=100 reserved");
                 break;
             case 1:
+                // AP=101: privileged RO, user no access.
                 if (is_write || !this.cpu.is_priviledged())
-                    throw "Permission Fault: ap2 == 1, ap10 == 1";
+                    this.raise_permission_fault(vaddr, is_write, is_section, "ap=101");
                 break;
             case 2:
-                // Deprecated
+                // AP=110: privileged RO, user RO.
                 if (is_write)
-                    throw "Permission Fault: ap2 == 1, ap10 == 2";
+                    this.raise_permission_fault(vaddr, is_write, is_section, "ap=110");
                 break;
             case 3:
-                if (is_write) {
-                    if (is_section)
-                        this.cp15.set_memory_abort(vaddr, this.cp15.PERMISSION_FAULT_SECTION, is_write);
-                    else
-                        this.cp15.set_memory_abort(vaddr, this.cp15.PERMISSION_FAULT_PAGE, is_write);
-                    throw "PF";
-                }
+                // AP=111: deprecated alias of AP=110.
+                if (is_write)
+                    this.raise_permission_fault(vaddr, is_write, is_section, "ap=111");
                 break;
             default:
                 throw "Unknown ap10";
                 break;
         }
     } else {
+        // AP[2] == 0.
         switch (ap10) {
             case 0:
-                if (is_section)
-                    this.cp15.set_memory_abort(vaddr, this.cp15.PERMISSION_FAULT_SECTION, is_write);
-                else
-                    this.cp15.set_memory_abort(vaddr, this.cp15.PERMISSION_FAULT_PAGE, is_write);
+                // AP=000: no access for anyone.
+                this.raise_permission_fault(vaddr, is_write, is_section, "ap=000");
                 break;
             case 1:
+                // AP=001: privileged RW, user no access.
                 if (!this.cpu.is_priviledged())
-                    throw "Permission Fault: ap2 == 0, ap10 == 1";
+                    this.raise_permission_fault(vaddr, is_write, is_section, "ap=001");
                 break;
             case 2:
+                // AP=010: privileged RW, user RO.
                 if (is_write && !this.cpu.is_priviledged())
-                    throw "Permission Fault: ap2 == 0, ap10 == 2";
+                    this.raise_permission_fault(vaddr, is_write, is_section, "ap=010");
                 break;
             case 3:
                 // Full access
@@ -125,7 +167,7 @@ ARMv7_MMU.prototype.check_permission_table2 = function(vaddr, table, is_write) {
     this.check_permission(vaddr, ap2, ap10, is_write, false);
 };
 
-ARMv7_MMU.prototype.need_perm_check = function(table, is_supersection) {
+ARMv7_MMU.prototype.need_perm_check = function(vaddr, table, is_write, is_section, is_supersection) {
     var domain;
     if (is_supersection)
         domain = this.cp15.domains[0];
@@ -133,13 +175,15 @@ ARMv7_MMU.prototype.need_perm_check = function(table, is_supersection) {
         domain = this.cp15.domains[(table >>> 5) & 0xf];
     switch (domain) {
         case 0:
-            throw "Domain Fault";
+            // No access.
+            this.raise_domain_fault(vaddr, is_write, is_section, "domain=0 access=none");
             break;
         case 1:
             return true;
             break;
         case 2:
-            throw "Domain Reserved";
+            // Reserved encoding; treat like no access rather than halting.
+            this.raise_domain_fault(vaddr, is_write, is_section, "domain=2 reserved");
             break;
         case 3:
             return false;
@@ -163,8 +207,8 @@ ARMv7_MMU.prototype.walk_table = function(vaddr, is_write) {
     var format = table1 & 3;
     switch (format) {
         case 0:
-            //throw "Translation fault (1st 0): " + vaddr.toString(16);
-            this.cp15.set_memory_abort(vaddr, this.cp15.TRANS_FAULT_SECTION);
+            this.cp15.set_memory_abort(vaddr, this.cp15.TRANS_FAULT_SECTION, is_write);
+            this.log_fault("translation fault (1st level 0)", vaddr, is_write);
             throw "PF";
             break;
         case 1:
@@ -173,13 +217,12 @@ ARMv7_MMU.prototype.walk_table = function(vaddr, is_write) {
         case 2:
             var is_supersection = (table1 >>> 18) & 1;
             if (is_supersection) {
-                // Supersection
-                if (this.need_perm_check(table1, true))
-                    this.check_permission(vaddr, table1, is_write);
-                throw "Supersection";
+                // Supersections are not modelled.  This is an emulator
+                // limitation, not a guest fault, so keep it host-fatal.
+                throw "Supersection: " + vaddr.toString(16);
             } else {
                 // Section
-                if (this.need_perm_check(table1))
+                if (this.need_perm_check(vaddr, table1, is_write, true))
                     this.check_permission_table1(vaddr, table1, is_write);
                 var tmp = table1 & 0xfff00000;
                 if (tmp < 0)
@@ -188,7 +231,9 @@ ARMv7_MMU.prototype.walk_table = function(vaddr, is_write) {
             }
             return paddr;
         case 3:
-            throw "Translation fault (1st 3): " + vaddr.toString(16);
+            this.cp15.set_memory_abort(vaddr, this.cp15.TRANS_FAULT_SECTION, is_write);
+            this.log_fault("translation fault (1st level 3)", vaddr, is_write);
+            throw "PF";
             break;
         default:
             throw "Unknown format: " + format.toString();
@@ -200,15 +245,17 @@ ARMv7_MMU.prototype.walk_table = function(vaddr, is_write) {
     var ptaddr2 = this.get_2nd_ptaddr(vaddr, table1);
     var table2 = this.ld_word(ptaddr2);
 
-    if (this.need_perm_check(table1)) // table1 is correct
+    if (this.need_perm_check(vaddr, table1, is_write, false)) // table1 is correct
         this.check_permission_table2(vaddr, table2, is_write);
     var format2 = table2 & 3;
     switch (format2) {
         case 0:
-            this.cp15.set_memory_abort(vaddr, this.cp15.TRANS_FAULT_PAGE);
+            this.cp15.set_memory_abort(vaddr, this.cp15.TRANS_FAULT_PAGE, is_write);
+            this.log_fault("translation fault (2nd level 0)", vaddr, is_write);
             throw "PF";
             break;
         case 1:
+            // Large pages are not modelled; keep this host-fatal.
             throw "Large page: " + vaddr.toString(16);
             break;
         case 2:

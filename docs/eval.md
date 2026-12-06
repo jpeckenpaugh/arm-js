@@ -25,6 +25,7 @@ coverage tooling in detail.
 
 1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — **11 protocol tests**.
 2. `node misc/rust9p-selftest.js` — **15 synthetic 9P checks**.
+3. `node misc/virtio-usedring-test.js` — virtio used-ring wrap/no-overrun test.
 3. `python3 -m unittest discover -s eval -p 'test_*.py' -v`:
    - `test_boot.py` — one boot + 45 guest `RESULT` checks
    - `trace_test.py` — deterministic early-boot golden trace (3 tests)
@@ -36,7 +37,7 @@ coverage tooling in detail.
 ```text
 Ran 22 tests in ~7.5s
 OK (skipped=2)
-[eval] mode=all checks=2(0 failed) tests=22 passed=20 failed=0 skipped=2 errors=0
+[eval] mode=all checks=3(0 failed) tests=22 passed=20 failed=0 skipped=2 errors=0
 ```
 
 The ~70 s boot happens in `setUpModule`, outside unittest's per-test timer.
@@ -44,7 +45,8 @@ The ~70 s boot happens in `setUpModule`, outside unittest's per-test timer.
 Skipped:
 
 - `test_sleep` — KI-1 (`sleep` never expires; B05 blocked)
-- `test_large_9p_seek` — KI-8 (`tail`/seek on a 1 MiB `/v9fs` file oopses)
+- `test_large_9p_seek` — expensive in the boot suite; the used-ring wrap that
+  caused it is covered by `misc/virtio-usedring-test.js` in the fast checks
 
 ## Guest checks
 
@@ -75,9 +77,10 @@ Constraints of this image:
 
 - No `$((...))` arithmetic in the guest shell.
 - Avoid `sleep` (KI-1).
-- Avoid `tail`/large seeks on large `/v9fs` files (KI-8); sequential reads and
-  writes up to 1 MiB are fine.
 - 34 busybox applets only; no `grep`, `sed`, `awk`, `dd`, `md5sum`, `seq`.
+- Large `/v9fs` reads/`tail` now work (KI-8 fixed), but keep them out of the
+  default suite: they add minutes of emulated I/O. Use the fast used-ring test
+  for the ring-wrap regression.
 
 ### Host/protocol-side
 

@@ -40,14 +40,16 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 - **Working fixes:**
   - virtio descriptor-chain fix: 2 KiB, 10 KiB, and 1 MiB guest writes are
     byte-correct (`js/virtio.js`);
+  - virtio used-ring index wraps modulo `QueueNum`; multi-MiB reads/`tail` no
+    longer corrupt the guest tty (`misc/virtio-usedring-test.js`);
   - executable mode bits through 9P (`p9_exec`);
   - 9P fuzz/msize/name guards (`rust/arm9p`);
   - SP804 `TIMCLK` corrected to 1 MHz (`js/vexpress.js`);
   - coprocessor exceptions report cp/instruction/address (`js/armv7-cpu.js`).
-- **Known blockers:** KI-8 large-file `tail`/seek oops;
-  browser 9P/save-restore dead (Chrome FS API); guest ash has no `$((...))`
-  arithmetic; PB1176 has no virtio-9P; QEMU likely has no PB1176.
-  (`sleep`/B05 is resolved; SP804 time is coarse/nondeterministic, not broken.)
+- **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
+  has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU likely has no
+  PB1176. (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved;
+  SP804 time is coarse/nondeterministic, not broken.)
 - **Submodules:** pinned in `.gitmodules` and `.git/` gitlinks. A fresh clone
   needs `git submodule update --init --recursive`.
 
@@ -101,7 +103,7 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 - Don’t use `setTimeout`/`Date.now()` as guest time; model time as
   `Start + ticks` and deadlines.
 - Don’t start a second emulator because B05 is hard.
-- Don’t delete skipped tests; they are documented defects (KI-1, KI-8).
+- Don’t delete skipped tests; they are documented defects (KI-1).
 - Don’t revert the virtio chain fix, the 9P mode bits, or port 8181 in
   `misc/simple-http-server.rb` without a reason.
 - Don’t claim determinism from `no_std`, a seed, or temperature 0.
