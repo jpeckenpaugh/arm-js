@@ -169,6 +169,8 @@ the JS golden within defined tolerances; performance report published.
 - **Research:** `research/2026-12-06-wasm-fb-time-model.md` — inject time as
   state, compute guest-requested deadlines in virtual cycles, avoid
   wall-clock `setTimeout` as the guest time source.
+- **Research:** `research/2026-12-06-entangled-time-random.md` — Start/tick +
+  entropy service; entangled streams share a key, diverging streams do not.
 
 ### B06 — Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) — P0
 

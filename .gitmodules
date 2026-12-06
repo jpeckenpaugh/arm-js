@@ -4,3 +4,6 @@
 [submodule "vendor/wasm-fb-livive-net"]
 	path = vendor/wasm-fb-livive-net
 	url = git@github.com:jpeckenpaugh/wasm-fb-livive-net.git
+[submodule "vendor/lodolite-livive-net"]
+	path = vendor/lodolite-livive-net
+	url = git@github.com:jpeckenpaugh/lodolite-livive-net.git
