@@ -6,6 +6,7 @@ and constraints, then use this index.
 | Document | Purpose |
 |---|---|
 | [`frontier/README.md`](frontier/README.md) | Cross-project map: time, determinism, entropy, output parity, dimensional reduction |
+| [`initiatives/2026-12-06-armv6-linux310-rust.md`](initiatives/2026-12-06-armv6-linux310-rust.md) | Proposed ARMv6Z + Linux 3.10 armel Rust/no_std + side-car initiative |
 | [`architecture.md`](architecture.md) | Components, data flow, host seams, 9P engine design |
 | [`backlog.md`](backlog.md) | 20-turn backlog, sprint plan, autonomy/blocker policy |
 | [`status.md`](status.md) | Ready / blocked / deferred, with next steps |
