@@ -57,6 +57,11 @@ n=$(yes | head -n 1000 | wc -c)
 n=$(yes | head -n 100000 | wc -c)
 [ "$n" -eq 200000 ] && ok pipe_big || no pipe_big
 
+# sleep exercises the kernel's NWFPE (busybox is an FPA/soft-float build):
+# CP1 MCR must trap to the guest and the emulator's LDRT must write back the
+# post-indexed base. Regression for KI-1.
+sleep 1 && ok sleep || no sleep
+
 n=$(busybox --list | wc -l)
 [ "$n" -eq 34 ] && ok busybox_list || no busybox_list
 [ -n "$(dmesg)" ] && ok dmesg || no dmesg

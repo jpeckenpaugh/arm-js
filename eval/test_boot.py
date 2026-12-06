@@ -39,6 +39,7 @@ EXPECTED = [
     "date",
     "pipe_wc",
     "pipe_big",
+    "sleep",
     "busybox_list",
     "dmesg",
     "ulimit",
@@ -286,10 +287,6 @@ class TestBoot(unittest.TestCase):
                 (SHARE / name).exists(),
                 "guest should have removed %s from the share" % name,
             )
-
-    @unittest.skip("known limitation: sleep 1 hits MCR p1 and stops the emulator")
-    def test_sleep(self):
-        pass
 
     @unittest.skip(
         "known limitation: seeking/large reads (tail on a 1 MiB /v9fs file) "

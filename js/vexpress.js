@@ -1317,6 +1317,8 @@ System.prototype.loop = function() {
                     throw e;
                 }
             }
+            if (cpu.debug_cpu)
+                cpu.trace_push(pc, inst);
             //assert(inst != undefined, "inst != undefined");
 
             if (inst == stop_instruction)
@@ -1353,7 +1355,10 @@ System.prototype.loop = function() {
                     try {
                         cpu.exec(inst_name, inst, pc);
                     } catch (e) {
-                        if (e.toString() == "PF") {
+                        if (e.toString() == "UND") {
+                            cpu.undefined_instruction();
+                            continue;
+                        } else if (e.toString() == "PF") {
                             cpu.data_abort();
                             continue;
                         } else if (e.toString() == "SUPERVISOR") {

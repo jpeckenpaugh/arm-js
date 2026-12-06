@@ -3,58 +3,59 @@
 Reproducible defects and constraints. The default `./eval.sh` skips the
 destructive ones; keep the repros here so they are not lost.
 
-Status as of **2026-12-05**.
+Status as of **2026-12-06**.
 
 ---
 
-## KI-1 — `sleep` never expires / `MCR p1` on the sleep path — **blocked**
+## KI-1 — `sleep` never expires / `MCR p1` on the sleep path — **resolved**
 
-**Severity:** high. Blocks timer/scheduler evals and any guest command using
+**Severity:** high. Blocked timer/scheduler evals and any guest command using
 `sleep`.
 
-**Repro**
+**Root cause (two independent bugs)**
 
-```sh
-node misc/headless.js
-# wait for ~ #
-sleep 1
-```
+1. **CP1 is FPA, not garbage.** The guest busybox is a soft-float/FPA build
+   (upstream's `busybox-1.20.2.config` has `CONFIG_FEATURE_FLOAT_SLEEP=y`), so
+   its double arithmetic uses FPA coprocessor 1/2 instructions. The kernel
+   supplies `CONFIG_FPE_NWFPE=y` and prints
+   `NetWinder Floating Point Emulator V0.97 (double precision)`. On real
+   hardware those instructions trap as undefined and the kernel's NWFPE
+   emulates them. arm-js instead threw a host JS exception from `mcr_a1`/
+   `mrc_a1` for any cp != 15, which killed `System.loop`.
+2. **`ldrt_a1` did not write back the post-indexed base.** `nwfpe_enter`'s
+   look-ahead loop uses `ldrt r6, [r5], #4` (`.Lx1` in
+   `arch/arm/nwfpe/entry.S`). Because the emulator dropped the writeback, `r5`
+   never advanced; NWFPE re-emulated the same FPA instruction forever. That is
+   why merely silencing CP1 left the CPU spinning (not idling) in
+   `nwfpe_enter`/`emulate`.
 
-**Observed**
+**Fix**
 
-Before the CP1 experiment:
+- `mcr_a1`/`mrc_a1` now throw `"UND"` for unimplemented coprocessors and
+  `System.loop`'s execute-time catch calls `cpu.undefined_instruction()`,
+  taking the guest's undefined-instruction vector (same path CDP/LDC already
+  used). This lets NWFPE emulate FPA and skip the instruction.
+- `ldrt_a1` now implements P/U/W semantics: pre/post indexing, add/subtract,
+  and writeback, matching `ldr_imm`.
 
-```text
-Catch an exception(0001d580): GenerateCoprocessorException(cp=1, mcr inst=ee010190, addr=0001d580)
-[state] booted=true running=false
-```
+**Evidence**
 
-The instruction decodes as `mcr p1, #0, r0, c1, c0, #4`. CP1 is not
-architecturally defined on ARMv7; only CP15 is accepted.
+- On-disk `/bin/busybox` at VA `0x1d580` really contains
+  `ee010190` (`MCR p1, #0, r0, c1, c0, #4`); guest memory at that address
+  matched the file byte-for-byte, with `T=0`, `mode=USR`. The instruction was
+  not a misdecode, wrong T state, or bad fetch.
+- It is `FLT_CODE` (`0xee010190 & 0x0e000010 == 0x0e000010`): integer→double
+  conversion in `sleep_main`'s `duration += xatoul_sfx(...)`.
+- After the fix `sleep 1`, `sleep 0.2`, `sleep 1s`, and `sleep 2` all return;
+  `echo AFTER; date` runs and the emulator stays running.
 
-**What was tried**
+**Verification:** `eval/guest_eval.sh` now runs `sleep 1` (`RESULT sleep
+PASS`), and `test_boot.py` expects it. `./eval.sh --fast` stays green.
 
-- Treating CP1 accesses as no-ops removed the exception, but `sleep` still
-  never returned. The CPU idled at `cpu_v7_do_idle+8` (`0xc0015b08`).
-- Instrumented the SP804: timer IRQs were delivered and EOI'd about 6,500
-  times in an 18 s window (~100 Hz). So the GIC/IRQ path is alive.
-- The SP804 `TIMCLK` was 100 kHz; the DTB clock is 1 MHz. Corrected to
-  1 MHz (`js/vexpress.js`). Guest `date` now tracks wall time much better, but
-  `sleep 1` still never expires.
-- CP1 no-op was reverted; the truthful exception is preserved.
-
-**Likely next hypotheses**
-
-1. Clockevent/clocksource conversion: `clockevents`/`clocksource` math or the
-   SP804 down-counter semantics (`Value2` updates, wrap) produce a monotonic
-   clock that does not advance as the kernel expects.
-2. A 64-bit multiply/divide instruction used by `clocksource_cyc2ns` is
-   mis-emulated.
-3. WFI wakeup semantics: `wfi` clears `cpsr.i` and sets `is_halted`; the IRQ
-   may be taken, but timer/hrtimer state is not advanced correctly.
-
-**Workaround:** avoid `sleep`; use `yes | head -n N` for delays/workloads.
-See `results/2026-12-05-b05-blocked.md` for the full evidence.
+**Still separate:** guest time advances slower than wall time because the
+SP804 model is driven by host `setTimeout` callback count (see
+`results/2026-12-06-b05-timer-probe.md`). That affects sleep duration scaling,
+not whether sleep returns. **Workaround no longer needed.**
 
 ---
 

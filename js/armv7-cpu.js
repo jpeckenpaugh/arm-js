@@ -121,6 +121,12 @@ function ARMv7_CPU(options, memctlr) {
     this.SRType_RRX = 3;
     this.SRType_ROR = 4;
 
+    // Opt-in CPU diagnostic (HEADLESS_CPU_DEBUG=1 in the Node harness).
+    this.debug_cpu = (typeof process !== 'undefined' && process.env &&
+                      process.env.HEADLESS_CPU_DEBUG);
+    this.trace_ring = new Array();
+    this.trace_idx = 0;
+
     this.no_cond_insts = new Object();
     this.no_cond_insts["cps"] = true;
     this.no_cond_insts["clrex"] = true;
@@ -822,6 +828,43 @@ ARMv7_CPU.prototype.abort_unpredictable_instruction = function(category, inst, a
 ARMv7_CPU.prototype.abort_decode_error = function(inst, addr) {
     display.log("\nDecode error: " + toStringInst(inst));
     throw "Decode error";
+};
+
+ARMv7_CPU.prototype.trace_push = function(pc, inst) {
+    if (!this.debug_cpu)
+        return;
+    this.trace_ring[this.trace_idx % 64] = [pc, inst, this.cpsr.t, this.cpsr.m];
+    this.trace_idx += 1;
+};
+
+ARMv7_CPU.prototype.dump_coprocessor_fault = function(inst, addr) {
+    if (!this.debug_cpu)
+        return;
+    var c = this.cpsr;
+    process.stderr.write(
+        "[cpu] coprocessor fault pc=" + toStringHex32(addr) +
+        " inst=" + toStringHex32(inst) +
+        " cpsr=" + [c.n, c.z, c.c, c.v, c.q, 0, c.e, c.a, c.i, c.f, c.t, c.m]
+            .join('') +
+        " T=" + c.t + " mode=0x" + c.m.toString(16) + "\n");
+    var words = [];
+    for (var o = -32; o <= 32; o += 4) {
+        try {
+            words.push(toStringHex32(this.ld_word(addr + o)));
+        } catch (e) {
+            words.push("????????");
+        }
+    }
+    process.stderr.write("[cpu] mem " + toStringHex32(addr - 32) + ": " +
+                         words.join(" ") + "\n");
+    var start = Math.max(0, this.trace_idx - 24);
+    for (var i = start; i < this.trace_idx; i++) {
+        var t = this.trace_ring[i % 64];
+        process.stderr.write("[cpu] trace pc=" + toStringHex32(t[0]) +
+                             " inst=" + toStringHex32(t[1]) +
+                             " T=" + t[2] + " mode=0x" + t[3].toString(16) +
+                             "\n");
+    }
 };
 
 ARMv7_CPU.prototype.print_inst = function(name, inst, addr) {
@@ -2515,23 +2558,28 @@ ARMv7_CPU.prototype.ldrexd = function(inst, addr) {
 
 ARMv7_CPU.prototype.ldrt_a1 = function(inst, addr) {
     this.print_inst("LDRT A1", inst, addr);
+    var p = (inst >>> 24) & 1;
     var u = (inst >>> 23) & 1;
+    var w = (inst >>> 21) & 1;
     var n = (inst >>> 16) & 0xf;
     var t = (inst >>> 12) & 0xf;
     var imm32 = inst & 0xfff;
+    var is_index = p == 1;
     var is_add = u == 1;
+    var is_wback = p === 0 || w == 1;
 
     var valn = this.reg(n);
-    var offset = imm32;
-    var offset_addr = valn + (is_add ? offset : -offset);
-    var address = valn;
+    var offset_addr = valn + (is_add ? imm32 : -imm32);
+    var address = is_index ? offset_addr : valn;
     address = bitops.get_bits64(address, 31, 0); // XXX
     var data = this.ld_word(address);
+    if (is_wback)
+        this.regs[n] = offset_addr;
     if (t == 15)
         this.branch_to = data;
     else
         this.regs[t] = data;
-    //this.print_inst_reg(addr, inst, "ldrt", null, t, n, m, this.shift_t, this.shift_n, true, is_wback);
+    this.print_inst_imm(addr, inst, "ldrt", null, t, n, imm32, true, is_wback, is_add, is_index);
 };
 
 ARMv7_CPU.prototype.lsl_reg = function(inst, addr) {
@@ -2581,7 +2629,8 @@ ARMv7_CPU.prototype.mcr_a1 = function(inst, addr) {
         this.abort_simdvfp_inst(inst, addr);
     }
     if (!this.coproc_accepted(cp)) {
-        throw "GenerateCoprocessorException(cp=" + cp + ", mcr inst=" + toStringHex32(inst) + ", addr=" + toStringHex32(addr) + ")";
+        this.dump_coprocessor_fault(inst, addr);
+        throw "UND";
     } else {
         this.coproc_send_word(cp, inst, this.regs[t]);
     }
@@ -2724,7 +2773,8 @@ ARMv7_CPU.prototype.mrc_a1 = function(inst, addr) {
         this.abort_simdvfp_inst(inst, addr);
     }
     if (!this.coproc_accepted(cp)) {
-        throw "GenerateCoprocessorException(cp=" + cp + ", mrc inst=" + toStringHex32(inst) + ", addr=" + toStringHex32(addr) + ")";
+        this.dump_coprocessor_fault(inst, addr);
+        throw "UND";
     } else {
         var value = this.coproc_get_word(cp, inst);
         if (t != 15) {
@@ -6073,6 +6123,15 @@ ARMv7_CPU.prototype.supervisor = function() {
 
 ARMv7_CPU.prototype.undefined_instruction = function() {
     logger.log("undef instr");
+    if (this.debug_cpu && (this.regs[15] >>> 0) < 0x400000) {
+        var pc = this.regs[15] >>> 0;
+        var inst = 0;
+        try { inst = this.fetch_instruction(pc); } catch (e) {}
+        process.stderr.write("[cpu] undef user pc=" + toStringHex32(pc) +
+                             " inst=" + toStringHex32(inst) +
+                             " T=" + this.cpsr.t +
+                             " mode=0x" + this.cpsr.m.toString(16) + "\n");
+    }
     this.spsr_und = this.clone_psr(this.cpsr);
     this.regs_und[14] = this.get_pc() - 4;
 
