@@ -1924,7 +1924,7 @@ ARMv7_CPU.prototype.movt = function(inst, addr) {
     var imm12 = inst & 0xfff;
     var imm16 = (imm4 << 12) + imm12;
 
-    this.regs[d] = bitops.set_bits(this.reg(d), 16, 31, imm16);
+    this.regs[d] = bitops.set_bits(this.reg(d), 31, 16, imm16);
     //this.print_inst_imm(addr, inst, "movw", false, d, null, imm32);
 };
 
@@ -3073,6 +3073,107 @@ ARMv7_CPU.prototype.smull = function(inst, addr) {
         this.log_apsr();
     }
     this.print_inst_mul(addr, inst, "smull", s, dhi, dlo, n, m);
+};
+
+/*
+ * ARMv6 DSP halfword multiply / multiply-accumulate.
+ *
+ * Encoding (see decode_half_mul): cond 00010 op1 0 Rd/(Rn) ...
+ * 1 xy 0 Rm. 16x16 products fit exactly in a JS number; the 32-bit
+ * (SMULW/SMLAW) products stay below 2^53, so no BigInt is needed.
+ */
+function half_bottom(v) {
+    var x = v & 0xffff;
+    return (x & 0x8000) ? x - 0x10000 : x;
+}
+
+function half_top(v) {
+    var x = (v >>> 16) & 0xffff;
+    return (x & 0x8000) ? x - 0x10000 : x;
+}
+
+ARMv7_CPU.prototype.half_mul_apply = function(inst, addr, name, kind, x, y) {
+    this.print_inst(name, inst, addr);
+    var rd = (inst >>> 16) & 0xf;
+    var rn = (inst >>> 12) & 0xf;
+    var rs = (inst >>> 8) & 0xf;
+    var rm = inst & 0xf;
+    var m = this.reg(rm);
+    var s = this.reg(rs);
+    /* y selects the half of Rs; x selects the half of Rm where applicable. */
+    var b = y ? half_top(s) : half_bottom(s);
+    var a, res, sum;
+    switch (kind) {
+        case 0: // SMULxy
+            a = x ? half_top(m) : half_bottom(m);
+            this.regs[rd] = (a * b) >>> 0;
+            break;
+        case 1: // SMLAxy
+            a = x ? half_top(m) : half_bottom(m);
+            res = (this.reg(rn) | 0) + a * b;
+            if (res > 0x7fffffff || res < -0x80000000)
+                this.cpsr.q = 1;
+            this.regs[rd] = res >>> 0;
+            break;
+        case 2: // SMLALxy: RdHi:RdLo += Rm_half * Rs_half
+            a = x ? half_top(m) : half_bottom(m);
+            res = a * b;
+            sum = new Number64(this.reg(rd), this.reg(rn)).add(
+                res < 0 ? new Number64(0xffffffff, res >>> 0)
+                        : new Number64(0, res >>> 0));
+            this.regs[rd] = sum.high;
+            this.regs[rn] = sum.low;
+            break;
+        case 3: // SMULWy: (Rm32 * Rs_half) >> 16
+            res = Math.floor(((m | 0) * b) / 65536);
+            this.regs[rd] = res >>> 0;
+            break;
+        case 4: // SMLAWy: Rn + ((Rm32 * Rs_half) >> 16)
+            res = (this.reg(rn) | 0) + Math.floor(((m | 0) * b) / 65536);
+            if (res > 0x7fffffff || res < -0x80000000)
+                this.cpsr.q = 1;
+            this.regs[rd] = res >>> 0;
+            break;
+    }
+};
+
+ARMv7_CPU.prototype.smulbb = function(i, a) { this.half_mul_apply(i, a, "SMULBB", 0, 0, 0); };
+ARMv7_CPU.prototype.smulbt = function(i, a) { this.half_mul_apply(i, a, "SMULBT", 0, 0, 1); };
+ARMv7_CPU.prototype.smultb = function(i, a) { this.half_mul_apply(i, a, "SMULTB", 0, 1, 0); };
+ARMv7_CPU.prototype.smultt = function(i, a) { this.half_mul_apply(i, a, "SMULTT", 0, 1, 1); };
+ARMv7_CPU.prototype.smlabb = function(i, a) { this.half_mul_apply(i, a, "SMLABB", 1, 0, 0); };
+ARMv7_CPU.prototype.smlabt = function(i, a) { this.half_mul_apply(i, a, "SMLABT", 1, 0, 1); };
+ARMv7_CPU.prototype.smlatb = function(i, a) { this.half_mul_apply(i, a, "SMLATB", 1, 1, 0); };
+ARMv7_CPU.prototype.smlatt = function(i, a) { this.half_mul_apply(i, a, "SMLATT", 1, 1, 1); };
+ARMv7_CPU.prototype.smlalbb = function(i, a) { this.half_mul_apply(i, a, "SMLALBB", 2, 0, 0); };
+ARMv7_CPU.prototype.smlalbt = function(i, a) { this.half_mul_apply(i, a, "SMLALBT", 2, 0, 1); };
+ARMv7_CPU.prototype.smlaltb = function(i, a) { this.half_mul_apply(i, a, "SMLALTB", 2, 1, 0); };
+ARMv7_CPU.prototype.smlaltt = function(i, a) { this.half_mul_apply(i, a, "SMLALTT", 2, 1, 1); };
+ARMv7_CPU.prototype.smulwb = function(i, a) { this.half_mul_apply(i, a, "SMULWB", 3, 1, 0); };
+ARMv7_CPU.prototype.smulwt = function(i, a) { this.half_mul_apply(i, a, "SMULWT", 3, 1, 1); };
+ARMv7_CPU.prototype.smlawb = function(i, a) { this.half_mul_apply(i, a, "SMLAWB", 4, 1, 0); };
+ARMv7_CPU.prototype.smlawt = function(i, a) { this.half_mul_apply(i, a, "SMLAWT", 4, 1, 1); };
+
+/* PKHBT/PKHTB (pack halfword). */
+ARMv7_CPU.prototype.pkhbt = function(inst, addr) {
+    this.print_inst("PKHBT", inst, addr);
+    var n = (inst >>> 16) & 0xf;
+    var d = (inst >>> 12) & 0xf;
+    var m = inst & 0xf;
+    var shift = (inst >>> 7) & 0x1f;
+    var shifted = (this.reg(m) << shift) >>> 0;
+    this.regs[d] = ((this.reg(n) & 0xffff) | (shifted & 0xffff0000)) >>> 0;
+};
+
+ARMv7_CPU.prototype.pkhtb = function(inst, addr) {
+    this.print_inst("PKHTB", inst, addr);
+    var n = (inst >>> 16) & 0xf;
+    var d = (inst >>> 12) & 0xf;
+    var m = inst & 0xf;
+    var shift = (inst >>> 7) & 0x1f;
+    /* ASR #0 encodes ASR #32. */
+    var shifted = bitops.asr(this.reg(m), shift === 0 ? 32 : shift);
+    this.regs[d] = ((this.reg(n) & 0xffff0000) | (shifted & 0xffff)) >>> 0;
 };
 
 ARMv7_CPU.prototype.swp = function(inst,addr){
@@ -4692,7 +4793,26 @@ ARMv7_CPU.prototype.decode_msr_imm_and_hints = function(inst, addr) {
 };
 
 ARMv7_CPU.prototype.decode_half_mul = function(inst, addr) {
-    throw "decode_half_mul";
+    // [27:23]=00010, bit20=0, bit7=1, bit4=0.
+    var op1 = (inst >>> 21) & 0x3;   // 22-21: SMLA / SMLAW+SMULW / SMLAL / SMUL
+    var x = (inst >>> 5) & 0x1;      // Rm half (or SMULW class bit)
+    var y = (inst >>> 6) & 0x1;      // Rs half
+    var xy = (x ? "t" : "b") + (y ? "t" : "b");
+    switch (op1) {
+        case 0: // SMLAxy
+            return "smla" + xy;
+        case 1: // x==1: SMULWy, x==0: SMLAWy (only the Rs half matters)
+            return x ? ("smulw" + (y ? "t" : "b"))
+                     : ("smlaw" + (y ? "t" : "b"));
+        case 2: // SMLALxy
+            return "smlal" + xy;
+        case 3: // SMULxy
+            return "smul" + xy;
+        default:
+            break;
+    }
+    this.abort_unknown_inst(inst, addr);
+    return null;
 };
 
 ARMv7_CPU.prototype.decode_misc = function(inst, addr) {
@@ -5281,7 +5401,7 @@ ARMv7_CPU.prototype.decode_datamisc = function(inst, addr) {
             if ((op1 >> 3) == 2 && (op1 & 1) === 0) { // 10xx0
                 if (op2 >> 3) {
                     // Halfword multiply and multiply-accumulate
-                    this.abort_not_impl("Halfword multiply and multiply-accumulate", inst, addr);
+                    return this.decode_half_mul(inst, addr);
                 } else {
                     // Miscellaneous instructions
                     return this.decode_misc(inst, addr);
@@ -5545,7 +5665,8 @@ ARMv7_CPU.prototype.decode_media = function(inst, addr) {
                                 break;
                         }
                     } else {
-                        throw "PKH";
+                        // PKHBT (bit6=0) or PKHTB (bit6=1)
+                        return (op2 & 2) ? "pkhtb" : "pkhbt";
                     }
                     break;
                 case 1:

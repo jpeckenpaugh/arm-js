@@ -32,6 +32,7 @@
  *                               INST_COUNT <name> <n> lines on shutdown
  *     HEADLESS_COVERAGE_OUT=F   write an instruction coverage report (JSON
  *                               for *.json, otherwise Markdown)
+ *     HEADLESS_PC_TRACE=LO:HI   log PC/registers for a hex PC range (debug)
  *
  * Quit: Ctrl-] (everything else, including Ctrl-C, is forwarded to the guest).
  * When the guest powers off or panics (e.g. `exit` kills PID 1), the harness

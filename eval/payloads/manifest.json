@@ -153,6 +153,30 @@
       ],
       "exit": 33,
       "stdout": "segv_status 0000000b\nsegv_signo 0000000b\nill_status 00000004\nill_signo 00000004\nsurvived\n"
+    },
+    {
+      "name": "14-splitmix",
+      "description": "UMPIRE splitmix64 AI: 64-bit add/xor/shift/mul/modulo",
+      "exercises": [
+        "umull",
+        "umlal",
+        "64-bit shift",
+        "eor",
+        "modulo"
+      ],
+      "exit": 34,
+      "stdout": "round 1\nhi 09dcbc0a\nlo ccddae58\nmove 1\nround 2\nhi 90f6a19c\nlo 1132afe3\nmove 0\nround 3\nhi 6879606d\nlo 4169089f\nmove 2\nround 4\nhi 2d0b7f53\nlo dac0afc8\nmove 1\nround 5\nhi 40aa4626\nlo 16bd700e\nmove 1\n"
+    },
+    {
+      "name": "15-movt",
+      "description": "MOVW/MOVT 32-bit constant loading (bit-range regression)",
+      "exercises": [
+        "movw",
+        "movt",
+        "set_bits high half"
+      ],
+      "exit": 35,
+      "stdout": "a 41495f1b\nb 9e3779b9\nc bf58476d\nd 00000001\ne ffffffff\nf 80000000\ng 00008000\n"
     }
   ]
 }

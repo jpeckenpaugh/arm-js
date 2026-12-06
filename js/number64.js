@@ -63,28 +63,19 @@ Number64.prototype.add = function(obj) {
 };
 
 Number64.prototype.sub = function(obj) {
-    if (this.high > obj.high) {
-        var hi = this.high - obj.high;
-        var lo = this.low - obj.low;
-        if (lo < 0) {
-            hi -= 1;
-            lo += 0x100000000;
-        }
-        return new Number64(hi, lo);
-    } else if (this.high < obj.high) {
-        var hi = this.high - obj.high;
-        var lo = this.low - obj.low;
-        if (hi < 0)
-            hi += 0x100000000;
-        if (lo < 0) {
-            lo += 0x100000000;
-            hi -= 1;
-        }
-        return new Number64(hi, lo);
-    } else {
-        var lo = this.low - obj.low;
-        return new Number64(0, lo);
-    }
+    /*
+     * Full 64-bit subtraction. The previous version special-cased equal high
+     * words without borrowing, so `addend - product` could return a negative
+     * low word (MLS in libgcc/compiler_builtins' u64 division loop hit this).
+     */
+    var lo = (this.low >>> 0) - (obj.low >>> 0);
+    var borrow = lo < 0 ? 1 : 0;
+    if (lo < 0)
+        lo += 0x100000000;
+    var hi = (this.high >>> 0) - (obj.high >>> 0) - borrow;
+    if (hi < 0)
+        hi += 0x100000000;
+    return new Number64(hi >>> 0, lo >>> 0);
 };
 
 Number64.prototype.lsl = function(amount) {

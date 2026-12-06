@@ -24,8 +24,11 @@ rm -f build/*.bin
 for src in src/*.c; do
     name=$(basename "$src" .c)
     echo "  CC  $name"
+    extra=""
+    # MOVW/MOVT need an ARMv7 assembler; the guest CPU is ARMv7.
+    [ "$name" = "15-movt" ] && extra="-march=armv7-a"
     # shellcheck disable=SC2086
-    "$CC" $CFLAGS "$src" -o "build/$name.bin" $LDFLAGS
+    "$CC" $CFLAGS $extra "$src" -o "build/$name.bin" $LDFLAGS
 done
 
 # Record binary sizes and hashes so a report can prove which artifacts ran.

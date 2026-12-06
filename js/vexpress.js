@@ -1336,6 +1336,12 @@ function System(configs, options) {
 System.prototype.init_time_model = function() {
     this.deterministic_time = !!(typeof process !== 'undefined' && process &&
         process.env && process.env.HEADLESS_DETERMINISTIC_TIME === '1');
+    this.pc_trace = null;
+    if (typeof process !== 'undefined' && process.env &&
+        process.env.HEADLESS_PC_TRACE) {
+        var p = process.env.HEADLESS_PC_TRACE.split(':');
+        this.pc_trace = [parseInt(p[0], 16), parseInt(p[1], 16)];
+    }
     this.NS_PER_INSTRUCTION = 1000;
     this.time_ns_offset = 0;
     this.timers = [];
@@ -1543,6 +1549,14 @@ System.prototype.loop = function() {
             }
             if (cpu.debug_cpu)
                 cpu.trace_push(pc, inst);
+            if (this.pc_trace && pc >= this.pc_trace[0] && pc <= this.pc_trace[1]) {
+                var prs = [];
+                for (var pri = 0; pri < 16; pri++)
+                    prs.push((cpu.regs[pri] >>> 0).toString(16));
+                process.stderr.write("[pct] " + pc.toString(16) + " " +
+                    inst.toString(16) + " " + prs.join(" ") +
+                    " c=" + cpu.cpsr.c + "\n");
+            }
             //assert(inst != undefined, "inst != undefined");
 
             if (inst == stop_instruction)
