@@ -10,3 +10,6 @@
 [submodule "vendor/tiny-rs-livive-net"]
 	path = vendor/tiny-rs-livive-net
 	url = git@github.com:jpeckenpaugh/tiny-rs-livive-net.git
+[submodule "vendor/jpeckenpaugh.github.io"]
+	path = vendor/jpeckenpaugh.github.io
+	url = git@github.com:jpeckenpaugh/jpeckenpaugh.github.io.git
