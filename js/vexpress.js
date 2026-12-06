@@ -388,7 +388,7 @@ function DualTimer(baseaddr, irq, gic) {
     this.irq = irq;
     this.gic = gic;
 
-    this.TIMCLK = 100000;  // 1 MHz clock pluse input
+    this.TIMCLK = 1000000;  // 1 MHz clock pulse input
 
     this.Load1    = this.baseaddr + 0x00;
     this.Load2    = this.baseaddr + 0x20;
@@ -488,7 +488,6 @@ DualTimer.prototype.restore = function(params) {
 };
 
 DualTimer.prototype.timeout_timer1 = function() {
-    //display.log("timer1 timeout");
     if (this.data["Control1"].IntEnable)
         this.gic.send_interrupt(this.irq);
     if (!this.data["Control1"].OneShot) {
