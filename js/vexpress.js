@@ -388,6 +388,12 @@ function DualTimer(baseaddr, irq, gic) {
     this.irq = irq;
     this.gic = gic;
 
+    // Opt-in tracing for KI-1 (headless only). Off by default, zero effect
+    // in the browser where `process` is undefined.
+    this.timer_debug = !!(typeof process !== 'undefined' && process &&
+        process.env && process.env.HEADLESS_TIMER_DEBUG);
+    this.timer_debug_reads = {1: 0, 2: 0};
+
     this.TIMCLK = 1000000;  // 1 MHz clock pulse input
 
     this.Load1    = this.baseaddr + 0x00;
@@ -406,12 +412,18 @@ function DualTimer(baseaddr, irq, gic) {
         // TODO
         that.data["Load1"] = word;
         that.data["Value1"] = word;
+        if (that.timer_debug)
+            that.trace_log("write Load1=" + toStringHex32(word) +
+                " (Value1 set to Load1)");
     });
 
     this.register_writable("Load2", 0, null, function(word) {
         // TODO
         that.data["Load2"] = word;
         that.data["Value2"] = word;
+        if (that.timer_debug)
+            that.trace_log("write Load2=" + toStringHex32(word) +
+                " (Value2 set to Load2)");
     });
 
     // Current Value Register, TimerXValue
@@ -425,6 +437,21 @@ function DualTimer(baseaddr, irq, gic) {
         // NOP
         // This is a Linux kernel bug??
     });
+
+    // Trace the counter reads (the clocksource reads these registers).
+    this.read[this.Value1] = function() {
+        var v = that.data["Value1"];
+        if (that.timer_debug)
+            that.trace_value_read(1, v);
+        return v;
+    };
+
+    this.read[this.Value2] = function() {
+        var v = that.data["Value2"];
+        if (that.timer_debug)
+            that.trace_value_read(2, v);
+        return v;
+    };
 
     // Control Register, TimerXControl
     this.data["Control1"] = {En:0, Mode:0, IntEnable:1, Pre:0, Size:0, OneShot:0, value:0};
@@ -443,9 +470,43 @@ function DualTimer(baseaddr, irq, gic) {
         // TODO
         //display.log("IntClr2: " + word);
     });
+
+    if (this.timer_debug) {
+        this.timer_debug_dump = setInterval(function() {
+            that.trace_snapshot();
+        }, 250);
+        if (this.timer_debug_dump.unref)
+            this.timer_debug_dump.unref();
+    }
 }
 
 DualTimer.prototype = new Device();
+
+DualTimer.prototype.trace_log = function(msg) {
+    process.stderr.write("[sp804] " + msg + "\n");
+};
+
+DualTimer.prototype.trace_control = function(id, word, ctl) {
+    this.trace_log("write Control" + id + "=" + toStringHex32(word) +
+        " En=" + ctl.En + " Mode=" + ctl.Mode +
+        " OneShot=" + ctl.OneShot + " IntEnable=" + ctl.IntEnable +
+        " Pre=" + ctl.Pre + " Size=" + ctl.Size);
+};
+
+DualTimer.prototype.trace_value_read = function(id, value) {
+    var n = ++this.timer_debug_reads[id];
+    if (n <= 50 || (n % 5000) === 0)
+        this.trace_log("read Value" + id + " #" + n + "=" + toStringHex32(value));
+};
+
+DualTimer.prototype.trace_snapshot = function() {
+    this.trace_log("snapshot Value1=" + toStringHex32(this.data["Value1"]) +
+        " Value2=" + toStringHex32(this.data["Value2"]) +
+        " Load1=" + toStringHex32(this.data["Load1"]) +
+        " Load2=" + toStringHex32(this.data["Load2"]) +
+        " Control1=" + toStringHex32(this.data["Control1"].value) +
+        " Control2=" + toStringHex32(this.data["Control2"].value));
+};
 
 DualTimer.prototype._write_Control1 = function(ctl) {
     this.data["Control1"] = ctl;
@@ -453,15 +514,23 @@ DualTimer.prototype._write_Control1 = function(ctl) {
         // Clear old timer
         clearTimeout(this.timeout_timer1.bind(this));
         var val = this.data["Value1"];
-        if (val != 0xffffffff)
-            setTimeout(this.timeout_timer1.bind(this), val * 1000 / this.TIMCLK);
+        if (val != 0xffffffff) {
+            var delay = val * 1000 / this.TIMCLK;
+            if (this.timer_debug)
+                this.trace_log("schedule timer1 in " + delay + "ms (Value1=" +
+                    toStringHex32(val) + ")");
+            setTimeout(this.timeout_timer1.bind(this), delay);
+        }
     } else {
         clearTimeout(this.timeout_timer1.bind(this));
     }
 };
 
 DualTimer.prototype.write_Control1 = function(word) {
-    this._write_Control1(this.parse_control_register(word));
+    var ctl = this.parse_control_register(word);
+    if (this.timer_debug)
+        this.trace_control(1, word, ctl);
+    this._write_Control1(ctl);
 };
 
 DualTimer.prototype._write_Control2 = function(ctl) {
@@ -470,15 +539,23 @@ DualTimer.prototype._write_Control2 = function(ctl) {
         // Clear old timer
         clearTimeout(this.timeout_timer2.bind(this));
         var val = this.data["Value2"];
-        if (val != 0xffffffff)
-            setTimeout(this.timeout_timer2.bind(this), val * 1000 / this.TIMCLK);
+        if (val != 0xffffffff) {
+            var delay = val * 1000 / this.TIMCLK;
+            if (this.timer_debug)
+                this.trace_log("schedule timer2 in " + delay + "ms (Value2=" +
+                    toStringHex32(val) + ")");
+            setTimeout(this.timeout_timer2.bind(this), delay);
+        }
     } else {
         clearTimeout(this.timeout_timer2.bind(this));
     }
 };
 
 DualTimer.prototype.write_Control2 = function(word) {
-    this._write_Control2(this.parse_control_register(word));
+    var ctl = this.parse_control_register(word);
+    if (this.timer_debug)
+        this.trace_control(2, word, ctl);
+    this._write_Control2(ctl);
 };
 
 DualTimer.prototype.restore = function(params) {
@@ -488,28 +565,51 @@ DualTimer.prototype.restore = function(params) {
 };
 
 DualTimer.prototype.timeout_timer1 = function() {
+    if (this.timer_debug)
+        this.trace_log("timeout timer1 Value1=" + toStringHex32(this.data["Value1"]) +
+            " Value2=" + toStringHex32(this.data["Value2"]) +
+            " Load1=" + toStringHex32(this.data["Load1"]) +
+            " Load2=" + toStringHex32(this.data["Load2"]));
     if (this.data["Control1"].IntEnable)
         this.gic.send_interrupt(this.irq);
     if (!this.data["Control1"].OneShot) {
         var val = this.data["Value1"];
-        if (val != 0xffffffff)
-            setTimeout(this.timeout_timer1.bind(this), val * 1000 / this.TIMCLK);
+        if (val != 0xffffffff) {
+            var delay = val * 1000 / this.TIMCLK;
+            if (this.timer_debug)
+                this.trace_log("reschedule timer1 in " + delay + "ms (Value1=" +
+                    toStringHex32(val) + ")");
+            setTimeout(this.timeout_timer1.bind(this), delay);
+        }
     }
     // XXX: Linux uses timer1 as timer interrupt generator and timer2 as counter.
     // So we can update timer2 value on only timer1 interrupt.
     this.data["Value2"] -= this.data["Value1"];
     if (this.data["Value2"] < 0)
         this.data["Value2"] = 0xffffffff + this.data["Value2"];
+    if (this.timer_debug)
+        this.trace_log("timer1 tick advanced Value2 by Value1 to " +
+            toStringHex32(this.data["Value2"]));
 };
 
 DualTimer.prototype.timeout_timer2 = function() {
+    if (this.timer_debug)
+        this.trace_log("timeout timer2 Value1=" + toStringHex32(this.data["Value1"]) +
+            " Value2=" + toStringHex32(this.data["Value2"]) +
+            " Load1=" + toStringHex32(this.data["Load1"]) +
+            " Load2=" + toStringHex32(this.data["Load2"]));
     //display.log("timer2 timeout");
     if (this.data["Control2"].IntEnable)
         this.gic.send_interrupt(this.irq);
     if (!this.data["Control2"].OneShot) {
         var val = this.data["Value1"];
-        if (val != 0xffffffff)
-            setTimeout(this.timeout_timer2.bind(this), val * 1000 / this.TIMCLK);
+        if (val != 0xffffffff) {
+            var delay = val * 1000 / this.TIMCLK;
+            if (this.timer_debug)
+                this.trace_log("reschedule timer2 in " + delay + "ms (Value1=" +
+                    toStringHex32(val) + ")");
+            setTimeout(this.timeout_timer2.bind(this), delay);
+        }
     }
 };
 
