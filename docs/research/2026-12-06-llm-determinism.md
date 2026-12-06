@@ -40,6 +40,12 @@ The dimensions are provisional. The value is that two people can now ask “whic
 axis, which level?” instead of “is it deterministic?” The map is expected to
 change; it is not a hypothesis about the final architecture.
 
+A concrete reduced fixture for this method is TINY 2.1
+(`vendor/tiny-rs-livive-net`): a 367K-parameter, letter-level transformer with
+DOS and Rust/Wasm implementations, compared under greedy decoding. See
+[`2026-12-06-tiny-rs-dimensional-reduction.md`](2026-12-06-tiny-rs-dimensional-reduction.md).
+It is a Tier-0 harness calibration, not evidence about Gemma/Mac Mini.
+
 ## Working levels (a diagnostic partition, not a hierarchy)
 
 “Same” is not one thing. These are **probes**, not a total order:

@@ -7,3 +7,6 @@
 [submodule "vendor/lodolite-livive-net"]
 	path = vendor/lodolite-livive-net
 	url = git@github.com:jpeckenpaugh/lodolite-livive-net.git
+[submodule "vendor/tiny-rs-livive-net"]
+	path = vendor/tiny-rs-livive-net
+	url = git@github.com:jpeckenpaugh/tiny-rs-livive-net.git
