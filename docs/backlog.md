@@ -1,0 +1,312 @@
+# Backlog and sprint plan
+
+**Owner:** Project Manager (agent)
+**Last updated:** 2026-12-05
+**Base:** upstream `5afce12` + uncommitted local work
+
+## Objectives (ordered)
+
+1. Make evaluation deterministic, machine-readable, and fast enough to gate
+   every turn.
+2. Remove the three hard blockers: `sleep`/timer, ~2 KiB 9P writes, ~10 KiB
+   9P writes.
+3. Restore browser 9P/save-restore on a modern storage API (OPFS).
+4. Port the CPU/MMU/devices to Rust `no_std`, validated by differential traces
+   against the JS oracle.
+5. Publish durable metrics: coverage, differential pass rate, performance.
+
+## Operating model
+
+- **5 sprints × 4 turns.** One turn = one agent session working one backlog
+  item.
+- Every turn must add or extend automated tests. Manual checks are evidence,
+  not acceptance.
+- Every turn ends with:
+  - `./eval.sh --fast` green,
+  - targeted/full `./eval.sh` green (or documented skip for a known blocker),
+  - `docs/status.md` and `docs/results/YYYY-MM-DD-*.md` updated,
+  - this file's status column updated.
+- **No human-in-the-loop** for normal turns. Agents make decisions consistent
+  with `docs/decisions/`; new decisions get a new ADR.
+- **Blocker policy:** if a P0 item (B05–B07) cannot be fixed within its turn,
+  stop, write a blocked-result artifact with exact repro/output, mark the item
+  `blocked`, and leave the suite green via a documented skip. Do not bypass
+  the failing path or delete tests.
+- **External-tool policy:** Docker/network/browser automation may be
+  unavailable. If required and missing, mark the item `blocked-external` with
+  install/run instructions; continue only with items that do not depend on it.
+- **Timeboxing:** if an item is clearly larger than one turn, split it in this
+  file and finish the smaller slice with tests. Do not leave the tree red.
+
+### Definition of Ready
+
+- The item has a goal, deliverables, validation command, and dependencies.
+- Any known blocker is linked in `docs/known-issues.md`.
+
+### Definition of Done
+
+- Code and tests merged in the working tree.
+- New behavior covered by an automated test (Rust, Node, or guest script).
+- No new skipped tests without a `known-issues.md` entry.
+- Fast eval < 5 s; full eval < 2 min (current full eval ~80 s).
+- Docs updated as above.
+
+## Backlog (20 turns)
+
+| ID | Turn | Sprint | Item | Size | Depends | Primary validation | Status |
+|---|---|---|---|---|---|---|---|
+| B01 | 1 | 0 Instrument | Machine-readable eval report + CLI modes | S | — | `./eval.sh --json` parses | ready |
+| B02 | 2 | 0 Instrument | Crash forensics + fail-fast artifact | S | B01 | injected KI-2 run writes `last_failure.md` | ready |
+| B03 | 3 | 0 Instrument | Deterministic golden boot/instruction trace | M | B01 | two runs byte-identical after normalization | ready |
+| B04 | 4 | 0 Instrument | Instruction coverage + unimplemented report | M | B01 | `--coverage` artifact, no silent `abort_not_impl` | ready |
+| B05 | 5 | 1 Unblock | Fix `sleep`/`MCR p1` (KI-1) | M | B03,B04 | guest `sleep 1` completes; eval unskip | ready (P0) |
+| B06 | 6 | 1 Unblock | Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) | M | B04 | guest writes 64B/512B/2K/4K, host matches | ready (P0) |
+| B07 | 7 | 1 Unblock | Fix ~10 KiB `/v9fs` write/oops (KI-3) | M | B06 | 10K/256K/1M writes, no oops, host matches | ready (P0) |
+| B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | queued |
+| B09 | 9 | 2 Capability | Executable 9P files (mode bits, KI-7) | S | B07 | run script/binary from `/v9fs` | queued |
+| B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | queued |
+| B11 | 11 | 2 Capability | QEMU differential oracle (payloads; boot if feasible) | M | B10 | outputs/exit codes match | queued |
+| B12 | 12 | 2 Capability | Guest workload suite expansion | M | B05–B07 | expanded eval passes under timeouts | queued |
+| B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | queued |
+| B14 | 14 | 3 Browser/async | OPFS HostFs backend (Worker) | L | B13 | browser mounts `/v9fs`, reads/writes | queued |
+| B15 | 15 | 3 Browser/async | Save/restore on OPFS | M | B14 | save → reload → restore matches | queued |
+| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | queued |
+| B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | queued |
+| B18 | 18 | 4 Rust core | MMU/CP15 port | L | B17 | page-table/fault traces match JS | queued |
+| B19 | 19 | 4 Rust core | Devices + boot same image with Rust core | L | B18 | UART diff vs JS golden | queued |
+| B20 | 20 | 4 Rust core | Performance + differential release gate | M | B19 | thresholds + published report | queued |
+
+## Sprint gates
+
+### Sprint 0 — Instrument (B01–B04)
+
+Gate: `./eval.sh --fast` < 5 s; `./eval.sh --json` produces per-test/per-check
+results; deterministic trace and coverage artifacts exist. No emulator
+behavior changes.
+
+### Sprint 1 — Unblock (B05–B08)
+
+Gate: `sleep 1` works; guest writes 64 B–4 KiB and 1 MiB to `/v9fs` with
+byte-identical host content; no oops; the three destructive skips are removed.
+
+### Sprint 2 — Capability (B09–B12)
+
+Gate: executable payloads from `/v9fs`; ARM test corpus passes; QEMU
+differential (at least payload-level) passes; expanded guest workloads pass.
+
+### Sprint 3 — Browser/async (B13–B15)
+
+Gate: async host wrapper tested; browser `/v9fs` and save/restore work via
+OPFS; no `webkitStorageInfo` dependency.
+
+### Sprint 4 — Rust core (B16–B20)
+
+Gate: Rust core boots the stock image to `~ #`; UART/instruction traces match
+the JS golden within defined tolerances; performance report published.
+
+## Item specs
+
+### B01 — Machine-readable eval report + CLI modes
+
+- **Goal:** one command produces durable, parseable results.
+- **Work:** add `eval/runner.py` (custom `unittest` result → JSON), `eval.sh
+  --json PATH`, `--fast`, `--boot`, `--timeout`; include commit, tool
+  versions, durations, skips, guest `RESULT` map.
+- **Validation:** `./eval.sh --json /tmp/report.json`; parse with Python;
+  `--fast` < 5 s.
+- **Exit:** JSON schema documented in `docs/eval.md`; status/docs updated.
+
+### B02 — Crash forensics + fail-fast artifact
+
+- **Goal:** a failed boot/guest run leaves actionable evidence.
+- **Work:** on crash, write `eval/last_failure.md` with last `RESULT`, crash
+  marker, PC/line, output tail, and command; exit nonzero immediately.
+- **Validation:** a slow/opt-in test triggers KI-2 in a separate session and
+  asserts the artifact. Default suite remains green.
+- **Exit:** artifact reproducible; docs updated.
+
+### B03 — Deterministic golden boot/instruction trace
+
+- **Goal:** regression-detect boot behavior without wall-clock noise.
+- **Work:** harness env for `enable_stopper`/`stop_counter` and instruction
+  count; normalize timing lines; store a golden trace with
+  `n_instructions`, PC, and UART bytes.
+- **Validation:** two runs byte-identical after normalization; golden diff
+  command.
+- **Exit:** golden check wired into eval (short trace) + full-boot golden.
+
+### B04 — Instruction coverage + unimplemented report
+
+- **Goal:** know which ARM instructions the workloads exercise and where the
+  emulator aborts.
+- **Work:** enable `enable_instruction_counting`; dump `inst_counter` sorted;
+  collect exceptions/`abort_not_impl`; emit JSON/MD.
+- **Validation:** `./eval.sh --coverage` artifact; boot workload has no
+  silent unimplemented instructions (or a documented allowlist).
+- **Exit:** coverage artifact in `docs/results/`.
+
+### B05 — Fix `sleep`/`MCR p1` (KI-1) — P0
+
+- **Goal:** timers/scheduler/sleep work.
+- **Work:** trace last instructions, decode `mcr p1` (`ee010190`), check
+  CPSR.T/Thumb, SWP/VFP, and `coproc_accepted`; fix decode/CP handling.
+- **Validation:** guest `sleep 1` returns; date delta ~1 s; unskip
+  `test_sleep`; add timer checks.
+- **Exit:** blocker removed; `docs/known-issues.md` updated.
+
+### B06 — Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) — P0
+
+- **Goal:** normal guest writes work.
+- **Work:** instrument virtio descriptor chain and request `size` vs
+  `desc.len`; check TWRITE request scatter; fix `Virtio9P`/adapter; test sizes
+  64 B, 512 B, 2 KiB, 4 KiB.
+- **Validation:** host content matches; unskip `test_2k_9p_write`.
+- **Exit:** blocker removed; history documented.
+
+### B07 — Fix ~10 KiB `/v9fs` write/oops (KI-3) — P0
+
+- **Goal:** large guest writes work without corruption.
+- **Work:** follow descriptor `next`, validate total writable capacity before
+  writing, bound `_write_reply`; test 10 KiB, 256 KiB, 1 MiB.
+- **Validation:** host content matches; no tty corruption/oops; unskip
+  `test_large_9p_write`.
+- **Exit:** blocker removed; stress test in eval (bounded).
+
+### B08 — 9P fuzz/robustness
+
+- **Goal:** malformed frames cannot panic the engine or wasm boundary.
+- **Work:** proptest/fuzz arbitrary frames in Rust; validate header/size;
+  fuzz wasm `handle_request` lengths; assert `Rerror` not trap.
+- **Validation:** time-boxed fuzz target; `cargo test`; no panics.
+- **Exit:** fuzz harness documented.
+
+### B09 — Executable 9P files (KI-7)
+
+- **Goal:** run payloads directly from `/v9fs`.
+- **Work:** add mode to `Meta`/`HostFs`; propagate to `build_stat` in Rust and
+  JS; preserve executable bit from host; tests.
+- **Validation:** execute a static ARM test binary and a shell script from
+  `/v9fs`.
+- **Exit:** KI-7 closed.
+
+### B10 — Cross-compiled ARM test payload corpus
+
+- **Goal:** CPU/ISA coverage beyond busybox.
+- **Work:** Docker-based static ARM build; tests for ALU, shifts, multiply,
+  load/store, condition codes, bitfield, SWP, alignment, exceptions.
+- **Validation:** runner copies binaries to `./share`, asserts exit codes and
+  stdout.
+- **Exit:** corpus integrated into eval; report.
+
+### B11 — QEMU differential oracle
+
+- **Goal:** independent reference for CPU/guest behavior.
+- **Work:** Docker QEMU (`vexpress-a9`) for payloads and, if feasible, boot;
+  compare output/exit/instruction counts.
+- **Validation:** diff report; allow known QEMU/DTB differences with documented
+  normalization.
+- **Exit:** differential gate for B10 payloads.
+
+### B12 — Guest workload suite expansion
+
+- **Goal:** broader functional coverage after blockers are fixed.
+- **Work:** add process, pipe, file-size, memory, terminal, and timeout checks;
+  use applets only; no `$((...))`.
+- **Validation:** expanded `guest_eval.sh` passes; bounded runtime.
+- **Exit:** coverage matrix in `docs/eval.md`.
+
+### B13 — Async `HostFs` `Step`/`resume` wrapper
+
+- **Goal:** support async browser storage without blocking.
+- **Work:** add `Step::Reply`/`Step::Call { token, op }` and `resume`; pending
+  queue; flush/cancel semantics; mock async host.
+- **Validation:** Rust unit tests for pending/out-of-order; sync API unchanged.
+- **Exit:** adapter ready for OPFS.
+
+### B14 — OPFS HostFs backend (Worker)
+
+- **Goal:** browser `/v9fs` works on a modern API.
+- **Work:** Worker + `FileSystemSyncAccessHandle`; map entry ids; wire to
+  `Rust9p`; Playwright/browser self-test; no `webkitStorageInfo`.
+- **Validation:** automated browser test mounts, reads, writes, deletes.
+- **Risk:** browser automation/network may be unavailable → mark
+  `blocked-external`.
+
+### B15 — Save/restore on OPFS
+
+- **Goal:** restore browser save/restore.
+- **Work:** versioned state + memory blob; atomic write; load/validate;
+  round-trip tests (Node mock then browser).
+- **Validation:** save → reload page → restore → UART/state matches.
+- **Exit:** browser feature parity for save/restore.
+
+### B16 — `arm-core` skeleton
+
+- **Goal:** start the real Rust emulator core.
+- **Work:** `rust/arm-core` (`no_std`): `Bus`, `Trap`, `Host`, CPU state,
+  memory, step loop, panic/alloc policy; micro-tests.
+- **Validation:** micro-program traces match JS oracle.
+- **Exit:** core runs synthetic instruction sequences.
+
+### B17 — Data-processing/branch/load-store port
+
+- **Goal:** first real instruction coverage.
+- **Work:** port classes; randomized instruction sequences; compare registers,
+  flags, memory, PC with JS.
+- **Validation:** differential harness with seed corpus.
+- **Exit:** no diffs in covered classes.
+
+### B18 — MMU/CP15 port
+
+- **Goal:** address translation and faults.
+- **Work:** page tables, permissions, aborts; synthetic page-table tests;
+  differential against JS MMU.
+- **Validation:** translation/fault traces match.
+- **Exit:** matches JS through MMU enable/boot phase.
+
+### B19 — Devices + boot with Rust core
+
+- **Goal:** Rust core boots the stock image.
+- **Work:** UART, GIC, timers, memory controller, system registers; `arm-cli`
+  boot; compare UART to JS golden.
+- **Validation:** reaches `~ #`; normalized UART diff.
+- **Exit:** Rust boot works; known deltas documented.
+
+### B20 — Performance + differential release gate
+
+- **Goal:** prove the port is correct and not slower without cause.
+- **Work:** benchmark boot time, instructions/sec, command latency, 9P
+  throughput; JS vs Rust; thresholds; report.
+- **Validation:** `./eval.sh --perf` (or equivalent) passes thresholds and
+  trace checks.
+- **Exit:** published `docs/results` report; gate in CI.
+
+## Prompt template for each turn
+
+```text
+You are implementing <ID> from docs/backlog.md.
+
+1. Read AGENTS.md, docs/status.md, docs/backlog.md, docs/known-issues.md, and
+   the relevant ADRs.
+2. Implement only <ID>; keep scope tight and consistent with existing style.
+3. Add/extend automated tests for the behavior.
+4. Run ./eval.sh --fast and the targeted/full eval. All gates for <ID> must
+   pass or be explicitly skipped with a known-issues entry.
+5. Update docs/status.md, docs/results/YYYY-MM-DD-<id>.md, and the backlog
+   status.
+6. If blocked, stop and write docs/results/YYYY-MM-DD-<id>-blocked.md with
+   exact repro, output, and next hypothesis. Do not bypass tests.
+```
+
+## Risks
+
+- **B05/B06/B07 may be deeper than the 9P/JS layer** (CPU decode, MMU,
+  user-copy). Timebox them; document before proceeding.
+- **Wall-clock timers** make traces nondeterministic; B03 must normalize or
+  virtualize before golden tests are trustworthy.
+- **Docker/browser automation** may need network/tools; B10/B11/B14/B15 can
+  become `blocked-external`.
+- **Rust CPU port scope** (B16–B19) is large; each item may need splitting.
+  Keep the JS oracle and differential tests as the source of truth.
+- **Guest test constraints**: no `$((...))`, 34 applets, no RTC/network;
+  design checks around that.

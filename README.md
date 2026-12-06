@@ -36,3 +36,16 @@ Further Information
 ---
 
 See the [wiki](https://github.com/ozaki-r/arm-js/wiki).
+
+Local development (headless + Rust port)
+---
+
+This checkout also contains local work that is not part of the upstream
+project: a headless Node terminal harness, a Rust `no_std` 9P engine compiled
+to wasm, a host-directory share mounted at `/v9fs`, and an automated eval
+suite.
+
+- Start here for agents: [`AGENTS.md`](AGENTS.md)
+- Durable docs: [`docs/README.md`](docs/README.md)
+- Boot with `./share` exported to the guest: `./run-9p.sh`
+- Run tests: `./eval.sh` (or `./eval.sh --fast`)

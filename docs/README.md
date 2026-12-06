@@ -1,0 +1,25 @@
+# Documentation
+
+Durable artifacts for future sessions. Start with `../AGENTS.md` for commands
+and constraints, then use this index.
+
+| Document | Purpose |
+|---|---|
+| [`architecture.md`](architecture.md) | Components, data flow, host seams, 9P engine design |
+| [`backlog.md`](backlog.md) | 20-turn backlog, sprint plan, autonomy/blocker policy |
+| [`status.md`](status.md) | Ready / blocked / deferred, with next steps |
+| [`known-issues.md`](known-issues.md) | Reproducible defects and investigation notes |
+| [`eval.md`](eval.md) | How to run and extend the eval suite; artifact policy |
+| [`decisions/`](decisions/) | Architecture Decision Records (ADRs) |
+| [`journal/2026-12-05-headless-9p-eval.md`](journal/2026-12-05-headless-9p-eval.md) | Session provenance and discoveries |
+| [`results/2026-12-05-eval.md`](results/2026-12-05-eval.md) | Durable eval snapshot |
+
+## Conventions
+
+- `docs/` is canonical. `eval/last_boot.log` is a transient debug artifact.
+- Dated journals/results are immutable snapshots; update `status.md` instead of
+  rewriting history.
+- Decisions go in `decisions/NNNN-title.md`; keep them short
+  (Context / Decision / Consequences).
+- Link to source paths with repo-relative backticks, e.g.
+  `rust/arm9p/src/machine.rs`.

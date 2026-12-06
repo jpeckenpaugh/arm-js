@@ -1,0 +1,98 @@
+# AGENTS.md
+
+Entry point for coding agents working in this checkout. Read this first, then
+`docs/README.md`. Keep this file short; put details in `docs/`.
+
+## What this is
+
+Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
+
+- a headless Node terminal harness,
+- a Rust `no_std` 9P2000.u protocol engine,
+- a wasm bridge that exports a host directory to the guest as `/v9fs`,
+- an automated eval suite.
+
+Base commit: `5afce12` (local changes are currently uncommitted). Date of the
+work described here: **2026-12-05**.
+
+## Read first
+
+1. `docs/README.md` — index of durable docs.
+2. `docs/backlog.md` — 20-turn plan, sprint gates, autonomy/blocker policy.
+3. `docs/status.md` — what is ready / blocked / deferred.
+4. `docs/known-issues.md` — known defects and exact repros.
+5. `docs/architecture.md` — components and data flow.
+6. `docs/eval.md` — how the test suite works.
+
+## Quick commands
+
+```sh
+# Boot headless, no host filesystem (baseline)
+node misc/headless.js
+
+# Boot with ./share exported to the guest as /v9fs
+./run-9p.sh
+./run-9p.sh --share /tmp/myshare
+
+# Fast checks (cargo + wasm 9P selftest), ~2s
+./eval.sh --fast
+
+# Full eval (boots once, ~70-90s total)
+./eval.sh
+
+# Rust 9P engine only
+cargo test --manifest-path rust/arm9p/Cargo.toml
+
+# Rebuild the wasm bridge
+cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
+    --release --target wasm32-unknown-unknown
+```
+
+## Hard constraints / gotchas
+
+- `--9p DIR` (or `HEADLESS_9P=DIR`) is required for `/v9fs`. Plain
+  `node misc/headless.js` deliberately leaves virtio-9p disabled, so
+  `9pnet_virtio: no channels available` is expected there.
+- The guest busybox `ash` has **no `$((...))` arithmetic**. Guest scripts must
+  use applets and `[ ]` numeric tests.
+- `sleep 1` currently stops the emulator (`MCR p1`). Do not add `sleep` to
+  default evals. See `docs/known-issues.md`.
+- Guest writes to `/v9fs` above ~1 KiB are broken: ~2 KiB returns `EFAULT`,
+  ~10 KiB corrupts the guest tty and oopses the kernel. Keep large writes out
+  of the default suite.
+- `exit` in the guest panics PID 1 by design (init is `sh`); the harness
+  auto-detaches after detecting the panic. Detach manually with `Ctrl-]`.
+- The browser save/restore and 9P paths depend on the removed Chrome File
+  System API and do not work in modern browsers. Only the headless Node share
+  works today.
+- `misc/simple-http-server.rb` has a pre-existing local change (port 8181).
+  Do not revert it unless asked.
+- `js/virtio.js` intentionally contains a scatter/gather reply fix; do not
+  revert it. `js/armv7-cpu.js` intentionally contains an improved
+  coprocessor-exception message.
+
+## Map
+
+```text
+js/                      upstream emulator core (ES5 global scripts)
+misc/headless.js         Node harness; shims browser edges, attaches UART0
+misc/rust9p.js           Node HostFs + Rust9p adapter for Virtio9P
+misc/rust9p-selftest.js  synthetic 9P client over the wasm engine
+rust/arm9p/              no_std 9P2000.u protocol engine (11 tests)
+rust/arm9p-wasm/         wasm C ABI shim + JS host imports
+eval.sh                  fast + boot eval runner
+eval/test_boot.py        unittest boot/eval suite
+eval/guest_eval.sh       guest-side checks (RESULT lines)
+run-9p.sh                boot with ./share exported as /v9fs
+docs/                    durable architecture/status/issues/decisions/results
+```
+
+## Change protocol
+
+- Pick the next `ready` item from `docs/backlog.md`; mark it in progress.
+- Update `docs/status.md` when readiness/blockers change.
+- Add a dated `docs/results/YYYY-MM-DD-*.md` snapshot after eval runs.
+- Record architectural choices as `docs/decisions/NNNN-*.md`.
+- Add a `docs/journal/YYYY-MM-DD-*.md` entry for non-obvious investigations.
+- Keep `AGENTS.md` as a map, not a diary.
+- `eval/last_boot.log` is transient and gitignored. Do not commit it.
