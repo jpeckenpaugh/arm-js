@@ -20,7 +20,8 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Guest `sleep` / FPA via NWFPE | `sleep 1` returns; `RESULT sleep PASS` |
 | Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
-| ARM payload differential oracle | `python3 eval/payload_diff.py` → 13/13 vs `qemu-arm` |
+| ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
+| UMPIRE guest client | `misc/umpire-guest-demo.py` → canonical match to `expected/basic.events` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
@@ -36,6 +37,7 @@ Latest durable snapshots:
 - [`results/2026-12-06-b05-free-running-clock.md`](results/2026-12-06-b05-free-running-clock.md)
 - [`results/2026-12-06-ki1-sleep-fixed.md`](results/2026-12-06-ki1-sleep-fixed.md)
 - [`results/2026-12-06-b10-payload-corpus.md`](results/2026-12-06-b10-payload-corpus.md)
+- [`results/2026-12-06-umpire-guest-client.md`](results/2026-12-06-umpire-guest-client.md)
 - [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
@@ -61,9 +63,13 @@ seek/`readpage`/Rread-scatter bug: Rread replies always fit and host bytes were
 always correct. Guarded by the fast `misc/virtio-usedring-test.js` check (also
 run by `eval/runner.py`). The new qemu-arm payload differential also found and
 fixed core CPU bugs: register shift counts >= 32 (`Rs[7:0]`), `SMULL`/`SMLAL`
-signed high word, and register-form `ROR` (routed to RRX / unimplemented).
-Corpus is 13/13 after the fixes (payload 13 proves user faults stay in the
-guest). Static armel glibc still cannot run: the stock kernel has
+signed high word, register-form `ROR` (routed to RRX / unimplemented), `MOVT`
+bit-range (silently corrupted every `movw`/`movt` constant), the DSP halfword
+multiply family, `PKHBT`/`PKHTB`, and a `Number64.sub` borrow bug used by
+`MLS`-based 64-bit division. Corpus is 15/15. The UMPIRE guest client
+(`docs/results/2026-12-06-umpire-guest-client.md`) is the end-to-end proof: a
+freestanding ARM binary running real `umpire-core` in the guest, matching the
+canonical hash. Static armel glibc still cannot run: the stock kernel has
 `CONFIG_KUSER_HELPERS=n`, a kernel-build constraint, not an emulator bug.
 
 Timer model (B05 follow-up, **resolved**): the SP804 is now a free-running

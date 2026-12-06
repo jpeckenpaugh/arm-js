@@ -287,3 +287,40 @@ instructions. Static armel glibc startup reads `__kuser_helper_version` at
 kernel-build constraint, not an MMU/emulator defect (the earlier D4 note in
 `results/2026-12-06-b10-payload-corpus.md` misattributed it to a permission
 fault). Freestanding raw-syscall binaries remain the supported corpus style.
+
+---
+
+## KI-10 — `MOVT` loaded the high half incorrectly — **resolved**
+
+**Severity:** high (silent wrong constants).
+
+`movt` called `bitops.set_bits(reg, 16, 31, imm16)` with the bit range
+reversed; `set_bits` expects `(start, end)` = `(31, 16)`. The immediate's low
+bit was shifted to bit 31, so `movt r1, #0x4149` produced `0x8000` in the high
+half instead of `0x4149`. Any compiler-generated `movw`/`movt` constant was
+corrupt (Rust and modern GCC code); hand-written C payloads that used literal
+pools hid it.
+
+**Verification:** `eval/payloads/src/15-movt.c` (qemu-oracle) and the UMPIRE
+guest client, which now matches `expected/basic.events` including
+`0x48f2082f6ae60e09`.
+
+---
+
+## KI-11 — DSP halfword multiply / `PKH` halted the emulator — **resolved**
+
+**Severity:** medium-high (common compiler patterns stopped the CPU loop).
+
+`smulbb` (and the rest of the `SMULxy`/`SMLAxy`/`SMLALxy`/`SMULWy`/`SMLAWy`
+family) hit `abort_not_impl("Halfword multiply and multiply-accumulate")`, and
+`PKHBT`/`PKHTB` did `throw "PKH"`. Integer formatting in the Rust client uses
+both, so the client stopped with
+`Catch an exception(...): NOT IMPLEMENTED` / `PKH`.
+
+**Fix:** implement the whole DSP halfword multiply family in
+`js/armv7-cpu.js` (`half_mul_apply` + decode) and `pkhbt`/`pkhtb`.
+`Number64.sub` was also corrected to borrow properly for `MLS` in 64-bit
+division.
+
+**Verification:** UMPIRE guest client (`misc/umpire-guest-demo.py`), payload
+`14-splitmix`, and the full eval.

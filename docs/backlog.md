@@ -64,7 +64,7 @@
 | B07 | 7 | 1 Unblock | Fix ~10 KiB `/v9fs` write/oops (KI-3) | M | B06 | 10K/256K/1M writes, no oops, host matches | done |
 | B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | done |
 | B09 | 9 | 2 Capability | Executable 9P files (mode bits, KI-7) | S | B07 | run script/binary from `/v9fs` | done |
-| B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | done (13) |
+| B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | done (15) |
 | B11 | 11 | 2 Capability | QEMU differential oracle (payloads; boot if feasible) | M | B10 | outputs/exit codes match | done (qemu-arm) |
 | B12 | 12 | 2 Capability | Guest workload suite expansion | M | B05–B07 | expanded eval passes under timeouts | done |
 | B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | ready |
@@ -232,9 +232,9 @@ the JS golden within defined tolerances; performance report published.
 - **Validation:** runner copies binaries to `./share`, asserts exit codes and
   stdout.
 - **Exit:** corpus integrated into eval; report.
-- **Status:** done (phase 1, 2026-12-06). `eval/payloads/` has 13 freestanding
+- **Status:** done (phase 1, 2026-12-06). `eval/payloads/` has 15 freestanding
   static ARM payloads (Docker `gcc-arm-linux-gnueabi`) and
-  `eval/payload_diff.py`; 13/13 match the `qemu-arm` oracle. Payload 13 also
+  `eval/payload_diff.py`; 15/15 match the `qemu-arm` oracle. Payload 13 also
   proves user faults (`SIGSEGV`/`SIGILL`) stay in the guest. See
   `results/2026-12-06-b10-payload-corpus.md`.
 

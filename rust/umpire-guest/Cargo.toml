@@ -1,0 +1,17 @@
+[package]
+name = "umpire-guest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+umpire-core = { path = "../../vendor/umpire-livive-net/core" }
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1

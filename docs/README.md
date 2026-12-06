@@ -23,6 +23,11 @@ and constraints, then use this index.
 | [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md) | B05 `sleep` blocker evidence |
 | [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md) | B08/B09/B12 snapshot (fuzz, exec, workloads) |
 | [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md) | Frontier docs, submodules, and ARMv6 initiative handoff |
+| [`results/2026-12-06-b05-timer-probe.md`](results/2026-12-06-b05-timer-probe.md) | SP804 clocksource probe (KI-1 reframing) |
+| [`results/2026-12-06-ki1-sleep-fixed.md`](results/2026-12-06-ki1-sleep-fixed.md) | `sleep` fix: CP1/FPA + `LDRT` writeback |
+| [`results/2026-12-06-b05-free-running-clock.md`](results/2026-12-06-b05-free-running-clock.md) | Free-running SP804 clock + deterministic time mode |
+| [`results/2026-12-06-b10-payload-corpus.md`](results/2026-12-06-b10-payload-corpus.md) | qemu-arm differential corpus (15 payloads) |
+| [`results/2026-12-06-umpire-guest-client.md`](results/2026-12-06-umpire-guest-client.md) | Freestanding ARM UMPIRE client in the guest |
 | [`research/2026-12-06-wasm-fb-time-model.md`](research/2026-12-06-wasm-fb-time-model.md) | wasm-fb deterministic time model: lessons for B05 |
 | [`research/2026-12-06-entangled-time-random.md`](research/2026-12-06-entangled-time-random.md) | Start/tick/entropy model for entangled vs diverging randomness |
 | [`research/2026-12-06-llm-determinism.md`](research/2026-12-06-llm-determinism.md) | Problem-space probe and diagnostic protocol for local LLM determinism |

@@ -42,6 +42,11 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - executable mode bits through 9P (`p9_exec`);
   - 9P fuzz/msize/name guards (`rust/arm9p`);
   - SP804 `TIMCLK` corrected to 1 MHz (`js/vexpress.js`);
+  - free-running SP804 clock + deterministic time mode;
+  - CP1/FPA + `LDRT`, guest aborts, `MOVT`, DSP halfword multiply, `PKH`,
+    and `Number64` borrow fixes (CPU core);
+  - UMPIRE guest client: freestanding ARM binary running `umpire-core`
+    (`misc/build-umpire-guest.sh`, `misc/umpire-guest-demo.py`);
   - coprocessor exceptions report cp/instruction/address (`js/armv7-cpu.js`).
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU likely has no
