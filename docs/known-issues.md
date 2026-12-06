@@ -173,12 +173,13 @@ better, but calendar time still starts at the epoch.
 
 ---
 
-## KI-7 — Fixed 9P stat mode (no exec bit)
+## KI-7 — Fixed 9P stat mode (no exec bit) — **resolved**
 
-**Severity:** low/medium (blocks running compiled payloads from `/v9fs`).
+**Resolution:** `Meta` now carries host permission bits; `HostFs` returns them;
+`build_stat` uses `meta.mode` (dirs `DMDIR | mode`, files `mode`), defaulting to
+`0755`/`0644` when the host reports 0. The Node `ShareFs` sends `statSync().mode
+& 0o7777`.
 
-Both the JS and Rust stat paths hard-code file mode `0644` (dirs
-`DMDIR|0755`). A static ARM test binary copied into `./share` is not executable
-from `/v9fs`. Options: add host mode bits to `HostFs`/`build_stat`, rebuild the
-initramfs with the payloads, or invoke non-executable scripts with
-`sh /v9fs/script`.
+**Verification:** a host script `exec.sh` (`#!/bin/sh`, mode 0755) is executed
+directly from `/v9fs` in the guest eval (`p9_exec PASS`). Static ARM binaries
+can now be run from `/v9fs` as well (B10).

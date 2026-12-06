@@ -15,8 +15,10 @@ Local changes are not yet committed.
 | Guest reads host files (incl. 10 KiB) | `p9_host_large_*` checks |
 | Guest writes 2 KiB / 10 KiB / 1 MiB | virtio descriptor-chain fix; host bytes match |
 | Guest rename/remove/small append | `p9_*` checks |
+| Execute host scripts from `/v9fs` | `p9_exec` (mode bits propagated) |
+| 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
-| Automated eval | `./eval.sh` → 22 tests, 20 passed, 2 skipped; 37/37 guest checks |
+| Automated eval | `./eval.sh` → 22 tests, 20 passed, 2 skipped; 45/45 guest checks |
 | Fast eval | `./eval.sh --fast` |
 | SP804 timer clock | corrected from 100 kHz to 1 MHz |
 
@@ -35,7 +37,7 @@ See [`known-issues.md`](known-issues.md) for repros and hypotheses.
 | KI-8 | large-file `tail`/seek on `/v9fs` oopses | blocks large-file seek tests | medium | open |
 | KI-4 | Browser 9P/save-restore dead (Chrome File System API removed) | browser parity lost | medium | open |
 | KI-5 | Guest `ash` has no `$((...))` math | constrains guest scripts | low | constraint |
-| KI-7 | 9P stat mode fixed at 0644 (no exec bit) | blocks running payloads from `/v9fs` | low/medium | open |
+| KI-7 | 9P stat mode fixed at 0644 (no exec bit) | resolved; host scripts execute | — | resolved |
 
 Resolved this session: KI-2 (~2 KiB write `EFAULT`) and KI-3 (~10 KiB write
 tty corruption/oops). Root cause was the virtio descriptor layout/chain, not
@@ -49,20 +51,19 @@ documented tests, not hidden failures.
 - Full Rust CPU/MMU/device port (only 9P is ported).
 - Async `HostFs` (`Step::Call` / `resume`) or browser Worker + OPFS backend.
 - Browser OPFS port of save/restore and 9P.
-- Executable payloads via 9P (KI-7) → B09.
 - Docker-based ARM payload corpus / QEMU differential (B10/B11).
 - Performance benchmarks / JS-vs-Rust differential metrics.
 - Non-`alloc` `no_std` variant.
 
 ## Recommended next steps (ordered)
 
-1. **B08 — 9P fuzz/robustness** (Rust proptest/fuzz; no panics) — unblocked
-   and independent of KI-1.
-2. **B09 — executable 9P files** (mode bits) — enables B10 payload corpus.
-3. **B12 — expand guest workloads** with the now-working 2 KiB–1 MiB writes.
-4. **B05 — continue KI-1 investigation** (clockevent/clocksource math,
-   `clocksource_cyc2ns`, WFI wakeup). Blocked; do not let it stall B08/B09.
-5. **B10/B11** — Docker ARM corpus + QEMU oracle (external tooling).
-6. **B13–B15** — async/OPFS, then **B16–B20** Rust core.
+1. **B10/B11** — ARM payload corpus + QEMU oracle. Docker is available, but no
+   cached ARM cross-toolchain image; treat as `blocked-external` until a
+   toolchain image is available.
+2. **B13** — async `HostFs` `Step`/`resume` wrapper (next implementable turn).
+3. **B05** — continue KI-1 investigation (clockevent/clocksource math,
+   `clocksource_cyc2ns`, WFI wakeup). Blocked; do not let it stall B13.
+4. **B14/B15** — OPFS browser backend + save/restore.
+5. **B16–B20** — Rust CPU/MMU/devices port.
 
 See [`backlog.md`](backlog.md) for the 20-turn plan and gates.

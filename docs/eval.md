@@ -26,7 +26,7 @@ coverage tooling in detail.
 1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — **11 protocol tests**.
 2. `node misc/rust9p-selftest.js` — **15 synthetic 9P checks**.
 3. `python3 -m unittest discover -s eval -p 'test_*.py' -v`:
-   - `test_boot.py` — one boot + 37 guest `RESULT` checks
+   - `test_boot.py` — one boot + 45 guest `RESULT` checks
    - `trace_test.py` — deterministic early-boot golden trace (3 tests)
    - `coverage_test.py` — instruction coverage report (3 tests)
    - `test_forensics.py` — crash-report formatting (11 tests)
@@ -56,8 +56,10 @@ Skipped:
 - ramfs: write, line count, copy, rename, remove, mkdir/rmdir
 - 9P: mount, host-file read, small write/read
 - 9P guest writes: **2 KiB**, **10 KiB**, content/line checks
-- 9P host→guest: 10 KiB read
+- 9P executable host script (`p9_exec`), 10 KiB host→guest read
 - 9P small appends, rename, remove, cleanup
+- workloads: 200 KB pipe, `busybox --list`, `dmesg`, `ulimit`, `/proc/self/maps`,
+  `touch`, 9P→ramfs copy
 - shell language: `for`, `case`, `if`
 - host sync: guest-created files removed; host sentinel intact
 

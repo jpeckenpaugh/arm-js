@@ -37,5 +37,5 @@ handle(request_frame) -> reply_frame
   OPFS synchronous access handles.
 - A main-thread async browser backend would need the `Step`/`resume` wrapper;
   all continuation state already lives in `Machine`.
-- `Entry` is a u32 host handle; QID paths use it. Stat mode is currently
-  fixed (`0644`), so `/v9fs` files are not executable.
+- `Entry` is a u32 host handle; QID paths use it. Stat mode is propagated from
+  the host, so executable files work from `/v9fs` (B09).

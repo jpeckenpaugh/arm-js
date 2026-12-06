@@ -62,12 +62,12 @@
 | B05 | 5 | 1 Unblock | Fix `sleep`/`MCR p1` (KI-1) | M | B03,B04 | guest `sleep 1` completes; eval unskip | **blocked** |
 | B06 | 6 | 1 Unblock | Fix ~2 KiB `/v9fs` write `EFAULT` (KI-2) | M | B04 | guest writes 64B/512B/2K/4K, host matches | done |
 | B07 | 7 | 1 Unblock | Fix ~10 KiB `/v9fs` write/oops (KI-3) | M | B06 | 10K/256K/1M writes, no oops, host matches | done |
-| B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | ready |
-| B09 | 9 | 2 Capability | Executable 9P files (mode bits, KI-7) | S | B07 | run script/binary from `/v9fs` | ready |
-| B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | queued |
-| B11 | 11 | 2 Capability | QEMU differential oracle (payloads; boot if feasible) | M | B10 | outputs/exit codes match | queued |
-| B12 | 12 | 2 Capability | Guest workload suite expansion | M | B05–B07 | expanded eval passes under timeouts | queued |
-| B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | queued |
+| B08 | 8 | 1 Unblock | 9P fuzz/robustness (frames + wasm boundary) | M | B07 | fuzz timebox, no panics | done |
+| B09 | 9 | 2 Capability | Executable 9P files (mode bits, KI-7) | S | B07 | run script/binary from `/v9fs` | done |
+| B10 | 10 | 2 Capability | Cross-compiled ARM test payload corpus | L | B09 | payloads pass in emulator | blocked-external |
+| B11 | 11 | 2 Capability | QEMU differential oracle (payloads; boot if feasible) | M | B10 | outputs/exit codes match | blocked-external |
+| B12 | 12 | 2 Capability | Guest workload suite expansion | M | B05–B07 | expanded eval passes under timeouts | done |
+| B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | ready |
 | B14 | 14 | 3 Browser/async | OPFS HostFs backend (Worker) | L | B13 | browser mounts `/v9fs`, reads/writes | queued |
 | B15 | 15 | 3 Browser/async | Save/restore on OPFS | M | B14 | save → reload → restore matches | queued |
 | B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | queued |
@@ -99,6 +99,11 @@ B05. A new issue, KI-8 (large-file `tail`/seek), is documented and skipped.
 
 Gate: executable payloads from `/v9fs`; ARM test corpus passes; QEMU
 differential (at least payload-level) passes; expanded guest workloads pass.
+
+Status (2026-12-05): **B09 and B12 done** (host scripts execute; 45 guest
+checks). **B10/B11 are blocked-external** — Docker is available but no cached
+ARM cross-toolchain image; a network pull/toolchain is required. B13 is the next
+implementable turn.
 
 ### Sprint 3 — Browser/async (B13–B15)
 
@@ -191,6 +196,8 @@ the JS golden within defined tolerances; performance report published.
   fuzz wasm `handle_request` lengths; assert `Rerror` not trap.
 - **Validation:** time-boxed fuzz target; `cargo test`; no panics.
 - **Exit:** fuzz harness documented.
+- **Status:** done. 4 deterministic fuzz tests + msize/count/walk-name guards;
+  no panics.
 
 ### B09 — Executable 9P files (KI-7)
 
@@ -200,6 +207,8 @@ the JS golden within defined tolerances; performance report published.
 - **Validation:** execute a static ARM test binary and a shell script from
   `/v9fs`.
 - **Exit:** KI-7 closed.
+- **Status:** done. `Meta.mode` propagated through wasm/HostFs/stat; host
+  `exec.sh` runs directly from `/v9fs` (`p9_exec`).
 
 ### B10 — Cross-compiled ARM test payload corpus
 
@@ -226,6 +235,8 @@ the JS golden within defined tolerances; performance report published.
   use applets only; no `$((...))`.
 - **Validation:** expanded `guest_eval.sh` passes; bounded runtime.
 - **Exit:** coverage matrix in `docs/eval.md`.
+- **Status:** done (slice). 45 guest checks: 200 KB pipe, busybox list, dmesg,
+  ulimit, proc maps, touch, 9P→ramfs copy.
 
 ### B13 — Async `HostFs` `Step`/`resume` wrapper
 

@@ -85,8 +85,9 @@ Design choices:
   browser Worker with OPFS sync access handles. A main-thread async backend
   would need the `Step::Call` / `resume` wrapper described in
   `rust/arm9p/README.md`; all continuation state already lives in `Machine`.
-- Stat mode is currently fixed (`0644` files, `DMDIR|0755` dirs), so files in
-  `/v9fs` are not executable.
+- Stat mode is propagated from the host (`statSync().mode & 0o7777`); dirs get
+  `DMDIR | mode`, files get `mode`. Host scripts/binaries can execute from
+  `/v9fs`.
 
 ## Virtio detail that matters
 
