@@ -2581,7 +2581,7 @@ ARMv7_CPU.prototype.mcr_a1 = function(inst, addr) {
         this.abort_simdvfp_inst(inst, addr);
     }
     if (!this.coproc_accepted(cp)) {
-        throw "GenerateCoprocessorException()";
+        throw "GenerateCoprocessorException(cp=" + cp + ", mcr inst=" + toStringHex32(inst) + ", addr=" + toStringHex32(addr) + ")";
     } else {
         this.coproc_send_word(cp, inst, this.regs[t]);
     }
@@ -2724,7 +2724,7 @@ ARMv7_CPU.prototype.mrc_a1 = function(inst, addr) {
         this.abort_simdvfp_inst(inst, addr);
     }
     if (!this.coproc_accepted(cp)) {
-        throw "GenerateCoprocessorException()";
+        throw "GenerateCoprocessorException(cp=" + cp + ", mrc inst=" + toStringHex32(inst) + ", addr=" + toStringHex32(addr) + ")";
     } else {
         var value = this.coproc_get_word(cp, inst);
         if (t != 15) {
