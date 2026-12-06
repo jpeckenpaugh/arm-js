@@ -93,7 +93,7 @@ sake; the placeholder remains documented rather than hidden.
    `results/2026-12-06-b05-free-running-clock.md`.
 2. **B13** — async `HostFs` `Step`/`resume` wrapper.
 3. **B14/B15** — OPFS browser backend + save/restore.
-4. **B16–B20** — Rust CPU/MMU/devices port, gated by the 12-payload qemu-arm
+4. **B16–B20** — Rust CPU/MMU/devices port, gated by the 13-payload qemu-arm
    differential oracle and the ever-growing corpus.
 
 See [`backlog.md`](backlog.md) for the 20-turn plan and gates.

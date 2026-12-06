@@ -110,30 +110,17 @@ function SystemRegisters(baseaddr, options) {
     procid0 = bitops.set_bits(procid0, 11, 0, 0x191); // CoreTile Express
     this.register_readonly("PROCID0", procid0);
 
-    // 24 MHz clock
-    var clock_24mhz = {
-        clock: 0,
-        time: (new Date()).getTime(),
-        hz: 24*1000*1000
-    };
-    this.register_writable("CLOCK_24MHZ", clock_24mhz, function() {
-        var now = (new Date()).getTime();
-        var clock24mhz = that.data["CLOCK_24MHZ"];
-        var old = clock24mhz.time;
-        clock24mhz.time = now;
-        var passing_ticks = (now - old) * (clock24mhz.hz / 1000);
-        clock24mhz.clock = (clock24mhz.clock + passing_ticks) % 0x100000000;
-        return clock24mhz.clock;
+    // 24 MHz clock: derived from the single emulator time source (now_ns())
+    // so it is instruction-driven in HEADLESS_DETERMINISTIC_TIME mode instead
+    // of leaking host wall time into the guest's sched_clock.
+    this.register_writable("CLOCK_24MHZ", 0, function() {
+        var sys = that.system;
+        var now = sys ? sys.now_ns() : 0;
+        // 24 MHz => 24 cycles per microsecond (1000 ns).
+        return Math.floor(now * 24 / 1000) % 0x100000000;
     }, function(word) {
         throw "24MHz clock write";
     });
-    // XXX: update clock to prevent overflow
-    // FIXME: should stop when the emulator is stopped
-    function update_clock() {
-        that.read[that.CLOCK_24MHZ]();
-        setTimeout(update_clock, 1000);
-    }
-    setTimeout(update_clock, 1000);
 
     this.register_writable("CFGDATA", 0);
     this.register_writable("CFGCTRL", 0, null, function(word) {
@@ -146,7 +133,7 @@ function SystemRegisters(baseaddr, options) {
 SystemRegisters.prototype = new Device();
 
 SystemRegisters.prototype.dump = function() {
-    display.log("CLOCK_24MHz=" + this.data["CLOCK_24MHZ"].time);
+    display.log("CLOCK_24MHz=" + this.data["CLOCK_24MHZ"]);
     display.log("CFGDATA=" + this.data["CFGDATA"].toString(16));
     display.log("CFGCTRL=" + this.data["CFGCTRL"].toString(16));
     display.log("CFGSTAT=" + this.data["CFGSTAT"].toString(16));
@@ -1834,6 +1821,7 @@ function VersatileExpress(configs, options) {
 
     this.io = new SystemIO(options);
     this.sysregs = new SystemRegisters(0x10000000, options);
+    this.sysregs.system = this;
     this.io.register_io("sysregs", this.sysregs);
     this.memory = new Memory(this.configs.memory_size);
     this.memctlr = new MemoryController(options, this.memory, this.io);

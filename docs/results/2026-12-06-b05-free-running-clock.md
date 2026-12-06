@@ -36,6 +36,9 @@ One guest-visible time source: `System.prototype.now_ns()`.
 - WFI in deterministic mode fast-forwards virtual time to the next timer
   deadline (bounded to 1 virtual second per jump), then lets the normal IRQ
   path wake the CPU.
+- The 24 MHz system-register clock (`CLOCK_24MHZ`, the kernel's `sched_clock`)
+  is also derived from `now_ns()` instead of `Date.now()`. Without this, host
+  wall time still leaked into the guest scheduler even in deterministic mode.
 - `HEADLESS_TIMER_DEBUG` tracing still works; snapshots now print
   interpolated values and absolute deadlines.
 
@@ -56,14 +59,14 @@ median step 9,237 cycles ≈ 9.2 ms of real kernel read spacing.
 `sleep 1; echo OK` repeated three times in one session (`OK1 OK2 OK3`,
 `ALLDONE`), three separate boots, all returned.
 
-Deterministic mode (`HEADLESS_DETERMINISTIC_TIME=1 HEADLESS_TIMER_DEBUG=1
-HEADLESS_STOP_COUNTER=3000000`, two runs): the complete `[sp804]` trace
-(every Control/Load write, every deadline, every timer timeout) is
-byte-identical, `stdout` is byte-identical, both stop at
-`N_INSTRUCTIONS=3000000 PC=0xc001563c`. Deadline spacing logged as
-`+10000000ns` then `+10001000ns` (constant, no host jitter). At 30 M
-instructions the trace shows 8,413 timer expiries — 30 M×1 µs of execution
-plus idle fast-forward to deadlines — again fully deterministic.
+Deterministic mode (`HEADLESS_DETERMINISTIC_TIME=1 HEADLESS_STOP_COUNTER=
+2000000`, four consecutive runs): `stdout`, the full host trace, and the
+terminal PC are byte-identical (`N_INSTRUCTIONS=2000000 PC=0xc00a83f8`).
+Before deriving `CLOCK_24MHZ` from `now_ns()`, guest stdout was already
+identical but the terminal PC varied between runs (four different values),
+because the kernel's 24 MHz `sched_clock` was still wall-clock-driven. That
+variance is what identified the remaining leak. Deadline spacing is constant
+(`+10000000ns`, `+10001000ns`), with no host jitter.
 
 ## Validation
 
