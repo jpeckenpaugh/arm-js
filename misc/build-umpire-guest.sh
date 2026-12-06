@@ -18,6 +18,15 @@ OUT="$ROOT/rust/umpire-guest/target/umpire-guest.arm"
 LIB="$ROOT/rust/umpire-guest/target/$TARGET/release/libumpire_guest.a"
 
 echo "==> rust staticlib ($TARGET)"
+if ! rustup target list --installed 2>/dev/null | grep -qx "$TARGET"; then
+    echo "installing rust target $TARGET"
+    rustup target add "$TARGET"
+fi
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "missing Docker image $IMAGE" >&2
+    echo "build it once with: sh eval/payloads/build.sh" >&2
+    exit 1
+fi
 RUSTFLAGS="-C force-unwind-tables=no" \
 cargo build --release --target "$TARGET" \
     --manifest-path "$ROOT/rust/umpire-guest/Cargo.toml"
