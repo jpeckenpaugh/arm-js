@@ -26,11 +26,10 @@
   Theseus, rather than `@`. Walls use Theseus-style `+`/`-`/`|` runs instead
   of a field of `#` glyphs. Creatures are `C/D/Q/N/H/O`.
 - Presentation animation: the guest publishes a hidden `_frame` action. The
-  browser sends it about every 180 ms without advancing the game tick. Over a
-  six-frame cycle the player arrow is on for three frames and off for three;
-  creatures alternate uppercase/lowercase each frame; power-ups (cheese,
-  shield, speed, boots) flash on alternate frames, giving three flashes per
-  player beat.
+  browser sends it about every 260 ms without advancing the game tick. Over a
+  six-frame player cycle the arrow is on for three frames and off for three;
+  enemies change case every four frames; power-ups (cheese, shield, speed,
+  boots) shimmer for five frames and hide for two, then loop.
 - Demo auto-play: a deterministic, guest-owned crumb-seeking policy. The menu
   offers `1P maze chase` and `Demo auto-play`; demo mode publishes a one-shot
   `demo` action, then a `step` stream. The browser auto-starts the demo and

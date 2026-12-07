@@ -61,13 +61,13 @@ function hasFrameAction() {
 }
 
 // Presentation-only clock. Guests that publish `_frame` get a fresh view
-// about five times a second without advancing the game tick.
+// about four times a second without advancing the game tick.
 function startFrameLoop() {
   if (frameTimer !== null) return;
   frameTimer = setInterval(() => {
     if (exited || !machine || actionsBusy || !hasFrameAction()) return;
     send("_frame");
-  }, 180);
+  }, 260);
 }
 
 function clearFrameLoop() {

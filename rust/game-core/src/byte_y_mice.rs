@@ -75,6 +75,13 @@ const CELL_COUNT: usize = ROWS * COLS;
 /// Direction order used by the deterministic demo policy.
 const DEMO_DIRS: [Dir; 4] = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
 
+// Presentation cadence (the guest is driven by a host frame clock).
+const PLAYER_BEAT_FRAMES: u8 = 3;
+const PLAYER_CYCLE_FRAMES: u8 = 6;
+const ENEMY_CASE_FRAMES: u8 = 4;
+const POWERUP_VISIBLE_FRAMES: u8 = 5;
+const POWERUP_CYCLE_FRAMES: u8 = 7;
+
 /// Canonical declared shape. Append-only within version 1.
 const MANIFEST: &str = "\
 abi byte-y-mice-solo 1
@@ -878,12 +885,15 @@ impl Game for ByteYMiceGame {
         let result = (|| -> fmt::Result {
             writeln!(out, "BYM {}x{}", ROWS, COLS)?;
 
-            // A six-frame presentation cycle: the player is on for one
-            // three-frame beat and off for the next. Enemies alternate case
-            // every frame, and power-ups toggle every frame (three flashes per
-            // player beat). None of this changes the game tick or hash.
-            let beat = self.anim_frame % 6;
-            let player_visible = beat < 3;
+            // Slow presentation cadence: the player is on for one beat and
+            // off for the next, enemies change case every four frames, and
+            // power-ups shimmer for five frames then hide for two. None of
+            // this changes the game tick or hash.
+            let player_beat = self.anim_frame % PLAYER_CYCLE_FRAMES;
+            let player_visible = player_beat < PLAYER_BEAT_FRAMES;
+            let enemy_lower = (self.anim_frame / ENEMY_CASE_FRAMES) % 2 == 1;
+            let powerup_visible =
+                (self.anim_frame % POWERUP_CYCLE_FRAMES) < POWERUP_VISIBLE_FRAMES;
             for row in 0..ROWS as u8 {
                 for col in 0..COLS as u8 {
                     let pos = Pos::new(row, col);
@@ -903,10 +913,10 @@ impl Game for ByteYMiceGame {
                         }
                     } else if let Some(kind) = self.creature_at(pos) {
                         let glyph = Self::creature_glyph(kind);
-                        if beat % 2 == 0 {
-                            glyph
-                        } else {
+                        if enemy_lower {
                             glyph.to_ascii_lowercase()
+                        } else {
+                            glyph
                         }
                     } else if cell == Cell::Wall {
                         self.wall_glyph(pos)
@@ -914,7 +924,7 @@ impl Game for ByteYMiceGame {
                         cell,
                         Cell::Cheese | Cell::Shield | Cell::Speed | Cell::Boots
                     ) {
-                        if beat % 2 == 0 {
+                        if powerup_visible {
                             Self::cell_glyph(cell)
                         } else {
                             ' '
@@ -1540,9 +1550,9 @@ mod tests {
         assert_eq!(first_board[1].chars().nth(1), Some('^'));
         assert!(first_board[1].contains('C'), "{first}");
 
-        // Three frames put the player in the invisible half of the six-frame
-        // beat; enemies are lowercase on odd frames.
-        for _ in 0..3 {
+        // Four frames put the player in the invisible half of the six-frame
+        // beat and enemies in the lowercase half of their four-frame case beat.
+        for _ in 0..4 {
             assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
         }
         assert_eq!(game.game().tick_count(), before.game().tick_count());
@@ -1560,15 +1570,15 @@ mod tests {
     #[test]
     fn powerups_flash_faster_than_the_player_beat() {
         let mut game = active();
-        let mut seen = [false; 6];
-        for frame in 0..6 {
+        let mut seen = [false; 7];
+        for frame in 0..7 {
             let text = view(&game);
             let board: Vec<&str> = text.lines().skip(1).take(15).collect();
             // Shield pickup at row 4, column 7.
             seen[frame] = board[4].chars().nth(7) == Some('S');
             assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
         }
-        assert_eq!(seen, [true, false, true, false, true, false]);
+        assert_eq!(seen, [true, true, true, true, true, false, false]);
     }
 
     #[test]
