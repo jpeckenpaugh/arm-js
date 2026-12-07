@@ -89,12 +89,22 @@ def tail_text(data, limit=4000):
     return data[-limit:].decode("utf-8", "replace")
 
 
+# `wait4` status low byte is signal | 0x80 (core dumped).  The core-dump bit
+# is set by the host kernel/qemu build, so qemu-arm on a Linux x86 runner can
+# print 0x8b where the macOS-captured manifest has 0x0b.  The signal number is
+# the meaningful assertion; mask the host-dependent bit so the oracle gate is
+# portable.
+_WAIT_STATUS_RE = re.compile(r"^((?:segv|ill)_status) ([0-9a-fA-F]{8})$",
+                             re.MULTILINE)
+
+
 def norm_stdout(text):
-    """Normalize tty line endings only; keep everything else byte-exact."""
+    """Normalize tty line endings and the host-dependent wait core-dump bit."""
     if not text:
         return ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    return text
+    return _WAIT_STATUS_RE.sub(
+        lambda m: "%s %08x" % (m.group(1), int(m.group(2), 16) & 0x7f), text)
 
 
 class EmulatorSession:
