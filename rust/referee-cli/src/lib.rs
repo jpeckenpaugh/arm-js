@@ -304,8 +304,19 @@ pub fn serve(
                 let line: Vec<u8> = connections[index].buffer.drain(..=position).collect();
                 let line = String::from_utf8_lossy(&line);
                 let seat = connections[index].seat;
-                if handle_line(&mut referee, seat, &line, &mut connections[index].stream)? {
-                    connections[index].closed = true;
+                match handle_line(&mut referee, seat, &line, &mut connections[index].stream)? {
+                    Handled::Quit => connections[index].closed = true,
+                    Handled::Events(events) => {
+                        for connection in &mut connections {
+                            if connection.closed {
+                                continue;
+                            }
+                            for event in events.as_str().lines() {
+                                let _ = writeln!(connection.stream, "EVENT {event}");
+                            }
+                        }
+                    }
+                    Handled::Continue => {}
                 }
             }
 
@@ -338,6 +349,14 @@ struct Connection {
     closed: bool,
 }
 
+/// Outcome of one command line.
+pub enum Handled {
+    Continue,
+    Quit,
+    /// Resolved events that must be broadcast to every seat.
+    Events(game_core::EventBatch<8192>),
+}
+
 /// Handle one command line. Returns `true` when the client quit.
 ///
 /// Shared by both transports: `out` is a TCP stream or a mailbox `out` file.
@@ -346,10 +365,10 @@ fn handle_line<W: Write>(
     seat: u8,
     line: &str,
     out: &mut W,
-) -> io::Result<bool> {
+) -> io::Result<Handled> {
     let line = line.trim_end_matches(['\r', '\n']).trim();
     if line.is_empty() {
-        return Ok(false);
+        return Ok(Handled::Continue);
     }
 
     let (command, rest) = match line.split_once(char::is_whitespace) {
@@ -370,11 +389,7 @@ fn handle_line<W: Write>(
                 writeln!(out, "REJECT bad_line")?;
             } else {
                 match referee.submit(seat, rest.as_bytes()) {
-                    Ok(events) => {
-                        for event in events.as_str().lines() {
-                            writeln!(out, "EVENT {event}")?;
-                        }
-                    }
+                    Ok(events) => return Ok(Handled::Events(events)),
                     Err(reject) => writeln!(out, "REJECT {}", reject.as_str())?,
                 }
             }
@@ -389,13 +404,13 @@ fn handle_line<W: Write>(
         }
         "QUIT" => {
             writeln!(out, "BYE")?;
-            return Ok(true);
+            return Ok(Handled::Quit);
         }
         _ => {
             writeln!(out, "REJECT bad_line")?;
         }
     }
-    Ok(false)
+    Ok(Handled::Continue)
 }
 
 fn append_transcript(path: &std::path::Path, text: &str) -> io::Result<()> {

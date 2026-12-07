@@ -48,7 +48,7 @@ use std::time::Duration;
 
 use game_core::{RefereeKind, RefereePhase};
 
-use crate::handle_line;
+use crate::{handle_line, Handled};
 
 /// How often the referee scans both input files.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -238,9 +238,19 @@ pub fn serve_mailbox(
 
             let mut quit = false;
             for line in inputs[seat].poll()? {
-                if handle_line(&mut referee, seat as u8, &line, &mut outputs[seat])? {
-                    quit = true;
-                    break;
+                match handle_line(&mut referee, seat as u8, &line, &mut outputs[seat])? {
+                    Handled::Quit => {
+                        quit = true;
+                        break;
+                    }
+                    Handled::Events(events) => {
+                        for output in &mut outputs {
+                            for event in events.as_str().lines() {
+                                output.line(&format!("EVENT {event}"))?;
+                            }
+                        }
+                    }
+                    Handled::Continue => {}
                 }
             }
             if quit {

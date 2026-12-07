@@ -103,7 +103,9 @@ cargo run --manifest-path rust/player-cli/Cargo.toml -- --mailbox /tmp/mb --seat
 ## Design notes / caveats
 
 - The referee is trusted: it sees both UMPIRE moves but never broadcasts them
-  before resolution. Commit/reveal is a later hardening layer.
+  before resolution. Resolved `ROUND`/`MATCH_OVER` events are broadcast to both
+  seats; only per-seat views are private.
+- Commit/reveal is a later hardening layer.
 - `no_std` has no dynamic loading; “one build, many games” is a compile-time
   registry selected by contract id.
 - The mailbox uses one writer per file and complete-line appends. 9P does not

@@ -194,19 +194,25 @@ fn socket_match_appends_transcript() {
     let mut second_reader = BufReader::new(second.try_clone().unwrap());
     assert!(read_line(&mut second_reader).starts_with("WELCOME 1 "));
 
-    for (seat0, seat1) in MOVES {
+    for (round, (seat0, seat1)) in MOVES.iter().enumerate() {
         first
             .write_all(format!("SUBMIT MOVE {seat0}\n").as_bytes())
             .unwrap();
         assert!(read_line(&mut first_reader).starts_with("EVENT ACK"));
+        assert!(read_line(&mut second_reader).starts_with("EVENT ACK"));
 
         second
             .write_all(format!("SUBMIT MOVE {seat1}\n").as_bytes())
             .unwrap();
+        assert!(read_line(&mut first_reader).starts_with("EVENT ROUND"));
         assert!(read_line(&mut second_reader).starts_with("EVENT ROUND"));
+
+        // Final round also broadcasts MATCH_OVER to both seats.
+        if round + 1 == MOVES.len() {
+            assert!(read_line(&mut first_reader).starts_with("EVENT MATCH_OVER"));
+            assert!(read_line(&mut second_reader).starts_with("EVENT MATCH_OVER"));
+        }
     }
-    // The final ROUND is followed by MATCH_OVER for the submitting seat.
-    assert!(read_line(&mut second_reader).starts_with("EVENT MATCH_OVER"));
 
     // Give the server one poll to persist the log, then close both clients.
     thread::sleep(Duration::from_millis(50));

@@ -215,11 +215,15 @@ fn checkers_mailbox_opening_events_reach_the_right_seat_files() {
 
     // Alternating game: B's move is accepted only after A's.
     append(&s.b_in, "SUBMIT MOVE 8 12");
-    let b_text = wait_for(&s.b_out, "EVENT MOVE 1 8 12 S - -", TIMEOUT);
+    wait_for(&s.b_out, "EVENT MOVE 1 8 12 S - -", TIMEOUT);
 
-    // The canonical log has both moves; each out file only saw its own event.
-    assert!(!a_text.contains("MOVE 1 8 12"));
-    assert!(!b_text.contains("MOVE 0 20 16"));
+    // Open-information game: resolved events are broadcast to both seats.
+    let a_all = fs::read_to_string(&s.a_out).unwrap_or_default();
+    let b_all = fs::read_to_string(&s.b_out).unwrap_or_default();
+    assert!(a_all.contains("MOVE 0 20 16"));
+    assert!(a_all.contains("MOVE 1 8 12"));
+    assert!(b_all.contains("MOVE 0 20 16"));
+    assert!(b_all.contains("MOVE 1 8 12"));
 
     quit_both(&s, handle);
 }
@@ -265,8 +269,9 @@ fn pending_moves_do_not_leak_across_seat_files() {
     assert!(a_view.contains("SUBMITTED YOU no OPP yes"));
     assert!(!a_view.contains("MOVE S"));
     assert!(!a_view.contains("LAST"));
-    // A's file only contains A's own view, never B's event stream.
-    assert!(!a_view.contains("ACK 1 SUBMITTED"));
+    // Broadcast events may reveal that B submitted, but never B's move.
+    assert!(!a_view.contains("MOVE S"));
+    assert!(!a_view.contains("EVENT ROUND"));
 
     let b_text = fs::read_to_string(&s.b_out).unwrap();
     assert!(b_text.contains("EVENT ACK 1 SUBMITTED 1"));
