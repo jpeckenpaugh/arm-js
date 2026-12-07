@@ -27,8 +27,8 @@
 use core::fmt::{self, Write as _};
 
 use game_core::checkers_sm::{
-    coord_to_index, index_to_coord, CheckersState, BLACK_KING, BLACK_MAN, PLAYER_RED, RED_KING,
-    RED_MAN,
+    coord_to_index, index_to_coord, CheckersState, MoveList, BLACK_KING, BLACK_MAN, PLAYER_RED,
+    RED_KING, RED_MAN,
 };
 use game_core::{CheckersGame, EventSink, Game, GamePhase, UmpireGame};
 use umpire_core::{Authority, Event, Intent, Move, Outcome, Phase};
@@ -564,25 +564,22 @@ fn print_checkers_legend() {
     write_text("  r/R = Red man/king · b/B = Black man/king · . = empty · - = light square\n");
 }
 
-fn print_checkers_hint(state: &CheckersState) {
-    let moves = state.legal_moves();
+fn print_checkers_moves(moves: &MoveList) {
     if moves.is_empty() {
         write_text("\n  No legal moves available.\n");
         return;
     }
-    write_text("\n  Legal moves: ");
-    let shown = moves.len.min(8);
-    for index in 0..shown {
-        if index > 0 {
-            write_text(", ");
-        }
+    write_text("\n  Legal moves:\n");
+    for index in 0..moves.len {
         let mv = moves.moves[index];
-        print(format_args!("{}–{}", Square(mv.from), Square(mv.to)));
+        print(format_args!(
+            "   {}. {}–{}{}\n",
+            index + 1,
+            Square(mv.from),
+            Square(mv.to),
+            if mv.is_jump { "  (jump)" } else { "" }
+        ));
     }
-    if moves.len > 8 {
-        print(format_args!(" …and {} more", moves.len - 8));
-    }
-    write_text("\n");
 }
 
 /// Parse one square token: a decimal index `0..31` or a coordinate like `c3`.
@@ -674,9 +671,10 @@ fn run_checkers_2p() {
             red,
             black
         ));
+        write_text("  Last: ");
         if let Some(last) = game.last() {
             print(format_args!(
-                "  Last: Seat {} {}–{}",
+                "Seat {} {}–{}",
                 last.seat + 1,
                 Square(last.from),
                 Square(last.to)
@@ -688,8 +686,15 @@ fn run_checkers_2p() {
                 write_text(" (kinged)");
             }
             write_text("\n");
+        } else {
+            write_text("—\n");
         }
-        write_text("  Move (c3 d4) · 'hint' legal · 'help' legend · 'q' menu > ");
+        let moves = state.legal_moves();
+        print_checkers_moves(&moves);
+        print(format_args!(
+            "  Choose 1-{} · 'moves' · 'help' · 'q' > ",
+            moves.len
+        ));
 
         let Some(len) = read_line(&mut line) else {
             return;
@@ -706,17 +711,28 @@ fn run_checkers_2p() {
         if trimmed.eq_ignore_ascii_case("help") || trimmed == "?" {
             print_checkers_legend();
             write_text(
-                "  Moves: 'from to' (e.g. c3 d4) or 0..31 indices (20 16); 'hint' shows legal moves.\n",
+                "  Choose a numbered move above, or type 'from to' (e.g. c3 d4 / 20 16).\n",
             );
             continue;
         }
-        if trimmed.eq_ignore_ascii_case("hint") {
-            print_checkers_hint(&state);
+        if trimmed.eq_ignore_ascii_case("hint") || trimmed.eq_ignore_ascii_case("moves") {
+            print_checkers_moves(&moves);
             continue;
         }
 
         let mut tokens = trimmed.split_ascii_whitespace();
-        let parsed = match (tokens.next(), tokens.next(), tokens.next()) {
+        let first = tokens.next();
+        let second = tokens.next();
+        let third = tokens.next();
+        let parsed = match (first, second, third) {
+            (Some(token), None, None) => token.parse::<usize>().ok().and_then(|number| {
+                if number >= 1 && number <= moves.len {
+                    let mv = moves.moves[number - 1];
+                    Some((mv.from, mv.to))
+                } else {
+                    None
+                }
+            }),
             (Some(from), Some(to), None) => match (parse_square(from), parse_square(to)) {
                 (Some(from), Some(to)) => Some((from, to)),
                 _ => None,
@@ -724,7 +740,10 @@ fn run_checkers_2p() {
             _ => None,
         };
         let Some((from, to)) = parsed else {
-            write_text("\n  That move isn't legal. Type 'hint' to see legal moves, or 'help'.\n");
+            print(format_args!(
+                "\n  Choose 1-{}, or type 'moves', 'help', 'q'.\n",
+                moves.len
+            ));
             continue;
         };
 
@@ -764,7 +783,10 @@ fn run_checkers_2p() {
                 }
             }
             Err(_) => {
-                write_text("\n  That move isn't legal. Type 'hint' to see legal moves, or 'help'.\n");
+                print(format_args!(
+                    "\n  Choose 1-{}, or type 'moves', 'help', 'q'.\n",
+                    moves.len
+                ));
             }
         }
     }

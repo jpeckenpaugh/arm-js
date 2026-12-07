@@ -69,9 +69,10 @@ rules, and key legend **once per game**, then a compact status line per turn
 - accepts full words (`rock`, `paper`, `scissors`) as well as letters;
 - never reveals a pending 2P choice before both seats submit;
 - translates resolved rounds into sentences and updated scores;
-- gives Checkers a coordinate legend, turn owner, `hint` for legal moves,
-  `help` for the legend, and friendly illegal-move messages;
-- accepts `c3 d4` coordinates or `20 16` indices for Checkers;
+- gives Checkers a numbered **legal-move menu** (flat list of `from–to` moves),
+  turn owner, `moves`/`hint` to reprint it, `help` for the legend, and
+  friendly invalid-selection messages;
+- still accepts `c3 d4` coordinates or `20 16` indices for power users/scripts;
 - shows `Capture!`, `Kinged!`, and jump-continuation feedback.
 
 The menu remains the first screen; the browser still loads
