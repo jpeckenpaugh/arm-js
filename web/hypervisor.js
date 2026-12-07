@@ -356,6 +356,21 @@ async function pump() {
 function send(line) {
   const command = line.trim();
   if (!command || exited || !machine || actionsBusy) return;
+  // The seed action opens a one-line seed prompt. Queue the command and the
+  // chosen value so the guest sees its normal prompt followed by the input.
+  if (command === "seed") {
+    const answer = window.prompt("Board seed (decimal or 0x hex):", "42");
+    if (answer === null) return;
+    const seed = answer.trim();
+    if (!seed) return;
+    queue.push("seed");
+    queue.push(seed);
+    frameInFlight = false;
+    actionsBusy = true;
+    refreshActionState();
+    if (!running) pump();
+    return;
+  }
   // Activating `auto` (enter Autopilot) or `step` starts continuous
   // auto-stepping; any other action (in particular `manual`/Take control)
   // stops it. No other token is special.

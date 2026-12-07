@@ -40,9 +40,10 @@
   demo level consumed 35 pickups (score 430) before the third life was lost;
   it moves across the maze rather than cycling in place.
 - Contract `byte-y-mice / solo`, 1 seat, alternating, open.
-  Fingerprint **`0xa5d8e6d82c2aa0b5`**.
+  Fingerprint **`0xf4b671eb229f6985`**.
+- Seeded boards: seed 42 remains the hand-built demo; other seeds generate a deterministic 15×19 maze with a fresh pickup/creature layout. The `seed` action opens a seed prompt (decimal or `0x` hex), and the seed is shown in the HUD.
 - Menu option `8) Byte-Y-Mice`, modes `1P maze chase` and `Demo auto-play`.
-- `scripts/game-app-check.mjs` now smokes `8 → 2 → demo → step → manual → q`.
+- `scripts/game-app-check.mjs` now smokes `8 → 2 → demo → step → seed 43 → manual → q`.
 
 ## Auto-step
 
@@ -65,7 +66,7 @@ ARM appliance now runs the maze-chase code without a DSP workaround.
 
 | Check | Result |
 |---|---|
-| `cargo test --manifest-path rust/game-core/Cargo.toml` | **179 passed** |
+| `cargo test --manifest-path rust/game-core/Cargo.toml` | **181 passed** |
 | `cargo test --manifest-path vendor/bym-livive-net/Cargo.toml` | **21 passed** |
 | `cargo test --manifest-path rust/arm-core/Cargo.toml` | **30 passed** |
 | `cargo build --manifest-path rust/referee-cli/Cargo.toml` | green |

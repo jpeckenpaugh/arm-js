@@ -225,7 +225,9 @@ and six creature behaviors with explicit friendly rules. Walls render as
 publishes direction/wait/jump actions plus a host-repeatable `step` action, a
 hidden `_frame` action for a host clock to request presentation-only animation
 frames, and a guest-owned deterministic crumb-seeking demo policy for
-auto-play. It is single-player only.
+auto-play. Seed 42 is the hand-built demo; other seeds generate deterministic
+mazes and layouts, with a seed action for a new board. Life loss runs a local
+Try-again beat before the next tick. It is single-player only.
 
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text

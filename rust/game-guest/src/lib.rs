@@ -1584,6 +1584,36 @@ fn print_byte_y_mice_intro() {
     );
 }
 
+enum SeedChoice {
+    Seed(u64),
+    Invalid,
+    Eof,
+}
+
+fn ask_seed() -> SeedChoice {
+    let mut buf = [0u8; LINE_CAP + 1];
+    write_text("  Seed (decimal or 0x hex, blank = 42) > ");
+    loop {
+        let Some(len) = read_line(&mut buf) else {
+            return SeedChoice::Eof;
+        };
+        let text = core::str::from_utf8(&buf[..len]).unwrap_or("").trim();
+        // Presentation frames can arrive while this blocking prompt is open.
+        if text.eq_ignore_ascii_case("_frame") || text.eq_ignore_ascii_case("frame") {
+            continue;
+        }
+        if text.is_empty() {
+            return SeedChoice::Seed(42);
+        }
+        let parsed = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+            u64::from_str_radix(hex, 16).ok()
+        } else {
+            text.parse::<u64>().ok()
+        };
+        return parsed.map_or(SeedChoice::Invalid, SeedChoice::Seed);
+    }
+}
+
 fn run_byte_y_mice(demo: bool) {
     let mut game = ByteYMiceGame::new();
     game.reset(42);
@@ -1645,6 +1675,24 @@ fn run_byte_y_mice(demo: bool) {
             if command == b'q' || command == b'Q' {
                 return;
             }
+            if text.eq_ignore_ascii_case("seed") {
+                match ask_seed() {
+                    SeedChoice::Seed(seed) => {
+                        game.reset(seed);
+                        if demo {
+                            game.arm_demo();
+                        }
+                        announced = false;
+                        first = true;
+                        notice = None;
+                    }
+                    SeedChoice::Invalid => {
+                        notice = Some("  Seed must be decimal or 0x hexadecimal.\n");
+                    }
+                    SeedChoice::Eof => return,
+                }
+                continue;
+            }
             if command == b'n' || command == b'N' || text.eq_ignore_ascii_case("new") {
                 game.reset(42);
                 if demo {
@@ -1675,9 +1723,28 @@ fn run_byte_y_mice(demo: bool) {
         if command == b'q' || command == b'Q' {
             return;
         }
+        let text = core::str::from_utf8(&line[..len]).unwrap_or("").trim();
+        if text.eq_ignore_ascii_case("seed") {
+            match ask_seed() {
+                SeedChoice::Seed(seed) => {
+                    game.reset(seed);
+                    if demo {
+                        game.arm_demo();
+                    }
+                    announced = false;
+                    first = true;
+                    notice = None;
+                }
+                SeedChoice::Invalid => {
+                    notice = Some("  Seed must be decimal or 0x hexadecimal.\n");
+                }
+                SeedChoice::Eof => return,
+            }
+            continue;
+        }
         if is_help(&line[..len]) {
             notice = Some(
-                "  Move with up/down/left/right; wait advances one tick.\n  Step repeats your last direction (the browser can auto-step it).\n  Demo mode auto-plays; manual takes control back. Jumps use boots.\n  Cheese scares cats, shield calms dogs, and waiting calms owls.\n  H/help, Q/menu.\n",
+                "  Move with up/down/left/right; wait advances one tick.\n  Step repeats your last direction (the browser can auto-step it).\n  Demo mode auto-plays; manual takes control back. Jumps use boots.\n  Cheese scares cats, shield calms dogs, and waiting calms owls.\n  Seed starts a new board from a decimal/hex seed.\n  H/help, Q/menu.\n",
             );
             continue;
         }

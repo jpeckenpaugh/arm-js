@@ -81,6 +81,164 @@ const PLAYER_CYCLE_FRAMES: u8 = 6;
 const ENEMY_CASE_FRAMES: u8 = 4;
 const POWERUP_VISIBLE_FRAMES: u8 = 5;
 const POWERUP_CYCLE_FRAMES: u8 = 7;
+const TRY_AGAIN: &str = "Try again. 1..2..3";
+const TRY_AGAIN_HOLD_FRAMES: u8 = 3;
+
+/// Small deterministic generator for non-demo boards.
+struct LevelRng(u32);
+
+impl LevelRng {
+    fn new(seed: u64) -> Self {
+        Self((seed as u32) ^ 0x9E37_79B9)
+    }
+
+    fn next(&mut self) -> u32 {
+        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        self.0
+    }
+
+    fn index(&mut self, bound: usize) -> usize {
+        if bound == 0 { 0 } else { (self.next() as usize) % bound }
+    }
+}
+
+/// Build a seeded 15x19 maze with a connected floor network and a fresh
+/// placement of pickups and creatures. Seed 42 remains the hand-built demo.
+fn generated_board(seed: u64) -> Option<BymGame> {
+    if seed == 42 {
+        return Some(BymGame::from_level(&DEMO_LEVEL, 42));
+    }
+
+    let mut rng = LevelRng::new(seed);
+    let mut open = [[false; COLS]; ROWS];
+    let mut stack = [(0u8, 0u8); 64];
+    let mut sp = 1usize;
+    stack[0] = (1, 1);
+    open[1][1] = true;
+
+    while sp > 0 {
+        let (r, c) = stack[sp - 1];
+        let mut dirs = [(0i16, -2i16), (0, 2), (-2, 0), (2, 0)];
+        for i in (1..4).rev() {
+            let j = rng.index(i + 1);
+            dirs.swap(i, j);
+        }
+        let mut carved = false;
+        for (dr, dc) in dirs {
+            let nr_i = i16::from(r) + dr;
+            let nc_i = i16::from(c) + dc;
+            if nr_i < 1 || nr_i >= ROWS as i16 - 1 || nc_i < 1 || nc_i >= COLS as i16 - 1 {
+                continue;
+            }
+            let nr = nr_i as usize;
+            let nc = nc_i as usize;
+            if open[nr][nc] {
+                continue;
+            }
+            open[nr][nc] = true;
+            open[((i16::from(r) + nr_i) / 2) as usize]
+                [((i16::from(c) + nc_i) / 2) as usize] = true;
+            stack[sp] = (nr as u8, nc as u8);
+            sp += 1;
+            carved = true;
+            break;
+        }
+        if !carved {
+            sp -= 1;
+        }
+    }
+
+    // Punch some walls to make loops and less claustrophobic rooms.
+    for r in 1..ROWS - 1 {
+        for c in 1..COLS - 1 {
+            if open[r][c] || rng.index(100) >= 16 {
+                continue;
+            }
+            let vertical = open[r - 1][c] && open[r + 1][c];
+            let horizontal = open[r][c - 1] && open[r][c + 1];
+            if vertical != horizontal {
+                open[r][c] = true;
+            }
+        }
+    }
+
+    let mut floors = [(0u8, 0u8); CELL_COUNT];
+    let mut floor_count = 0usize;
+    for r in 1..ROWS - 1 {
+        for c in 1..COLS - 1 {
+            if open[r][c] && !(r == 1 && c == 1) {
+                floors[floor_count] = (r as u8, c as u8);
+                floor_count += 1;
+            }
+        }
+    }
+    if floor_count < 24 {
+        return None;
+    }
+    for i in (1..floor_count).rev() {
+        let j = rng.index(i + 1);
+        floors.swap(i, j);
+    }
+
+    let mut grid = [[b'#'; COLS]; ROWS];
+    for r in 1..ROWS - 1 {
+        for c in 1..COLS - 1 {
+            if open[r][c] {
+                grid[r][c] = b'.';
+            }
+        }
+    }
+    grid[1][1] = b'M';
+
+    let mut cursor = 0usize;
+    let mut take = |ch: u8| {
+        if cursor < floor_count {
+            let (r, c) = floors[cursor];
+            cursor += 1;
+            grid[usize::from(r)][usize::from(c)] = ch;
+        }
+    };
+    for _ in 0..4 { take(b'o'); }
+    take(b'S');
+    take(b'V');
+    take(b'J');
+    // Keep creatures away from the mouse start when possible.
+    let far_start = cursor;
+    let far_end = floor_count;
+    let mut placed = 0usize;
+    while placed < 6 && cursor < far_end {
+        let (r, c) = floors[cursor];
+        cursor += 1;
+        if (i16::from(r) - 1).abs() + (i16::from(c) - 1).abs() < 4 {
+            continue;
+        }
+        grid[usize::from(r)][usize::from(c)] = [b'C', b'D', b'Q', b'N', b'H', b'O'][placed];
+        placed += 1;
+    }
+    // If the far filter ran out, use the remaining floors.
+    cursor = far_start;
+    while placed < 6 && cursor < far_end {
+        let (r, c) = floors[cursor];
+        cursor += 1;
+        if matches!(
+            grid[usize::from(r)][usize::from(c)],
+            b'C' | b'D' | b'Q' | b'N' | b'H' | b'O'
+        ) {
+            continue;
+        }
+        grid[usize::from(r)][usize::from(c)] = [b'C', b'D', b'Q', b'N', b'H', b'O'][placed];
+        placed += 1;
+    }
+    if placed < 6 {
+        return None;
+    }
+
+    let rows = grid;
+    let refs: [&str; ROWS] = core::array::from_fn(|i| {
+        core::str::from_utf8(&rows[i]).unwrap_or("")
+    });
+    Some(BymGame::from_ascii(ROWS, COLS, &refs, seed as u32))
+}
 
 /// Canonical declared shape. Append-only within version 1.
 const MANIFEST: &str = "\
@@ -99,6 +257,7 @@ friendliness dog=shield owl=quiet
 intent move(direction:up|down|left|right) jump(direction:up|down|left|right) wait step demo manual
 events move jump blocked crumb cheese shield speed boots bite hit absorb friend life cleared over
 frame presentation-only
+new_game seed optional
 hash fnv1a64(seed+accepted_actions)
 snapshot none
 ";
@@ -155,6 +314,13 @@ pub const ACTIONS: &[ActionSpec] = &[
         control: ControlKind::Button,
     },
     ActionSpec {
+        id: ActionId::Reset,
+        name: "new_seed",
+        label: "New game with seed",
+        key: "seed",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
         id: ActionId::Frame,
         name: "frame",
         label: "Frame",
@@ -202,6 +368,8 @@ pub struct ByteYMiceGame {
     demo_started: bool,
     demo_target: Option<u8>,
     anim_frame: u8,
+    caught: bool,
+    caught_frames: u8,
     phase: GamePhase,
 }
 
@@ -218,6 +386,8 @@ impl PartialEq for ByteYMiceGame {
             && self.demo_started == other.demo_started
             && self.demo_target == other.demo_target
             && self.anim_frame == other.anim_frame
+            && self.caught == other.caught
+            && self.caught_frames == other.caught_frames
             && self.phase == other.phase
             && self.game.mouse() == other.game.mouse()
             && self.game.lives() == other.game.lives()
@@ -243,6 +413,8 @@ impl ByteYMiceGame {
             demo_started: false,
             demo_target: None,
             anim_frame: 0,
+            caught: false,
+            caught_frames: 0,
             phase: GamePhase::Waiting,
         }
     }
@@ -263,6 +435,8 @@ impl ByteYMiceGame {
             demo_started: false,
             demo_target: None,
             anim_frame: 0,
+            caught: false,
+            caught_frames: 0,
             phase: GamePhase::Active,
         };
         game.hash = Self::seed_hash(seed);
@@ -300,6 +474,10 @@ impl ByteYMiceGame {
 
     pub const fn demo_started(&self) -> bool {
         self.demo_started
+    }
+
+    pub const fn is_caught(&self) -> bool {
+        self.caught
     }
 
     fn shifted(pos: Pos, dir: Dir) -> Option<Pos> {
@@ -752,7 +930,7 @@ impl Game for ByteYMiceGame {
     }
 
     fn reset(&mut self, seed: u64) {
-        self.game = BymGame::from_level(&DEMO_LEVEL, seed as u32);
+        self.game = generated_board(seed).unwrap_or_else(|| BymGame::from_level(&DEMO_LEVEL, 42));
         self.seed = seed;
         self.last_dir = Dir::None;
         self.last_action = None;
@@ -760,6 +938,8 @@ impl Game for ByteYMiceGame {
         self.demo_started = false;
         self.demo_target = None;
         self.anim_frame = 0;
+        self.caught = false;
+        self.caught_frames = 0;
         self.phase = GamePhase::Active;
         self.hash = Self::seed_hash(seed);
     }
@@ -779,6 +959,19 @@ impl Game for ByteYMiceGame {
         }
 
         let command = Self::parse_command(line)?;
+        if self.caught {
+            if matches!(command, Command::Frame) {
+                self.anim_frame = self.anim_frame.wrapping_add(1);
+                self.caught_frames = self.caught_frames.saturating_add(1);
+                let total = TRY_AGAIN.len() as u8 + TRY_AGAIN_HOLD_FRAMES;
+                if self.caught_frames >= total {
+                    self.caught = false;
+                    self.caught_frames = 0;
+                }
+            }
+            // Direction/wait/demo intents are swallowed during the death beat.
+            return Ok(());
+        }
         if matches!(command, Command::Frame) {
             self.anim_frame = self.anim_frame.wrapping_add(1);
             return Ok(());
@@ -844,9 +1037,15 @@ impl Game for ByteYMiceGame {
         let events = next.step(action);
 
         let mut buf = [0u8; 512];
+        let mut lost_life = false;
         let len = {
             let mut sink = EventSink::new(&mut buf);
             for &event in events {
+                if let Event::LifeLost { lives } = event {
+                    if lives > 0 {
+                        lost_life = true;
+                    }
+                }
                 if Self::write_event(&mut sink, event).is_err() {
                     return Err(Reject::Overflow);
                 }
@@ -875,6 +1074,11 @@ impl Game for ByteYMiceGame {
             self.last_dir = dir;
         }
         self.hash = Self::fold(self.hash, &action_buf[..action_len]);
+        if lost_life {
+            self.caught = true;
+            self.caught_frames = 0;
+            self.anim_frame = 0;
+        }
         if matches!(self.game.status(), Status::Won | Status::GameOver) {
             self.phase = GamePhase::Over;
         }
@@ -890,10 +1094,15 @@ impl Game for ByteYMiceGame {
             // power-ups shimmer for five frames then hide for two. None of
             // this changes the game tick or hash.
             let player_beat = self.anim_frame % PLAYER_CYCLE_FRAMES;
-            let player_visible = player_beat < PLAYER_BEAT_FRAMES;
-            let enemy_lower = (self.anim_frame / ENEMY_CASE_FRAMES) % 2 == 1;
-            let powerup_visible =
-                (self.anim_frame % POWERUP_CYCLE_FRAMES) < POWERUP_VISIBLE_FRAMES;
+            let player_visible = if self.caught {
+                self.caught_frames % 2 == 0
+            } else {
+                player_beat < PLAYER_BEAT_FRAMES
+            };
+            // Freeze the other animated glyphs during the death beat.
+            let enemy_lower = !self.caught && (self.anim_frame / ENEMY_CASE_FRAMES) % 2 == 1;
+            let powerup_visible = self.caught
+                || (self.anim_frame % POWERUP_CYCLE_FRAMES) < POWERUP_VISIBLE_FRAMES;
             for row in 0..ROWS as u8 {
                 for col in 0..COLS as u8 {
                     let pos = Pos::new(row, col);
@@ -945,6 +1154,7 @@ impl Game for ByteYMiceGame {
                 self.game.crumbs_remaining(),
                 self.game.tick_count()
             )?;
+            writeln!(out, "SEED 0x{:016x}", self.seed)?;
             writeln!(
                 out,
                 "EFFECTS BITE {}  SHIELD {}  SPEED {}  BOOTS {}  COOLDOWN {}",
@@ -985,6 +1195,10 @@ impl Game for ByteYMiceGame {
                 self.status_token(),
                 last
             )?;
+            if self.caught {
+                let visible = usize::from(self.caught_frames).min(TRY_AGAIN.len());
+                writeln!(out, "{}", &TRY_AGAIN[..visible])?;
+            }
             writeln!(out, "HASH {:016x}", self.hash)
         })();
         let _ = result;
@@ -998,6 +1212,7 @@ impl Game for ByteYMiceGame {
         match self.phase {
             GamePhase::Over => {
                 out.push(ActionId::NewMatch, "new", "New match");
+                out.push(ActionId::Reset, "seed", "New game with seed");
                 out.push(ActionId::Menu, "q", "Menu");
             }
             GamePhase::Active => {
@@ -1022,6 +1237,7 @@ impl Game for ByteYMiceGame {
                         out.push(ActionId::PlayMove, "jump-right", "Jump right");
                     }
                 }
+                out.push(ActionId::Reset, "seed", "New game with seed");
                 out.push(ActionId::Frame, "_frame", " ");
                 out.push(ActionId::ShowHelp, "h", "Help");
                 out.push(ActionId::Menu, "q", "Menu");
@@ -1053,6 +1269,7 @@ impl Game for ByteYMiceGame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::{string::String, vec::Vec};
 
     fn active() -> ByteYMiceGame {
         let mut game = ByteYMiceGame::new();
@@ -1109,6 +1326,7 @@ mod tests {
                 (ActionId::PlayMove, "right".to_string(), "Right".to_string()),
                 (ActionId::PlayMove, "wait".to_string(), "Wait".to_string()),
                 (ActionId::AutoStep, "step".to_string(), "Step".to_string()),
+                (ActionId::Reset, "seed".to_string(), "New game with seed".to_string()),
                 (ActionId::Frame, "_frame".to_string(), " ".to_string()),
                 (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
                 (ActionId::Menu, "q".to_string(), "Menu".to_string()),
@@ -1126,6 +1344,27 @@ mod tests {
             "{text}"
         );
         assert!(board[1].chars().nth(1) == Some('^'), "{text}");
+    }
+
+    #[test]
+    fn generated_boards_are_seeded_and_not_the_demo_layout() {
+        let mut a = ByteYMiceGame::new();
+        a.reset(43);
+        let mut b = ByteYMiceGame::new();
+        b.reset(43);
+        assert_eq!(a.hash(), b.hash());
+        let a_view = view(&a);
+        assert_eq!(a_view, view(&b));
+        assert!(!a_view.contains('#'), "{a_view}");
+        for glyph in ['C', 'D', 'Q', 'N', 'H', 'O', 'S', 'V', 'J', 'o'] {
+            assert!(a_view.contains(glyph), "missing {glyph}:\n{a_view}");
+        }
+        let board: Vec<&str> = a_view.lines().skip(1).take(15).collect();
+        assert!(board.iter().all(|line| line.chars().count() == 19), "{a_view}");
+
+        let mut c = ByteYMiceGame::new();
+        c.reset(44);
+        assert_ne!(view(&a), view(&c));
     }
 
     #[test]
@@ -1269,6 +1508,11 @@ mod tests {
                     "new".to_string(),
                     "New match".to_string()
                 ),
+                (
+                    ActionId::Reset,
+                    "seed".to_string(),
+                    "New game with seed".to_string()
+                ),
                 (ActionId::Menu, "q".to_string(), "Menu".to_string()),
             ]
         );
@@ -1304,6 +1548,53 @@ mod tests {
         assert_eq!(game.game().lives(), 2);
         assert_eq!(game.game().mouse(), Pos::new(1, 1));
         assert_eq!(game.phase(), GamePhase::Active);
+    }
+
+    #[test]
+    fn life_loss_runs_a_typed_try_again_beat_before_resuming() {
+        let mut game = game_with(
+            &[
+                "###################",
+                "#M.C.##############",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            31,
+        );
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert!(game.is_caught());
+        let tick = game.game().tick_count();
+        // Gameplay intents are swallowed during the death beat.
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert_eq!(game.game().tick_count(), tick);
+
+        // The message grows one character per presentation frame.
+        assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
+        assert!(view(&game).contains("T\n"), "{}", view(&game));
+        for _ in 1..TRY_AGAIN.len() {
+            assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
+        }
+        assert!(view(&game).contains(TRY_AGAIN), "{}", view(&game));
+
+        for _ in 0..TRY_AGAIN_HOLD_FRAMES {
+            assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
+        }
+        assert!(!game.is_caught());
+        assert!(!view(&game).contains(TRY_AGAIN));
+        let tick = game.game().tick_count();
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert_eq!(game.game().tick_count(), tick + 1);
     }
 
     #[test]

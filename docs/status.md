@@ -31,7 +31,7 @@ clocksource.
 | Chess (1P/2P) | vendored `chess_sm`, piece-first move selection, AI step for 1P, promotion suffixes, 121 core tests at port |
 | Minesweeper (1P) | vendored `mine-sm`, cursor board, safe first reveal, flags, masked view; 134 core tests at port |
 | Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
-| Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, flashing/animated presentation frames, deterministic demo auto-play, repeatable `step`; 179 core tests |
+| Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests |
 | ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
