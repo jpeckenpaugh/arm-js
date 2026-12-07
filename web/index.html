@@ -45,6 +45,18 @@
               <circle cx="12" cy="7.5" r="1.1" class="fill"></circle>
             </svg>
           </button>
+          <button
+            type="button"
+            id="reboot-button"
+            class="icon-button"
+            aria-label="Reboot appliance"
+            title="Reboot appliance"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20 11a8 8 0 1 0-2.34 5.66"></path>
+              <path d="M20 5v6h-6"></path>
+            </svg>
+          </button>
           <a
             class="icon-button"
             href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
@@ -153,7 +165,9 @@
           now in a hidden OSC manifest. The action dock is rebuilt from it, and
           only those buttons plus their single-key shortcuts are active. The
           keyboard icon reveals a raw-line input for names and unusual commands.
-          The CPU runs in bounded slices so the page stays responsive. Byte-Y-Mice
+          The reboot button next to About reloads the ARM machine and returns the
+          guest to its menu without refreshing the page. The CPU runs in bounded
+          slices so the page stays responsive. Byte-Y-Mice
           also publishes a hidden presentation frame action; the page uses it to
           flash the player, alternate creature case, shimmer power-ups, and run
           the caught / Try again beat.
@@ -189,6 +203,6 @@
         }
       })();
     </script>
-    <script type="module" src="./hypervisor.js?v=20261207i"></script>
+    <script type="module" src="./hypervisor.js?v=20261207j"></script>
   </body>
 </html>

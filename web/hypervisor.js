@@ -18,6 +18,7 @@ const form = document.getElementById("debug-form");
 const input = document.getElementById("input");
 const submitButton = form.querySelector("button");
 const debugToggle = document.getElementById("debug-toggle");
+const rebootButton = document.getElementById("reboot-button");
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -28,6 +29,9 @@ let running = false;
 let exited = false;
 let queue = [];
 let slices = 0;
+let bootGeneration = 0;
+let booting = false;
+let rebooting = false;
 
 let ansiPending = "";
 
@@ -277,16 +281,18 @@ function stop(message) {
 
 async function pump() {
   if (running || exited || !machine) return;
+  const generation = bootGeneration;
   running = true;
   actionsBusy = true;
   refreshActionState();
   if (!frameInFlight) setStatus("running…");
 
   try {
-    while (!exited) {
+    while (!exited && generation === bootGeneration) {
       const status = machine.arm_run(SLICE_STEPS);
       slices += 1;
       drainOutput();
+      if (generation !== bootGeneration) return;
 
       if (slices % 8 === 0) {
         pcEl.textContent = `pc 0x${machine.arm_pc().toString(16).padStart(8, "0")}`;
@@ -295,6 +301,7 @@ async function pump() {
       if (status === 0) {
         // Instruction budget reached; yield so the page stays responsive.
         await new Promise((resolve) => setTimeout(resolve, 0));
+        if (generation !== bootGeneration) return;
         continue;
       }
 
@@ -349,7 +356,7 @@ async function pump() {
     }
   } finally {
     running = false;
-    if (!exited && queue.length > 0) pump();
+    if (!exited && generation === bootGeneration && queue.length > 0) pump();
   }
 }
 
@@ -393,6 +400,8 @@ function send(line) {
 }
 
 async function boot() {
+  if (booting) return;
+  booting = true;
   try {
     setStatus("fetching machine…");
     const [wasmResponse, elfResponse] = await Promise.all([
@@ -435,9 +444,55 @@ async function boot() {
     pump();
   } catch (error) {
     clearAutoStep();
+    clearFrameLoop();
     setStatus(`boot failed: ${error.message}`);
     applyOutput(`\n# boot failed: ${error.message}\n`);
+  } finally {
+    booting = false;
   }
+}
+
+function resetClientState() {
+  clearAutoStep();
+  clearFrameLoop();
+  queue = [];
+  currentActions = [];
+  actionButtons = [];
+  actionsEl.replaceChildren();
+  ansiPending = "";
+  actionsBusy = false;
+  frameInFlight = false;
+  demoAutoSent = false;
+  slices = 0;
+  terminal.textContent = "";
+  statusEl.textContent = "rebooting…";
+  pcEl.textContent = "";
+  metaEl.textContent = "";
+  input.value = "";
+  input.disabled = true;
+  submitButton.disabled = true;
+  setActions([]);
+  showDebug(false);
+}
+
+async function reboot() {
+  if (rebooting || booting) return;
+  rebooting = true;
+  if (rebootButton) rebootButton.disabled = true;
+  bootGeneration += 1;
+  exited = true;
+  resetClientState();
+  // Let an in-flight slice notice the generation change and release `running`.
+  for (let i = 0; i < 100 && running; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  machine = null;
+  memory = null;
+  exited = false;
+  setStatus("rebooting…");
+  await boot();
+  if (rebootButton) rebootButton.disabled = false;
+  rebooting = false;
 }
 
 function showDebug(show) {
@@ -462,6 +517,12 @@ form.addEventListener("submit", (event) => {
 debugToggle.addEventListener("click", () => {
   showDebug(form.hidden);
 });
+
+if (rebootButton) {
+  rebootButton.addEventListener("click", () => {
+    reboot();
+  });
+}
 
 input.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
