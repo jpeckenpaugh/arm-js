@@ -23,7 +23,8 @@
 - `reset` returns to manual mode and a fresh maze.
 - The view now includes:
   - `AUTO manual|autopilot`,
-  - a 5×5 `MEM` grid of relay directions (`N/E/S/W`) per cell,
+  - a 5×5 `MEM` grid of relay directions (`N/E/S/W`) per cell, row-aligned
+    **to the right of the maze** rather than stacked below it,
   - the existing position, heading, goal, mode, status, moves, and hash.
 - Contract fingerprint: **`0x137826ed39e5a08f`**.
 

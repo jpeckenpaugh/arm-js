@@ -275,6 +275,7 @@ impl TheseusGame {
             Direction::West => '<',
         };
         let maze = self.state.maze();
+        let memory = self.state.memory();
         for row in 0..GRID as u8 {
             // Horizontal edge above this row.
             for col in 0..GRID as u8 {
@@ -286,7 +287,12 @@ impl TheseusGame {
                     write!(out, "  ")?;
                 }
             }
-            writeln!(out, "+")?;
+            if row == 0 {
+                write!(out, "+   MEM")?;
+            } else {
+                write!(out, "+")?;
+            }
+            writeln!(out)?;
 
             // Cell row with vertical partitions.
             for col in 0..GRID as u8 {
@@ -306,7 +312,15 @@ impl TheseusGame {
                     write!(out, "  ")?;
                 }
             }
-            writeln!(out, "|")?;
+            // Relay memory, row-aligned to the right of the maze.
+            write!(out, "|   ")?;
+            for col in 0..GRID {
+                if col > 0 {
+                    write!(out, " ")?;
+                }
+                write!(out, "{}", memory[row as usize * GRID + col])?;
+            }
+            writeln!(out)?;
         }
 
         // Bottom edge.
@@ -589,17 +603,6 @@ impl Game for TheseusGame {
                 "AUTO {}",
                 if self.autopilot { "autopilot" } else { "manual" }
             )?;
-            writeln!(out, "MEM")?;
-            let memory = self.state.memory();
-            for row in 0..GRID {
-                for col in 0..GRID {
-                    if col > 0 {
-                        write!(out, " ")?;
-                    }
-                    write!(out, "{}", memory[row * GRID + col])?;
-                }
-                writeln!(out)?;
-            }
             writeln!(out, "HASH {:016x}", self.hash)
         })();
         let _ = result;
@@ -1032,10 +1035,9 @@ mod tests {
         let mut game = active();
         let manual_view = view(&game);
         assert!(manual_view.contains("AUTO manual\n"), "{manual_view}");
-        assert!(
-            manual_view.contains("MEM\nE E E E E\nE E E E E\n"),
-            "{manual_view}"
-        );
+        assert!(manual_view.contains("MEM"), "{manual_view}");
+        assert!(manual_view.contains("E E E E E"), "{manual_view}");
+        assert!(!manual_view.contains("\nMEM\n"), "{manual_view}");
 
         let before_memory = *game.state().memory();
         assert_eq!(submit(&mut game, 0, "auto").0, Ok(()));
@@ -1056,7 +1058,7 @@ mod tests {
         }
         assert!(memory_changed, "autopilot did not update the relay memory");
         let stepped_view = view(&game);
-        assert!(stepped_view.contains("MEM\n"), "{stepped_view}");
+        assert!(stepped_view.contains("MEM"), "{stepped_view}");
     }
 
     #[test]
