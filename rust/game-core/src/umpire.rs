@@ -140,6 +140,11 @@ impl UmpireGame {
         Some((self.wins[index], self.losses[index], self.draws[index]))
     }
 
+    /// The last resolved round, for human-facing views.
+    pub const fn last(&self) -> Option<RoundResult> {
+        self.last
+    }
+
     /// Whether this seat has already committed a move this round.
     pub fn has_submitted(&self, seat: u8) -> bool {
         self.pending

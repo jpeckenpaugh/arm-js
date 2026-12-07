@@ -56,6 +56,24 @@ into a text game menu. No networking subsystem, no framebuffer.
   `game-appliance.elf` and boots to the menu. No auto-started match, no game
   logic in JS.
 
+## UX pass (after first user test)
+
+The first appliance build read like a library log. The guest UI now:
+
+- spells out **Rock, Paper, Scissors** and the win rules;
+- names the game, round, score, and whose turn it is on every screen;
+- lists the valid keys (`[R] Rock`, `[P] Paper`, `[S] Scissors`, `[Q] Menu`);
+- accepts full words (`rock`, `paper`, `scissors`) as well as letters;
+- never reveals a pending 2P choice before both seats submit;
+- translates resolved rounds into sentences and updated scores;
+- gives Checkers a coordinate legend, turn owner, `hint`/`?` legal moves, and
+  friendly illegal-move messages;
+- accepts `c3 d4` coordinates or `20 16` indices for Checkers;
+- shows `Capture!`, `Kinged!`, and jump-continuation feedback.
+
+The menu remains the first screen; the browser still loads
+`game-appliance.elf` and runs it on the Rust CPU in wasm32.
+
 ## Verification
 
 | Gate | Result |
