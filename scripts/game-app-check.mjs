@@ -9,8 +9,9 @@
 //
 // Default transcript: UMPIRE 1P (seed 42, R/P/S/R/P) -> menu -> Checkers 2P
 // (legal opening 20 16 / 8 12) -> menu -> Theseus 1P (autopilot on, step,
-// take control, manual east) -> menu -> quit. Exits 0 only if the guest ran to
-// exit_group(0), printed all three game names, and reached the UMPIRE hash.
+// take control, manual east) -> menu -> Lokarta (title, adventurer, name,
+// fortune) -> menu -> quit. Exits 0 only if the guest ran to exit_group(0),
+// printed all four game names, and reached the UMPIRE hash.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -36,6 +37,12 @@ const DEFAULT_INPUT = [
   "manual", // take control back (manual N/E/S/W return)
   "e", // manual step east
   "q", // back to menu
+  "5", // Lokarta: Crow's Curse
+  "confirm", // title -> choose adventurer
+  "1", // Guy
+  "1", // default name
+  "1", // fortune
+  "q", // back to menu
   "q", // quit
 ].join("\n") + "\n";
 
@@ -50,7 +57,7 @@ const DEFAULTS = {
 
 const EXPECT = {
   exit: 0,
-  strings: ["Rock, Paper, Scissors", "Checkers", "Theseus", "0x48f2082f6ae60e09"],
+  strings: ["Rock, Paper, Scissors", "Checkers", "Theseus", "Lokarta", "0x48f2082f6ae60e09"],
 };
 
 function parseArgs(argv) {

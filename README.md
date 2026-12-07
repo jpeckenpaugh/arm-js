@@ -79,6 +79,7 @@ Upstream links:
 | Two-player referee | Works; UMPIRE 2P + Checkers 2P, one `no_std` authority, TCP or shared folder (`make referee-check`) |
 | State-conditioned actions | Guest publishes valid actions; browser shows only valid buttons, raw input behind debug |
 | Theseus | 1P 5×5 maze mouse; manual + Autopilot/auto-step/Take control, heading glyphs, relay-memory view, menu option 4 |
+| Lokarta | 1P deterministic text RPG (`textcore`), dynamic action sets, menu option 5 |
 | ARM appliance menu | Works; one ARM ELF boots to UMPIRE 1P/2P + Checkers + Theseus, text only (`make game-app-check`) |
 | Reproducible gate | CI on push; `make ci-local`; 18/20 mutation kill |
 | UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |

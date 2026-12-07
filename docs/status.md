@@ -27,7 +27,8 @@ clocksource.
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P; TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
 | Theseus (1P maze) | `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
-| ARM appliance menu | `make game-app-check` → one ARM ELF boots to UMPIRE 1P/2P, Checkers, and Theseus; browser loads it |
+| Lokarta (1P RPG) | `textcore` vendored, 1 MiB bump allocator, dynamic action sets, menu option 5; 99 core tests |
+| ARM appliance menu | `make game-app-check` → one ARM ELF boots to UMPIRE 1P/2P, Checkers, Theseus, and Lokarta; browser loads it |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -62,6 +63,7 @@ Latest durable snapshots:
 - [`results/2026-12-07-action-contract-ui.md`](results/2026-12-07-action-contract-ui.md)
 - [`results/2026-12-07-theseus-port.md`](results/2026-12-07-theseus-port.md)
 - [`results/2026-12-07-theseus-autopilot.md`](results/2026-12-07-theseus-autopilot.md)
+- [`results/2026-12-07-lokarta-port.md`](results/2026-12-07-lokarta-port.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)

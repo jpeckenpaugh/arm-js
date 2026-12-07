@@ -18,13 +18,20 @@
 //! 2) Rock, Paper, Scissors (UMPIRE) — 2 players, same keyboard
 //! 3) Checkers — 2 players, same keyboard
 //! 4) Theseus — maze mouse
+//! 5) Lokarta — Crow's Curse
 //! Q) Quit
 //! ```
 //!
 //! In every sub-game `q` returns to the menu; `q` at the menu exits 0.
+//!
+//! Lokarta is the vendored `textcore` state machine (see
+//! [`game_core::textcore`]). It allocates; the fixed [`Bump`] allocator below
+//! serves it on this freestanding target.
 
 #![no_std]
 
+use core::alloc::{GlobalAlloc, Layout};
+use core::cell::UnsafeCell;
 use core::fmt::{self, Write as _};
 
 use game_core::checkers_sm::{
@@ -32,12 +39,77 @@ use game_core::checkers_sm::{
     RED_MAN,
 };
 use game_core::{
-    ActionId, ActionInstance, ActionSet, CheckersGame, EventSink, Game, GamePhase, TheseusGame,
-    UmpireGame,
+    ActionId, ActionInstance, ActionSet, CheckersGame, EventSink, Game, GamePhase, TextcoreGame,
+    TheseusGame, UmpireGame,
 };
 use umpire_core::{Authority, Event, Intent, Move, Outcome, Phase};
 
 const LINE_CAP: usize = 127;
+
+// ---------------------------------------------------------------------------
+// Fixed allocator for the vendored textcore core
+// ---------------------------------------------------------------------------
+//
+// Lokarta (`game_core::textcore_sm`) uses `alloc::String`/`Vec`. This is a
+// bump allocator over a static heap: `dealloc` is a no-op, so memory is only
+// reclaimed by leaving Lokarta (`reset_allocator` at entry). That is enough for
+// the appliance's short text sessions; a free-list allocator is a later
+// hardening step if sessions grow long enough to exhaust the heap.
+//
+// 1 MiB keeps the heap below arm-run/arm-wasm's stack top (0x0020_0000) with
+// room for the stack above it. If the ARM link or transcript needs more stack,
+// drop this to 512 KiB.
+const HEAP_SIZE: usize = 1024 * 1024;
+
+struct Heap(UnsafeCell<[u8; HEAP_SIZE]>);
+
+// SAFETY: the bump allocator is the only writer; single-threaded guest.
+unsafe impl Sync for Heap {}
+
+static HEAP: Heap = Heap(UnsafeCell::new([0u8; HEAP_SIZE]));
+static mut HEAP_USED: usize = 0;
+
+/// A single-threaded bump allocator with a no-op free.
+pub struct Bump;
+
+// SAFETY: single-threaded guest; no interior mutation outside `alloc`.
+unsafe impl Sync for Bump {}
+
+unsafe impl GlobalAlloc for Bump {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let used = HEAP_USED;
+        let align = layout.align();
+        let start = match used.checked_add(align - 1) {
+            Some(value) => value & !(align - 1),
+            None => return core::ptr::null_mut(),
+        };
+        let end = match start.checked_add(layout.size()) {
+            Some(value) => value,
+            None => return core::ptr::null_mut(),
+        };
+        if end > HEAP_SIZE {
+            return core::ptr::null_mut();
+        }
+        HEAP_USED = end;
+        (HEAP.0.get() as *mut u8).add(start)
+    }
+
+    unsafe fn dealloc(&self, _ptr: *mut u8, _layout: Layout) {
+        // Bump allocator: intentionally a no-op.
+    }
+}
+
+#[global_allocator]
+static ALLOC: Bump = Bump;
+
+/// Reclaim every allocation. Only safe when no allocation is live (entry to
+/// Lokarta, before constructing [`TextcoreGame`]).
+pub fn reset_allocator() {
+    // SAFETY: single-threaded guest; callers guarantee no live allocations.
+    unsafe {
+        HEAP_USED = 0;
+    }
+}
 
 /// The 60-column frame rule used by every header.
 const SEP: &str = "============================================================";
@@ -434,6 +506,7 @@ fn menu_actions() -> ActionSet {
     push_action(&mut set, ActionId::SelectGame, "2", "Rock, Paper, Scissors — 2P");
     push_action(&mut set, ActionId::SelectGame, "3", "Checkers — 2P");
     push_action(&mut set, ActionId::SelectGame, "4", "Theseus — maze mouse");
+    push_action(&mut set, ActionId::SelectGame, "5", "Lokarta — Crow's Curse");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -450,7 +523,7 @@ fn print_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-4 or Q): ");
+    write_text("\n  Choose a game (1-5 or Q): ");
 }
 
 /// `#[no_mangle] game_app_main` — the C `_start` calls this and exits with the
@@ -471,8 +544,9 @@ pub extern "C" fn game_app_main() -> i32 {
             Some(b'2') => run_umpire_2p(),
             Some(b'3') => run_checkers_2p(),
             Some(b'4') => run_theseus(),
+            Some(b'5') => run_lokarta(),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1, 2, 3, 4, or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1, 2, 3, 4, 5, or Q.\n"),
             None => {}
         }
     }
@@ -1041,6 +1115,135 @@ fn run_theseus() {
             Err(_) => {
                 notice = Some(
                     "  That isn't a valid action. Manual: N, E, S, W, A (autopilot).\n  Autopilot: Step, M (take control). H help, Q menu.\n",
+                );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lokarta: Crow's Curse 1P (game-core / vendored textcore)
+// ---------------------------------------------------------------------------
+
+fn print_lokarta_intro() {
+    print_frame("Lokarta — Crow's Curse");
+    write_text(
+        "  A deterministic textcore solo RPG. Choose an adventurer, a name, and a\n  fortune, then follow the story into town, forest, and battle.\n  Type an action id or its number key. In the custom-name screen, type any\n  name and press Enter (the raw line is sent to the core as text).\n  H Help   Q Menu\n",
+    );
+}
+
+fn run_lokarta() {
+    // No textcore allocation is live at entry. The bump allocator never frees;
+    // this is the only safe point to reclaim its whole heap.
+    reset_allocator();
+
+    let mut game = TextcoreGame::new();
+    game.reset(42);
+
+    let mut line = [0u8; LINE_CAP + 1];
+    let mut view_buf = [0u8; 8192];
+    let mut event_buf = [0u8; 256];
+    let mut announced = false;
+    let mut first = true;
+    let mut notice: Option<&'static str> = None;
+
+    loop {
+        let over = game.phase() == GamePhase::Over;
+
+        let mut set = ActionSet::new();
+        game.actions(0, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_lokarta_intro();
+            first = false;
+        }
+
+        {
+            let mut sink = EventSink::new(&mut view_buf);
+            game.view(0, &mut sink);
+            write_text(sink.as_str());
+        }
+
+        if over {
+            if !announced {
+                let result = match game.winner() {
+                    Some(0) => "Victory",
+                    _ => "Defeat",
+                };
+                print(format_args!(
+                    "\n  Run over — {}.  Hash 0x{:016x}\n",
+                    result,
+                    game.hash()
+                ));
+                announced = true;
+            }
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
+            let Some(len) = read_line(&mut line) else {
+                return;
+            };
+            let Some(command) = first_token(&line[..len]) else {
+                continue;
+            };
+            if command == b'q' || command == b'Q' {
+                return;
+            }
+            if command == b'n' || command == b'N' {
+                // Reset in place; do not reset the allocator while the current
+                // game's strings are still reachable.
+                game.reset(42);
+                announced = false;
+                first = true;
+                notice = None;
+                continue;
+            }
+            write_text("\n  Please enter N (new match) or Q (menu).\n");
+            continue;
+        }
+
+        if let Some(text) = notice.take() {
+            write_text(text);
+        }
+        write_text("  Action ");
+        write_action_hints(&set);
+        write_text(" > ");
+
+        let Some(len) = read_line(&mut line) else {
+            return;
+        };
+        let Some(command) = first_token(&line[..len]) else {
+            continue;
+        };
+        if command == b'q' || command == b'Q' {
+            return;
+        }
+        if is_help(&line[..len]) {
+            notice = Some(
+                "  Lokarta is text-driven: each screen lists its valid action ids.\n  Type one (e.g. confirm, choose_guy, name_3, fortune_1) or its\n  number key. The custom-name screen accepts any typed line as text.\n  H/help, Q/menu. After victory or defeat: N/new, Q/menu.\n",
+            );
+            continue;
+        }
+
+        let (result, event_len) = {
+            let mut sink = EventSink::new(&mut event_buf);
+            let result = game.submit(0, &line[..len], &mut sink);
+            (result, sink.len())
+        };
+        match result {
+            Ok(()) => {
+                notice = None;
+                if event_len > 0 {
+                    let events = core::str::from_utf8(&event_buf[..event_len]).unwrap_or("");
+                    write_text("\n  ");
+                    write_text(events);
+                }
+            }
+            Err(_) => {
+                notice = Some(
+                    "  That input wasn't accepted here. Use a listed action id, a\n  number key, H/help, or Q/menu.\n",
                 );
             }
         }

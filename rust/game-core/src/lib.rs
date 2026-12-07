@@ -1,10 +1,12 @@
 //! `game-core` — the transport-agnostic referee for arm-rs games.
 //!
-//! The crate is deliberately small and pure: no I/O, no allocation, no host
-//! clock, no ambient randomness, and `#![forbid(unsafe_code)]`. The referee is
-//! the single authority for a two-seat match. Clients send intents; the
-//! referee validates them against a declared [`contract::Contract`], mutates
-//! game state through the [`game::Game`] trait, and returns rendered events.
+//! The crate is deliberately small and pure: no I/O, no host clock, no ambient
+//! randomness, and `#![forbid(unsafe_code)]`. (The vendored
+//! [`textcore_sm`]/[`textcore`] port is the one exception to "no allocation":
+//! it uses `alloc::String`/`Vec`.) The referee is the single authority for a
+//! two-seat match. Clients send intents; the referee validates them against a
+//! declared [`contract::Contract`], mutates game state through the
+//! [`game::Game`] trait, and returns rendered events.
 //!
 //! Layers:
 //!
@@ -17,6 +19,9 @@
 //!   [`checkers_sm`] rules engine.
 //! - [`theseus`] — single-player Theseus maze over the vendored [`theseus_sm`]
 //!   machine.
+//! - [`textcore`] — single-player Lokarta: Crow's Curse over the vendored
+//!   [`textcore_sm`] state machine. This adapter is the one place the crate
+//!   relies on `alloc` (`String`/`Vec` from the vendored core).
 //! - [`registry`] — compile-time game selection (no dynamic loading).
 //!
 //! Hidden information is the game's responsibility. The referee only routes
@@ -25,6 +30,8 @@
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 pub mod action;
 pub mod checkers;
@@ -35,6 +42,8 @@ pub mod game;
 pub mod referee;
 pub mod registry;
 mod text;
+pub mod textcore;
+pub mod textcore_sm;
 pub mod theseus;
 pub mod theseus_sm;
 pub mod umpire;
@@ -49,5 +58,6 @@ pub use event::{EventBatch, EventSink, MatchLog};
 pub use game::Game;
 pub use referee::{Config, Referee, RefereePhase, SeatState};
 pub use registry::{GameKind, RefereeKind};
+pub use textcore::{TextcoreGame, CONTRACT as LOKARTA_CONTRACT};
 pub use theseus::{TheseusGame, CONTRACT as THESEUS_CONTRACT};
 pub use umpire::{UmpireGame, CONTRACT as UMPIRE_CONTRACT, ROUNDS as UMPIRE_ROUNDS};

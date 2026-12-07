@@ -205,6 +205,9 @@ Theseus is the first Tier-A port under this protocol: a 1P 5×5 maze with four
 direction actions, a text board, manual ↔ Autopilot/Step/Take-control switching,
 and the same contract/action/OSC path. The view includes the relay memory.
 
+Lokarta is the first `alloc`-using solo port: vendored `textcore`, a 1 MiB bump
+allocator in the ARM guest, dynamic action sets, and menu option 5.
+
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text
 client. `rust/game-guest` + `misc/game-app.c` compile the text menu and games

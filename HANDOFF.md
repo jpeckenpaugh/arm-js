@@ -94,6 +94,8 @@ This is the “last day on the job” manual. The chat is disposable; this file 
     manual + Autopilot/auto-step/Take control with relay-memory view and
     heading glyphs; see `docs/results/2026-12-07-theseus-port.md` and
     `docs/results/2026-12-07-theseus-autopilot.md`.
+  - Lokarta 1P port: vendored `textcore`, 1 MiB bump allocator, menu option 5;
+    see `docs/results/2026-12-07-lokarta-port.md`.
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a

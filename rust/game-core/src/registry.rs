@@ -10,6 +10,7 @@ use crate::contract::{Contract, GamePhase, Reject};
 use crate::event::{EventBatch, EventSink};
 use crate::game::Game;
 use crate::referee::{Config, Referee, RefereePhase, SeatState};
+use crate::textcore::TextcoreGame;
 use crate::theseus::TheseusGame;
 use crate::umpire::UmpireGame;
 
@@ -19,6 +20,7 @@ pub enum GameKind {
     Umpire(UmpireGame),
     Checkers(CheckersGame),
     Theseus(TheseusGame),
+    Lokarta(TextcoreGame),
 }
 
 impl GameKind {
@@ -29,6 +31,7 @@ impl GameKind {
             "umpire" => Some(GameKind::Umpire(UmpireGame::new())),
             "checkers" => Some(GameKind::Checkers(CheckersGame::new())),
             "theseus" => Some(GameKind::Theseus(TheseusGame::new())),
+            "lokarta" => Some(GameKind::Lokarta(TextcoreGame::new())),
             _ => None,
         }
     }
@@ -38,6 +41,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.contract(),
             GameKind::Checkers(game) => game.contract(),
             GameKind::Theseus(game) => game.contract(),
+            GameKind::Lokarta(game) => game.contract(),
         }
     }
 
@@ -46,6 +50,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.reset(seed),
             GameKind::Checkers(game) => game.reset(seed),
             GameKind::Theseus(game) => game.reset(seed),
+            GameKind::Lokarta(game) => game.reset(seed),
         }
     }
 
@@ -54,6 +59,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.can_submit(seat),
             GameKind::Checkers(game) => game.can_submit(seat),
             GameKind::Theseus(game) => game.can_submit(seat),
+            GameKind::Lokarta(game) => game.can_submit(seat),
         }
     }
 
@@ -62,6 +68,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.submit(seat, line, out),
             GameKind::Checkers(game) => game.submit(seat, line, out),
             GameKind::Theseus(game) => game.submit(seat, line, out),
+            GameKind::Lokarta(game) => game.submit(seat, line, out),
         }
     }
 
@@ -70,6 +77,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.view(seat, out),
             GameKind::Checkers(game) => game.view(seat, out),
             GameKind::Theseus(game) => game.view(seat, out),
+            GameKind::Lokarta(game) => game.view(seat, out),
         }
     }
 
@@ -79,6 +87,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.actions(seat, out),
             GameKind::Checkers(game) => game.actions(seat, out),
             GameKind::Theseus(game) => game.actions(seat, out),
+            GameKind::Lokarta(game) => game.actions(seat, out),
         }
     }
 
@@ -87,6 +96,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.hash(),
             GameKind::Checkers(game) => game.hash(),
             GameKind::Theseus(game) => game.hash(),
+            GameKind::Lokarta(game) => game.hash(),
         }
     }
 
@@ -95,6 +105,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.phase(),
             GameKind::Checkers(game) => game.phase(),
             GameKind::Theseus(game) => game.phase(),
+            GameKind::Lokarta(game) => game.phase(),
         }
     }
 
@@ -103,6 +114,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.winner(),
             GameKind::Checkers(game) => game.winner(),
             GameKind::Theseus(game) => game.winner(),
+            GameKind::Lokarta(game) => game.winner(),
         }
     }
 
@@ -111,6 +123,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.snapshot(out),
             GameKind::Checkers(game) => game.snapshot(out),
             GameKind::Theseus(game) => game.snapshot(out),
+            GameKind::Lokarta(game) => game.snapshot(out),
         }
     }
 
@@ -119,6 +132,7 @@ impl GameKind {
             GameKind::Umpire(game) => game.restore(bytes),
             GameKind::Checkers(game) => game.restore(bytes),
             GameKind::Theseus(game) => game.restore(bytes),
+            GameKind::Lokarta(game) => game.restore(bytes),
         }
     }
 }
@@ -129,6 +143,7 @@ pub enum RefereeKind {
     Umpire(Referee<UmpireGame>),
     Checkers(Referee<CheckersGame>),
     Theseus(Referee<TheseusGame>),
+    Lokarta(Referee<TextcoreGame>),
 }
 
 impl RefereeKind {
@@ -145,6 +160,10 @@ impl RefereeKind {
                 config,
                 TheseusGame::new(),
             ))),
+            "lokarta" => Some(RefereeKind::Lokarta(Referee::new(
+                config,
+                TextcoreGame::new(),
+            ))),
             _ => None,
         }
     }
@@ -154,6 +173,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.contract(),
             RefereeKind::Checkers(referee) => referee.contract(),
             RefereeKind::Theseus(referee) => referee.contract(),
+            RefereeKind::Lokarta(referee) => referee.contract(),
         }
     }
 
@@ -162,6 +182,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Checkers(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Theseus(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::Lokarta(referee) => referee.join(seat, contract_fp, name),
         }
     }
 
@@ -170,6 +191,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.rename(seat, name),
             RefereeKind::Checkers(referee) => referee.rename(seat, name),
             RefereeKind::Theseus(referee) => referee.rename(seat, name),
+            RefereeKind::Lokarta(referee) => referee.rename(seat, name),
         }
     }
 
@@ -178,6 +200,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.submit(seat, line),
             RefereeKind::Checkers(referee) => referee.submit(seat, line),
             RefereeKind::Theseus(referee) => referee.submit(seat, line),
+            RefereeKind::Lokarta(referee) => referee.submit(seat, line),
         }
     }
 
@@ -186,6 +209,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.view(seat),
             RefereeKind::Checkers(referee) => referee.view(seat),
             RefereeKind::Theseus(referee) => referee.view(seat),
+            RefereeKind::Lokarta(referee) => referee.view(seat),
         }
     }
 
@@ -194,6 +218,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.hash(),
             RefereeKind::Checkers(referee) => referee.hash(),
             RefereeKind::Theseus(referee) => referee.hash(),
+            RefereeKind::Lokarta(referee) => referee.hash(),
         }
     }
 
@@ -202,6 +227,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.log_hash(),
             RefereeKind::Checkers(referee) => referee.log_hash(),
             RefereeKind::Theseus(referee) => referee.log_hash(),
+            RefereeKind::Lokarta(referee) => referee.log_hash(),
         }
     }
 
@@ -210,6 +236,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.winner(),
             RefereeKind::Checkers(referee) => referee.winner(),
             RefereeKind::Theseus(referee) => referee.winner(),
+            RefereeKind::Lokarta(referee) => referee.winner(),
         }
     }
 
@@ -218,6 +245,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.phase(),
             RefereeKind::Checkers(referee) => referee.phase(),
             RefereeKind::Theseus(referee) => referee.phase(),
+            RefereeKind::Lokarta(referee) => referee.phase(),
         }
     }
 
@@ -226,6 +254,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.transcript(),
             RefereeKind::Checkers(referee) => referee.transcript(),
             RefereeKind::Theseus(referee) => referee.transcript(),
+            RefereeKind::Lokarta(referee) => referee.transcript(),
         }
     }
 
@@ -234,6 +263,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.seat(seat),
             RefereeKind::Checkers(referee) => referee.seat(seat),
             RefereeKind::Theseus(referee) => referee.seat(seat),
+            RefereeKind::Lokarta(referee) => referee.seat(seat),
         }
     }
 
@@ -242,6 +272,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.seat_count(),
             RefereeKind::Checkers(referee) => referee.seat_count(),
             RefereeKind::Theseus(referee) => referee.seat_count(),
+            RefereeKind::Lokarta(referee) => referee.seat_count(),
         }
     }
 
@@ -250,6 +281,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.config(),
             RefereeKind::Checkers(referee) => referee.config(),
             RefereeKind::Theseus(referee) => referee.config(),
+            RefereeKind::Lokarta(referee) => referee.config(),
         }
     }
 
@@ -258,6 +290,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.snapshot(out),
             RefereeKind::Checkers(referee) => referee.snapshot(out),
             RefereeKind::Theseus(referee) => referee.snapshot(out),
+            RefereeKind::Lokarta(referee) => referee.snapshot(out),
         }
     }
 
@@ -266,6 +299,7 @@ impl RefereeKind {
             RefereeKind::Umpire(referee) => referee.restore(bytes),
             RefereeKind::Checkers(referee) => referee.restore(bytes),
             RefereeKind::Theseus(referee) => referee.restore(bytes),
+            RefereeKind::Lokarta(referee) => referee.restore(bytes),
         }
     }
 }
@@ -279,10 +313,12 @@ mod tests {
         assert!(GameKind::new("umpire").is_some());
         assert!(GameKind::new("checkers").is_some());
         assert!(GameKind::new("theseus").is_some());
+        assert!(GameKind::new("lokarta").is_some());
         assert!(GameKind::new("nope").is_none());
         assert!(RefereeKind::new("umpire", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("checkers", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("theseus", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("lokarta", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("nope", Config::new(1, 2)).is_none());
 
         let mut game = GameKind::new("theseus").unwrap();
@@ -308,6 +344,24 @@ mod tests {
         let mut referee = referee;
         let fp = referee.contract().fingerprint();
         assert_eq!(referee.join(1, fp, "extra"), Err(Reject::WrongSeat));
+    }
+
+    #[test]
+    fn game_kind_hosts_lokarta() {
+        let mut game = GameKind::new("lokarta").unwrap();
+        assert_eq!(game.contract().game, "lokarta");
+        assert_eq!(game.contract().variant, "crow-curse");
+        assert_eq!(game.contract().seats, 1);
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+        game.reset(42);
+        assert_eq!(game.phase(), GamePhase::Active);
+
+        let referee = RefereeKind::new("lokarta", Config::new(6, 42)).unwrap();
+        assert_eq!(referee.contract().game, "lokarta");
+        assert_eq!(referee.seat_count(), 1);
+        assert_eq!(referee.phase(), RefereePhase::Lobby);
     }
 
     #[test]
