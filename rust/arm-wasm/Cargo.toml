@@ -1,0 +1,18 @@
+[package]
+name = "arm-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "wasm32 bare-metal machine: arm-core + ELF loader + syscall/UART shim"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arm-core = { path = "../arm-core" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1

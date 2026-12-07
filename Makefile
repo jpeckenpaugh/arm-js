@@ -31,7 +31,7 @@ CPU_GATE_IDS ?= 01,02,03,04,15
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
-        arm-run-check
+        arm-run-check web web-check
 
 help:
 	@printf '%s\n' \
@@ -64,6 +64,8 @@ help:
 	  '  make umpire-play     interactive menu client transcript + hash' \
 	  '  make umpire-core     run share/umpire-play bare-metal on the Rust core' \
 	  '  make umpire-core-check  bare-metal transcript vs qemu-arm (Docker)' \
+	  '  make web            build the wasm32 browser machine + site assets' \
+	  '  make web-check      headless wasm machine transcript check' \
 	  '  make external        payloads + umpire + both demos' \
 	  '  make clean-logs      remove generated eval/last_*.log artifacts'
 
@@ -194,6 +196,24 @@ umpire-core-check:
 	$(PYTHON) scripts/umpire_core_diff.py --image $(PAYLOAD_IMAGE)
 
 external: payloads umpire umpire-demo umpire-play umpire-core-check
+
+# Browser machine: arm-core + ELF loader + syscall shim compiled to wasm32.
+# The site is served from web/ (GitHub Pages, main:/web).
+web:
+	cargo build --manifest-path rust/arm-wasm/Cargo.toml \
+	    --release --target wasm32-unknown-unknown
+	cp rust/arm-wasm/target/wasm32-unknown-unknown/release/arm_wasm.wasm \
+	    web/arm-machine.wasm
+	@if [ ! -f share/umpire-play ]; then \
+		echo "web: share/umpire-play is missing"; \
+		echo "  build it first with: make umpire"; \
+		exit 1; \
+	fi
+	cp share/umpire-play web/umpire-play.elf
+
+web-check: web
+	node scripts/arm-wasm-check.mjs \
+	    --wasm web/arm-machine.wasm --elf web/umpire-play.elf
 
 clean-logs:
 	rm -f eval/last_boot.log eval/last_failure.md eval/last_coverage.json \
