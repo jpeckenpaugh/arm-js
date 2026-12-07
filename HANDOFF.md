@@ -43,7 +43,7 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 
 ## What is close to the ground (verified)
 
-- **Repo/fork:** `origin` = `git@github.com:jpeckenpaugh/arm-js.git`;
+- **Repo/fork:** `origin` = `git@github.com:jpeckenpaugh/arm-rs-livive-net.git`;
   `upstream` = `git@github.com:ozaki-r/arm-js.git`; branch `main`.
 - **Checkpoint:** tag `checkpoint-2026-12-06` marks the pre-handoff snapshot;
   this file is committed on top (see `git log -1`).
@@ -79,6 +79,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - UMPIRE guest clients: freestanding ARM binaries running `umpire-core`
     (`misc/build-umpire-guest.sh`; JSONL `umpire-guest`, menu `umpire-play`;
     demos `misc/umpire-guest-demo.py`, `misc/umpire-play-demo.py`);
+  - browser demo: the real `umpire-play` ARM ELF runs on the Rust CPU compiled
+    to wasm32 (`rust/arm-wasm` + `web/hypervisor.js`), published at
+    <https://arm-rs.livive.net/>; `make web-check` is the headless gate.
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a

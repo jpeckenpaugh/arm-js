@@ -1,9 +1,10 @@
 # Status
 
 As of **2026-12-06**, local work is based on upstream `5afce12` and is
-committed on `main` (fork: `jpeckenpaugh/arm-js`). The 2026-12-06 session
-resolved the long-standing `sleep`/timer blocker (KI-1): it was a userspace FPA
-coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
+committed on `main` (fork: `jpeckenpaugh/arm-rs-livive-net`). The 2026-12-06
+session resolved the long-standing `sleep`/timer blocker (KI-1): it was a
+userspace FPA coprocessor trap plus a missing `LDRT` writeback, not a frozen
+clocksource.
 
 ## Ready / verified
 
@@ -22,6 +23,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | 9P fuzz / oversized-frame guards | `cargo test` (4 fuzz + 11 protocol tests) |
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
 | UMPIRE guest clients | `umpire-guest-demo.py` (JSONL) and `umpire-play-demo.py` (menu) |
+| Browser UMPIRE demo | real ARM ELF on the Rust CPU in wasm32 (`rust/arm-wasm`, `web/`), <https://arm-rs.livive.net/> |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -51,6 +53,7 @@ Latest durable snapshots:
 - [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md)
 - [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md)
 - [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md)
+- [`results/2026-12-06-browser-wasm-umpire.md`](results/2026-12-06-browser-wasm-umpire.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)

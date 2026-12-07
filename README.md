@@ -1,7 +1,10 @@
-# arm-js
+# arm-rs-livive-net
 
-**An ARMv7-A emulator for Versatile Express — and a fork for headless, Rust,
-and research work.**
+**The arm-js fork, continued: an ARMv7-A Versatile Express emulator, a Rust
+`no_std` CPU port, and a deterministic UMPIRE authority.**
+
+This repository was formerly `jpeckenpaugh/arm-js`; the upstream project
+remains [ozaki-r/arm-js](https://github.com/ozaki-r/arm-js).
 
 This repository is a fork of [ozaki-r/arm-js](https://github.com/ozaki-r/arm-js),
 the original browser-based ARM emulator by Ryota Ozaki. The upstream project is
@@ -72,6 +75,7 @@ Upstream links:
 | CPU differential corpus | Works; 15/15 payloads match `qemu-arm` (5 in `make check`, all 15 in CI) |
 | Deterministic guest time | Works (`HEADLESS_DETERMINISTIC_TIME=1`); measured envelope + leak control |
 | Rust CPU core | Runs UMPIRE bare-metal (`make umpire-core`); Linux boot is B19 |
+| Browser UMPIRE demo | <https://arm-rs.livive.net/> — real ARM ELF on the Rust CPU in wasm32 |
 | Reproducible gate | CI on push; `make ci-local`; 18/20 mutation kill |
 | UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |
 | Legacy browser demo | Historical; browser 9P/save-restore depend on the removed Chrome File System API |
@@ -164,12 +168,17 @@ misc/rust9p.js           Node HostFs + Rust9p adapter
 misc/umpire-*.c          freestanding ARM UMPIRE clients
 rust/arm9p/              Rust no_std 9P engine
 rust/arm9p-wasm/         wasm C ABI bridge
+rust/arm-core/           no_std A32 CPU core
+rust/arm-wasm/           wasm32 machine: CPU + ELF loader + syscall shim
+rust/arm-run/            ELF loader + bare-metal runner
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
+web/                     browser hypervisor + Pages site (arm-rs.livive.net)
 eval.sh, eval/           automated eval suite
 eval/payloads/           static ARM payload corpus + Docker toolchain
 eval/payload_diff.py     qemu-arm differential runner
 Makefile                 reproducible scenario targets
 run-9p.sh                boot with ./share exported to /v9fs
+.github/workflows/       CI and Pages deploy
 vendor/                  research submodules (umpire, llw, wasm-fb, ...)
 docs/                    architecture, status, backlog, research, decisions
 HANDOFF.md               "last day" handoff for the next agent
@@ -200,4 +209,4 @@ documentation work follows the same dual-license spirit; see the individual
 crates and `LICENSE` terms.
 
 Upstream project: <https://github.com/ozaki-r/arm-js>
-Fork maintained at: <https://github.com/jpeckenpaugh/arm-js>
+Fork maintained at: <https://github.com/jpeckenpaugh/arm-rs-livive-net>

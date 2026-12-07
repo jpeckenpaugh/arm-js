@@ -110,6 +110,16 @@ micro-programs, and compares against the JS core per step.
 The Linux boot target is `rust/arm-run` + `arm-devs` (PL011, GIC, SP804,
 sysregs) after B17/B18. See `docs/sprints/2026-12-06-rust-boot-sow.md`.
 
+## Browser machine
+
+`rust/arm-wasm` is the same bare-metal machine for `wasm32-unknown-unknown`: a
+static 4 MiB bus, ELF32 loader, and `read`/`write`/`exit_group` shim over
+`arm-core`. `web/hypervisor.js` loads the real ARM `umpire-play` ELF, moves
+stdin/stdout, and schedules bounded CPU slices; it contains no game rules. The
+site is deployed from `web/` to <https://arm-rs.livive.net/> by
+`.github/workflows/pages.yml`; `make web` rebuilds the module and assets, and
+`make web-check` runs the headless transcript.
+
 ## Virtio detail that matters
 
 Linux's 9p virtio client uses zero-copy scatter/gather in both directions:

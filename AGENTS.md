@@ -15,12 +15,14 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - UMPIRE JSONL/menu guest clients,
 - a Rust CPU core (`rust/arm-core`) that runs UMPIRE bare-metal, with a JS
   differential oracle and a Linux-boot plan (B17–B20),
+- a wasm32 browser machine (`rust/arm-wasm`) that runs the real ARM UMPIRE ELF
+  on the Rust CPU, published at <https://arm-rs.livive.net/>,
 - an automated eval suite, a root `Makefile` of reproducible scenarios, and
   GitHub Actions CI with pinned toolchains and mutation/determinism controls.
 
 Base upstream: `5afce12`. Local work is committed on `main` and pushed to
-`origin` (`jpeckenpaugh/arm-js`). Work described here spans **2026-12-05** and
-**2026-12-06**.
+`origin` (`jpeckenpaugh/arm-rs-livive-net`). Work described here spans
+**2026-12-05** and **2026-12-06**.
 
 ## Read first
 
@@ -66,6 +68,10 @@ make arm-run-check
 # Play UMPIRE on the Rust CPU (bare-metal) and diff vs qemu-arm
 make umpire-core
 make umpire-core-check
+
+# Build/check the wasm32 browser machine (Rust CPU in the browser)
+make web
+make web-check
 
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js
@@ -147,6 +153,7 @@ scripts/umpire_core_diff.py  bare-metal UMPIRE vs qemu-arm
 rust/arm9p/              no_std 9P2000.u protocol engine (11 protocol tests)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
 rust/arm-core/           no_std A32 CPU/Bus/Trap/Host skeleton
+rust/arm-wasm/           wasm32 machine: arm-core + ELF loader + syscall shim
 rust/arm-cli/            micro-program trace driver
 rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
@@ -157,7 +164,9 @@ eval/payloads/           static ARM corpus + Docker toolchain
 eval/payload_diff.py     qemu-arm differential runner
 Makefile                 reproducible scenario targets (make help)
 run-9p.sh                boot with ./share exported as /v9fs
+web/                     browser hypervisor + Pages site (arm-rs.livive.net)
 .github/workflows/ci.yml fast + boot + external CI lanes
+.github/workflows/pages.yml  build/test/deploy the wasm site
 vendor/                  research submodules (umpire, llw, wasm-fb, ...)
 docs/                    durable architecture/status/issues/decisions/results
   reviews/               third-party review set + synthesis
