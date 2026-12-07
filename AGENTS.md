@@ -19,7 +19,7 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
   on the Rust CPU, published at <https://arm-rs.livive.net/>,
 - a two-player referee (`rust/game-core`, `rust/referee-cli`) with UMPIRE 2P
   and Checkers 2P over TCP or a shared folder, plus an ARM appliance menu
-  (`rust/game-guest`) that boots into UMPIRE 1P/2P and Checkers,
+  (`rust/game-guest`) that boots into UMPIRE 1P/2P, Checkers, and Theseus,
 - an automated eval suite, a root `Makefile` of reproducible scenarios, and
   GitHub Actions CI with pinned toolchains and mutation/determinism controls.
 

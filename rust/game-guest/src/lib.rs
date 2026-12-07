@@ -1,10 +1,10 @@
 //! Freestanding ARM text menu for the arm-rs game appliance.
 //!
 //! This is the `no_std` guest side of WP5. It is a thin terminal adapter over
-//! `game-core` (UMPIRE 2P, Checkers 2P) and `umpire-core` (UMPIRE 1P vs the
-//! deterministic AI). It owns no rules: every move is validated and resolved by
-//! the libraries. The adapter only turns their events and snapshots into
-//! human-facing game-client prose.
+//! `game-core` (UMPIRE 2P, Checkers 2P, Theseus 1P) and `umpire-core` (UMPIRE
+//! 1P vs the deterministic AI). It owns no rules: every move is validated and
+//! resolved by the libraries. The adapter only turns their events and snapshots
+//! into human-facing game-client prose.
 //!
 //! I/O is three raw Linux syscalls supplied by `misc/game-app.c`:
 //! `guest_read(fd=0)`, `guest_write(fd=1)`, and `guest_exit`. Input is
@@ -17,6 +17,7 @@
 //! 1) Rock, Paper, Scissors (UMPIRE) — 1 player vs computer
 //! 2) Rock, Paper, Scissors (UMPIRE) — 2 players, same keyboard
 //! 3) Checkers — 2 players, same keyboard
+//! 4) Theseus — maze mouse
 //! Q) Quit
 //! ```
 //!
@@ -31,7 +32,8 @@ use game_core::checkers_sm::{
     RED_MAN,
 };
 use game_core::{
-    ActionId, ActionInstance, ActionSet, CheckersGame, EventSink, Game, GamePhase, UmpireGame,
+    ActionId, ActionInstance, ActionSet, CheckersGame, EventSink, Game, GamePhase, TheseusGame,
+    UmpireGame,
 };
 use umpire_core::{Authority, Event, Intent, Move, Outcome, Phase};
 
@@ -428,9 +430,10 @@ fn run_umpire_2p() {
 
 fn menu_actions() -> ActionSet {
     let mut set = ActionSet::new();
-    push_action(&mut set, ActionId::SelectGame, "1", "1P UMPIRE");
-    push_action(&mut set, ActionId::SelectGame, "2", "2P UMPIRE");
-    push_action(&mut set, ActionId::SelectGame, "3", "Checkers");
+    push_action(&mut set, ActionId::SelectGame, "1", "Rock, Paper, Scissors — 1P");
+    push_action(&mut set, ActionId::SelectGame, "2", "Rock, Paper, Scissors — 2P");
+    push_action(&mut set, ActionId::SelectGame, "3", "Checkers — 2P");
+    push_action(&mut set, ActionId::SelectGame, "4", "Theseus — maze mouse");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -447,7 +450,7 @@ fn print_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-3 or Q): ");
+    write_text("\n  Choose a game (1-4 or Q): ");
 }
 
 /// `#[no_mangle] game_app_main` — the C `_start` calls this and exits with the
@@ -467,8 +470,9 @@ pub extern "C" fn game_app_main() -> i32 {
             Some(b'1') => run_umpire_1p(),
             Some(b'2') => run_umpire_2p(),
             Some(b'3') => run_checkers_2p(),
+            Some(b'4') => run_theseus(),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1, 2, 3, or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1, 2, 3, 4, or Q.\n"),
             None => {}
         }
     }
@@ -920,6 +924,116 @@ fn run_checkers_2p() {
                 notice = Some(
                     "  That move isn't legal. Choose a numbered move, 'moves', 'help', or 'q'.\n",
                 );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Theseus 1P (game-core)
+// ---------------------------------------------------------------------------
+
+fn print_theseus_intro() {
+    print_frame("Theseus — maze mouse");
+    write_text(
+        "  Guide Shannon's mouse (@) to the goal (G) at (4,4).\n  Bumping a wall is safe: the mouse stays put and the relay memory turns.\n  Keys: [N]orth  [E]ast  [S]outh  [W]est  [H]elp  [Q] Menu\n",
+    );
+}
+
+fn run_theseus() {
+    let mut game = TheseusGame::new();
+    game.reset(42);
+
+    let mut line = [0u8; LINE_CAP + 1];
+    let mut view_buf = [0u8; 2048];
+    let mut event_buf = [0u8; 256];
+    let mut announced = false;
+    let mut first = true;
+    let mut notice: Option<&'static str> = None;
+
+    loop {
+        let over = game.phase() == GamePhase::Over;
+
+        let mut set = ActionSet::new();
+        game.actions(0, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_theseus_intro();
+            first = false;
+        }
+
+        {
+            let mut sink = EventSink::new(&mut view_buf);
+            game.view(0, &mut sink);
+            write_text(sink.as_str());
+        }
+
+        if over {
+            if !announced {
+                print(format_args!(
+                    "\n  Solved!  Hash 0x{:016x}\n",
+                    game.hash()
+                ));
+                announced = true;
+            }
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
+            let Some(len) = read_line(&mut line) else {
+                return;
+            };
+            let Some(command) = first_token(&line[..len]) else {
+                continue;
+            };
+            if command == b'q' || command == b'Q' {
+                return;
+            }
+            if command == b'n' || command == b'N' {
+                game.reset(42);
+                announced = false;
+                first = true;
+                notice = None;
+                continue;
+            }
+            write_text("\n  Please enter N (new match) or Q (menu).\n");
+            continue;
+        }
+
+        if let Some(text) = notice.take() {
+            write_text(text);
+        }
+        write_text("  Move ");
+        write_action_hints(&set);
+        write_text(" > ");
+
+        let Some(len) = read_line(&mut line) else {
+            return;
+        };
+        let Some(command) = first_token(&line[..len]) else {
+            continue;
+        };
+        if command == b'q' || command == b'Q' {
+            return;
+        }
+        if is_help(&line[..len]) {
+            notice = Some(
+                "  Guide @ to G at (4,4). A bump is a valid move: you stay put.\n  Keys: N/north, E/east, S/south, W/west, H/help, Q/menu.\n",
+            );
+            continue;
+        }
+
+        let result = {
+            let mut sink = EventSink::new(&mut event_buf);
+            game.submit(0, &line[..len], &mut sink)
+        };
+        match result {
+            Ok(()) => {
+                notice = None;
+            }
+            Err(_) => {
+                notice = Some("  That isn't a direction. Use N, E, S, W, H, or Q.\n");
             }
         }
     }

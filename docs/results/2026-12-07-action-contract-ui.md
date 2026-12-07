@@ -53,7 +53,7 @@ text remains the same.
 ### Browser UI
 
 - The static button row is gone. `#actions` is rebuilt from the latest manifest.
-- Menu: 1P UMPIRE, 2P UMPIRE, Checkers, Quit.
+- Menu: Rock, Paper, Scissors — 1P, Rock, Paper, Scissors — 2P, Checkers — 2P, Theseus — maze mouse, Quit.
 - 1P/2P: Rock, Paper, Scissors, Help, Menu.
 - Checkers: numbered legal-move buttons plus Moves/Help/Menu.
 - Match over: New match, Menu.
@@ -78,7 +78,7 @@ text remains the same.
 Raw manifests observed:
 
 ```text
-1|1P UMPIRE;2|2P UMPIRE;3|Checkers;q|Quit
+1|Rock, Paper, Scissors — 1P;2|Rock, Paper, Scissors — 2P;3|Checkers — 2P;4|Theseus — maze mouse;q|Quit
 r|Rock;p|Paper;s|Scissors;h|Help;q|Menu
 1|a3–b4;2|c3–b4;3|c3–d4;4|e3–d4;5|e3–f4;6|g3–f4;7|g3–h4;moves|Moves;help|Help;q|Menu
 n|New match;q|Menu

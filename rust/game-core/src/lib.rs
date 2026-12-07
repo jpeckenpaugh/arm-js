@@ -15,6 +15,8 @@
 //! - [`umpire`] — the first game: simultaneous two-player Rock/Paper/Scissors.
 //! - [`checkers`] — alternating two-player English Draughts over the vendored
 //!   [`checkers_sm`] rules engine.
+//! - [`theseus`] — single-player Theseus maze over the vendored [`theseus_sm`]
+//!   machine.
 //! - [`registry`] — compile-time game selection (no dynamic loading).
 //!
 //! Hidden information is the game's responsibility. The referee only routes
@@ -33,6 +35,8 @@ pub mod game;
 pub mod referee;
 pub mod registry;
 mod text;
+pub mod theseus;
+pub mod theseus_sm;
 pub mod umpire;
 
 pub use action::{
@@ -45,4 +49,5 @@ pub use event::{EventBatch, EventSink, MatchLog};
 pub use game::Game;
 pub use referee::{Config, Referee, RefereePhase, SeatState};
 pub use registry::{GameKind, RefereeKind};
+pub use theseus::{TheseusGame, CONTRACT as THESEUS_CONTRACT};
 pub use umpire::{UmpireGame, CONTRACT as UMPIRE_CONTRACT, ROUNDS as UMPIRE_ROUNDS};

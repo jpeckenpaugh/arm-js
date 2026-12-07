@@ -10,6 +10,7 @@ use crate::contract::{Contract, GamePhase, Reject};
 use crate::event::{EventBatch, EventSink};
 use crate::game::Game;
 use crate::referee::{Config, Referee, RefereePhase, SeatState};
+use crate::theseus::TheseusGame;
 use crate::umpire::UmpireGame;
 
 /// The set of games this build can construct.
@@ -17,6 +18,7 @@ use crate::umpire::UmpireGame;
 pub enum GameKind {
     Umpire(UmpireGame),
     Checkers(CheckersGame),
+    Theseus(TheseusGame),
 }
 
 impl GameKind {
@@ -26,6 +28,7 @@ impl GameKind {
         match name {
             "umpire" => Some(GameKind::Umpire(UmpireGame::new())),
             "checkers" => Some(GameKind::Checkers(CheckersGame::new())),
+            "theseus" => Some(GameKind::Theseus(TheseusGame::new())),
             _ => None,
         }
     }
@@ -34,6 +37,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.contract(),
             GameKind::Checkers(game) => game.contract(),
+            GameKind::Theseus(game) => game.contract(),
         }
     }
 
@@ -41,6 +45,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.reset(seed),
             GameKind::Checkers(game) => game.reset(seed),
+            GameKind::Theseus(game) => game.reset(seed),
         }
     }
 
@@ -48,6 +53,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.can_submit(seat),
             GameKind::Checkers(game) => game.can_submit(seat),
+            GameKind::Theseus(game) => game.can_submit(seat),
         }
     }
 
@@ -55,6 +61,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.submit(seat, line, out),
             GameKind::Checkers(game) => game.submit(seat, line, out),
+            GameKind::Theseus(game) => game.submit(seat, line, out),
         }
     }
 
@@ -62,6 +69,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.view(seat, out),
             GameKind::Checkers(game) => game.view(seat, out),
+            GameKind::Theseus(game) => game.view(seat, out),
         }
     }
 
@@ -70,6 +78,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.actions(seat, out),
             GameKind::Checkers(game) => game.actions(seat, out),
+            GameKind::Theseus(game) => game.actions(seat, out),
         }
     }
 
@@ -77,6 +86,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.hash(),
             GameKind::Checkers(game) => game.hash(),
+            GameKind::Theseus(game) => game.hash(),
         }
     }
 
@@ -84,6 +94,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.phase(),
             GameKind::Checkers(game) => game.phase(),
+            GameKind::Theseus(game) => game.phase(),
         }
     }
 
@@ -91,6 +102,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.winner(),
             GameKind::Checkers(game) => game.winner(),
+            GameKind::Theseus(game) => game.winner(),
         }
     }
 
@@ -98,6 +110,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.snapshot(out),
             GameKind::Checkers(game) => game.snapshot(out),
+            GameKind::Theseus(game) => game.snapshot(out),
         }
     }
 
@@ -105,6 +118,7 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.restore(bytes),
             GameKind::Checkers(game) => game.restore(bytes),
+            GameKind::Theseus(game) => game.restore(bytes),
         }
     }
 }
@@ -114,6 +128,7 @@ impl GameKind {
 pub enum RefereeKind {
     Umpire(Referee<UmpireGame>),
     Checkers(Referee<CheckersGame>),
+    Theseus(Referee<TheseusGame>),
 }
 
 impl RefereeKind {
@@ -126,6 +141,10 @@ impl RefereeKind {
                 config,
                 CheckersGame::new(),
             ))),
+            "theseus" => Some(RefereeKind::Theseus(Referee::new(
+                config,
+                TheseusGame::new(),
+            ))),
             _ => None,
         }
     }
@@ -134,6 +153,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.contract(),
             RefereeKind::Checkers(referee) => referee.contract(),
+            RefereeKind::Theseus(referee) => referee.contract(),
         }
     }
 
@@ -141,6 +161,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Checkers(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::Theseus(referee) => referee.join(seat, contract_fp, name),
         }
     }
 
@@ -148,6 +169,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.rename(seat, name),
             RefereeKind::Checkers(referee) => referee.rename(seat, name),
+            RefereeKind::Theseus(referee) => referee.rename(seat, name),
         }
     }
 
@@ -155,6 +177,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.submit(seat, line),
             RefereeKind::Checkers(referee) => referee.submit(seat, line),
+            RefereeKind::Theseus(referee) => referee.submit(seat, line),
         }
     }
 
@@ -162,6 +185,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.view(seat),
             RefereeKind::Checkers(referee) => referee.view(seat),
+            RefereeKind::Theseus(referee) => referee.view(seat),
         }
     }
 
@@ -169,6 +193,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.hash(),
             RefereeKind::Checkers(referee) => referee.hash(),
+            RefereeKind::Theseus(referee) => referee.hash(),
         }
     }
 
@@ -176,6 +201,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.log_hash(),
             RefereeKind::Checkers(referee) => referee.log_hash(),
+            RefereeKind::Theseus(referee) => referee.log_hash(),
         }
     }
 
@@ -183,6 +209,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.winner(),
             RefereeKind::Checkers(referee) => referee.winner(),
+            RefereeKind::Theseus(referee) => referee.winner(),
         }
     }
 
@@ -190,6 +217,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.phase(),
             RefereeKind::Checkers(referee) => referee.phase(),
+            RefereeKind::Theseus(referee) => referee.phase(),
         }
     }
 
@@ -197,6 +225,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.transcript(),
             RefereeKind::Checkers(referee) => referee.transcript(),
+            RefereeKind::Theseus(referee) => referee.transcript(),
         }
     }
 
@@ -204,6 +233,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.seat(seat),
             RefereeKind::Checkers(referee) => referee.seat(seat),
+            RefereeKind::Theseus(referee) => referee.seat(seat),
         }
     }
 
@@ -211,6 +241,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.seat_count(),
             RefereeKind::Checkers(referee) => referee.seat_count(),
+            RefereeKind::Theseus(referee) => referee.seat_count(),
         }
     }
 
@@ -218,6 +249,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.config(),
             RefereeKind::Checkers(referee) => referee.config(),
+            RefereeKind::Theseus(referee) => referee.config(),
         }
     }
 
@@ -225,6 +257,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.snapshot(out),
             RefereeKind::Checkers(referee) => referee.snapshot(out),
+            RefereeKind::Theseus(referee) => referee.snapshot(out),
         }
     }
 
@@ -232,6 +265,7 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.restore(bytes),
             RefereeKind::Checkers(referee) => referee.restore(bytes),
+            RefereeKind::Theseus(referee) => referee.restore(bytes),
         }
     }
 }
@@ -244,10 +278,36 @@ mod tests {
     fn selects_by_name_and_rejects_unknown() {
         assert!(GameKind::new("umpire").is_some());
         assert!(GameKind::new("checkers").is_some());
+        assert!(GameKind::new("theseus").is_some());
         assert!(GameKind::new("nope").is_none());
         assert!(RefereeKind::new("umpire", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("checkers", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("theseus", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("nope", Config::new(1, 2)).is_none());
+
+        let mut game = GameKind::new("theseus").unwrap();
+        assert_eq!(game.contract().game, "theseus");
+        assert_eq!(game.contract().seats, 1);
+        assert_eq!(game.phase(), GamePhase::Waiting);
+        game.reset(42);
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+    }
+
+    #[test]
+    fn referee_kind_hosts_one_seat_theseus() {
+        let referee = RefereeKind::new("theseus", Config::new(5, 42)).unwrap();
+        assert_eq!(referee.contract().game, "theseus");
+        assert_eq!(referee.contract().seats, 1);
+        assert_eq!(referee.seat_count(), 1);
+        assert_eq!(referee.phase(), RefereePhase::Lobby);
+
+        // The appliance drives TheseusGame directly; a referee would need a
+        // one-seat lifecycle, which is out of scope for this port.
+        let mut referee = referee;
+        let fp = referee.contract().fingerprint();
+        assert_eq!(referee.join(1, fp, "extra"), Err(Reject::WrongSeat));
     }
 
     #[test]

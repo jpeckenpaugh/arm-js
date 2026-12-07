@@ -8,8 +8,9 @@
 //   node scripts/game-app-check.mjs [--wasm PATH] [--elf PATH] [--input TEXT]
 //
 // Default transcript: UMPIRE 1P (seed 42, R/P/S/R/P) -> menu -> Checkers 2P
-// (legal opening 20 16 / 8 12) -> menu -> quit. Exits 0 only if the guest ran
-// to exit_group(0), printed both game names, and reached the UMPIRE hash.
+// (legal opening 20 16 / 8 12) -> menu -> Theseus 1P (bump N, step E) -> menu
+// -> quit. Exits 0 only if the guest ran to exit_group(0), printed all three
+// game names, and reached the UMPIRE hash.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -29,6 +30,10 @@ const DEFAULT_INPUT = [
   "20 16",
   "8 12",
   "q", // back to menu
+  "4", // Theseus 1P
+  "n", // bump the north wall
+  "e", // step east
+  "q", // back to menu
   "q", // quit
 ].join("\n") + "\n";
 
@@ -43,7 +48,7 @@ const DEFAULTS = {
 
 const EXPECT = {
   exit: 0,
-  strings: ["UMPIRE", "Checkers", "0x48f2082f6ae60e09"],
+  strings: ["Rock, Paper, Scissors", "Checkers", "Theseus", "0x48f2082f6ae60e09"],
 };
 
 function parseArgs(argv) {

@@ -172,7 +172,8 @@ impl<G: Game> Referee<G> {
         slot.occupied = true;
         slot.set_name(name);
 
-        if self.seats.iter().all(|seat| seat.occupied) {
+        let required = usize::from(self.seat_count()).min(self.seats.len());
+        if self.seats[..required].iter().all(|seat| seat.occupied) {
             self.phase = RefereePhase::Active;
             self.game.reset(self.config.seed);
         }

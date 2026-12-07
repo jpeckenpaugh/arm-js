@@ -78,7 +78,8 @@ Upstream links:
 | Browser UMPIRE demo | <https://arm-rs.livive.net/> — real ARM ELF on the Rust CPU in wasm32 |
 | Two-player referee | Works; UMPIRE 2P + Checkers 2P, one `no_std` authority, TCP or shared folder (`make referee-check`) |
 | State-conditioned actions | Guest publishes valid actions; browser shows only valid buttons, raw input behind debug |
-| ARM appliance menu | Works; one ARM ELF boots to UMPIRE 1P/2P + Checkers, text only (`make game-app-check`) |
+| Theseus | 1P 5×5 maze mouse; 4 directions, text board, menu option 4 |
+| ARM appliance menu | Works; one ARM ELF boots to UMPIRE 1P/2P + Checkers + Theseus, text only (`make game-app-check`) |
 | Reproducible gate | CI on push; `make ci-local`; 18/20 mutation kill |
 | UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |
 | Legacy browser demo | Historical; browser 9P/save-restore depend on the removed Chrome File System API |
