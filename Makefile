@@ -74,7 +74,7 @@ all: check
 check: arm-core-test fast eval cpu-gate
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test arm-run-check
+ci-local: fork-delta arm-core-test arm-run-check web-check
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
 		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
@@ -204,12 +204,14 @@ web:
 	    --release --target wasm32-unknown-unknown
 	cp rust/arm-wasm/target/wasm32-unknown-unknown/release/arm_wasm.wasm \
 	    web/arm-machine.wasm
-	@if [ ! -f share/umpire-play ]; then \
-		echo "web: share/umpire-play is missing"; \
-		echo "  build it first with: make umpire"; \
+	@if [ -f share/umpire-play ]; then \
+		cp share/umpire-play web/umpire-play.elf; \
+	elif [ -f web/umpire-play.elf ]; then \
+		echo "web: using committed web/umpire-play.elf"; \
+	else \
+		echo "web: no UMPIRE ELF (run: make umpire)"; \
 		exit 1; \
 	fi
-	cp share/umpire-play web/umpire-play.elf
 
 web-check: web
 	node scripts/arm-wasm-check.mjs \
