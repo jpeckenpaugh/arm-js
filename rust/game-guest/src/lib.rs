@@ -2,9 +2,10 @@
 //!
 //! This is the `no_std` guest side of WP5. It is a thin terminal adapter over
 //! `game-core` (UMPIRE 2P, Checkers 2P, Theseus, Lokarta, Chess, Minesweeper,
-//! Colour Cube) and `umpire-core` (UMPIRE 1P vs the deterministic AI). It owns
-//! no rules: every move is validated and resolved by the libraries. The adapter
-//! only turns their events and snapshots into human-facing game-client prose.
+//! Colour Cube, Byte-Y-Mice) and `umpire-core` (UMPIRE 1P vs the deterministic
+//! AI). It owns no rules: every move is validated and resolved by the libraries.
+//! The adapter only turns their events and snapshots into human-facing
+//! game-client prose.
 //!
 //! I/O is three raw Linux syscalls supplied by `misc/game-app.c`:
 //! `guest_read(fd=0)`, `guest_write(fd=1)`, and `guest_exit`. Input is
@@ -21,6 +22,7 @@
 //! 5) Chess                   -> 1P vs computer / 2P hot-seat
 //! 6) Minesweeper             -> 1P classic
 //! 7) Colour Cube             -> 1P puzzle
+//! 8) Byte-Y-Mice             -> 1P maze chase
 //! Q) Quit
 //! ```
 //!
@@ -41,8 +43,8 @@ use game_core::checkers_sm::{
     RED_MAN,
 };
 use game_core::{
-    ActionId, ActionInstance, ActionSet, CheckersGame, ChessGame, ColorCubeGame, EventSink, Game,
-    GamePhase, MinesweeperGame, TextcoreGame, TheseusGame, UmpireGame,
+    ActionId, ActionInstance, ActionSet, ByteYMiceGame, CheckersGame, ChessGame, ColorCubeGame,
+    EventSink, Game, GamePhase, MinesweeperGame, TextcoreGame, TheseusGame, UmpireGame,
 };
 use umpire_core::{Authority, Event, Intent, Move, Outcome, Phase};
 
@@ -514,6 +516,7 @@ enum GameChoice {
     Chess,
     Minesweeper,
     ColourCube,
+    ByteYMice,
 }
 
 const RPS_MODES: &[(&str, &str)] = &[("1", "1P vs computer"), ("2", "2P hot-seat")];
@@ -523,6 +526,7 @@ const THESEUS_MODES: &[(&str, &str)] = &[("1", "1P autopilot puzzle")];
 const LOKARTA_MODES: &[(&str, &str)] = &[("1", "1P story")];
 const MINESWEEPER_MODES: &[(&str, &str)] = &[("1", "1P classic")];
 const COLOUR_CUBE_MODES: &[(&str, &str)] = &[("1", "1P puzzle")];
+const BYTE_Y_MICE_MODES: &[(&str, &str)] = &[("1", "1P maze chase")];
 
 impl GameChoice {
     fn title(self) -> &'static str {
@@ -534,6 +538,7 @@ impl GameChoice {
             Self::Chess => "Chess",
             Self::Minesweeper => "Minesweeper",
             Self::ColourCube => "Colour Cube",
+            Self::ByteYMice => "Byte-Y-Mice",
         }
     }
 
@@ -546,6 +551,7 @@ impl GameChoice {
             Self::Chess => CHESS_MODES,
             Self::Minesweeper => MINESWEEPER_MODES,
             Self::ColourCube => COLOUR_CUBE_MODES,
+            Self::ByteYMice => BYTE_Y_MICE_MODES,
         }
     }
 }
@@ -559,6 +565,7 @@ fn game_menu_actions() -> ActionSet {
     push_action(&mut set, ActionId::SelectGame, "5", "Chess");
     push_action(&mut set, ActionId::SelectGame, "6", "Minesweeper");
     push_action(&mut set, ActionId::SelectGame, "7", "Colour Cube");
+    push_action(&mut set, ActionId::SelectGame, "8", "Byte-Y-Mice");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -575,7 +582,7 @@ fn print_game_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-7 or Q): ");
+    write_text("\n  Choose a game (1-8 or Q): ");
 }
 
 fn mode_actions(choice: GameChoice) -> ActionSet {
@@ -655,6 +662,7 @@ fn run_game_choice(choice: GameChoice) {
         }
         GameChoice::Minesweeper => run_minesweeper(),
         GameChoice::ColourCube => run_colour_cube(),
+        GameChoice::ByteYMice => run_byte_y_mice(),
     }
 }
 
@@ -679,8 +687,9 @@ pub extern "C" fn game_app_main() -> i32 {
             Some(b'5') => run_game_choice(GameChoice::Chess),
             Some(b'6') => run_game_choice(GameChoice::Minesweeper),
             Some(b'7') => run_game_choice(GameChoice::ColourCube),
+            Some(b'8') => run_game_choice(GameChoice::ByteYMice),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1-7 or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1-8 or Q.\n"),
             None => {}
         }
     }
@@ -1553,6 +1562,132 @@ fn run_colour_cube() {
             }
             Err(_) => {
                 notice = Some("  That isn't a face turn. Use U/R/F/D/L/B, 2, or '.\n");
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Byte-Y-Mice 1P maze chase (game-core / vendored bym-core)
+// ---------------------------------------------------------------------------
+
+fn print_byte_y_mice_intro() {
+    print_frame("Byte-Y-Mice — maze chase");
+    write_text(
+        "  Eat every crumb and cheese while avoiding the cats and other creatures.\n  Move: Up/Down/Left/Right · Wait advances one tick · Step repeats your last\n  direction. Jump jumps two cells when you have boot charges. Cheese scares\n  cats; a shield calms dogs; standing still calms owls.\n  H Help   Q Menu\n",
+    );
+}
+
+fn run_byte_y_mice() {
+    let mut game = ByteYMiceGame::new();
+    game.reset(42);
+
+    let mut line = [0u8; LINE_CAP + 1];
+    let mut view_buf = [0u8; 4096];
+    let mut event_buf = [0u8; 512];
+    let mut announced = false;
+    let mut first = true;
+    let mut notice: Option<&'static str> = None;
+
+    loop {
+        let over = game.phase() == GamePhase::Over;
+
+        let mut set = ActionSet::new();
+        game.actions(0, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_byte_y_mice_intro();
+            first = false;
+        }
+
+        {
+            let mut sink = EventSink::new(&mut view_buf);
+            game.view(0, &mut sink);
+            write_text(sink.as_str());
+        }
+
+        if over {
+            if !announced {
+                let result = if game.winner().is_some() {
+                    "Level cleared"
+                } else {
+                    "Caught — game over"
+                };
+                print(format_args!(
+                    "\n  Byte-Y-Mice over — {}.  Score {}.  Hash 0x{:016x}\n",
+                    result,
+                    game.game().score(),
+                    game.hash()
+                ));
+                announced = true;
+            }
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
+            let Some(len) = read_line(&mut line) else {
+                return;
+            };
+            let Some(command) = first_token(&line[..len]) else {
+                continue;
+            };
+            let text = core::str::from_utf8(&line[..len]).unwrap_or("").trim();
+            if command == b'q' || command == b'Q' {
+                return;
+            }
+            if command == b'n' || command == b'N' || text.eq_ignore_ascii_case("new") {
+                game.reset(42);
+                announced = false;
+                first = true;
+                notice = None;
+                continue;
+            }
+            write_text("\n  Please enter N (new maze) or Q (menu).\n");
+            continue;
+        }
+
+        if let Some(text) = notice.take() {
+            write_text(text);
+        }
+        write_text("  Action ");
+        write_action_hints(&set);
+        write_text(" > ");
+
+        let Some(len) = read_line(&mut line) else {
+            return;
+        };
+        let Some(command) = first_token(&line[..len]) else {
+            continue;
+        };
+        if command == b'q' || command == b'Q' {
+            return;
+        }
+        if is_help(&line[..len]) {
+            notice = Some(
+                "  Move with up/down/left/right; wait advances one tick.\n  Step repeats your last direction (the browser can auto-step it).\n  Jump up/down/left/right uses boots. Cheese scares cats, shield calms\n  dogs, and waiting calms owls. H/help, Q/menu.\n",
+            );
+            continue;
+        }
+
+        let (result, event_len) = {
+            let mut sink = EventSink::new(&mut event_buf);
+            let result = game.submit(0, &line[..len], &mut sink);
+            (result, sink.len())
+        };
+        match result {
+            Ok(()) => {
+                notice = None;
+                if event_len > 0 {
+                    let events = core::str::from_utf8(&event_buf[..event_len]).unwrap_or("");
+                    write_text("\n  ");
+                    write_text(events);
+                }
+            }
+            Err(_) => {
+                notice = Some(
+                    "  That isn't a valid action. Use up/down/left/right, wait, step, or jump-<dir>.\n",
+                );
             }
         }
     }

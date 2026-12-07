@@ -69,6 +69,7 @@ pub enum Op {
     Smull,
     Smlal,
     Smulxy,
+    Smlaxy,
     Clz,
     Uxtb,
     Uxth,
@@ -132,6 +133,7 @@ impl Op {
             Op::Smull => "smull",
             Op::Smlal => "smlal",
             Op::Smulxy => "smulxy",
+            Op::Smlaxy => "smlaxy",
             Op::Clz => "clz",
             Op::Uxtb => "uxtb",
             Op::Uxth => "uxth",
@@ -428,6 +430,12 @@ impl Cpu {
                 return Ok(Op::Smulxy);
             }
 
+            // Halfword multiply-accumulate family: bits[27:20] == 0001_0000
+            // and bits[7:4] = 1xy0.  SMLABB/SMLABT/SMLATB/SMLATT.
+            if inst & 0x0ff0_0090 == 0x0100_0080 {
+                return Ok(Op::Smlaxy);
+            }
+
             if inst & 0x10 == 0 {
                 // Data-processing (register): bit4 == 0.
                 let opcode = (inst >> 21) & 0xf;
@@ -615,6 +623,7 @@ impl Cpu {
             Op::Mul | Op::Mla | Op::Mls => self.exec_mul(inst, op),
             Op::Umull | Op::Umlal | Op::Smull | Op::Smlal => self.exec_mul_long(inst, op),
             Op::Smulxy => self.exec_smulxy(inst),
+            Op::Smlaxy => self.exec_smlaxy(inst),
             Op::Clz => {
                 let rd = ((inst >> 12) & 0xf) as usize;
                 let rm = (inst & 0xf) as usize;
@@ -789,6 +798,26 @@ impl Cpu {
         };
         let result = half(m, x).wrapping_mul(half(s, y)) as u32;
         self.regs[rd] = result;
+    }
+
+    fn exec_smlaxy(&mut self, inst: u32) {
+        let rd = ((inst >> 16) & 0xf) as usize;
+        let rm = ((inst >> 12) & 0xf) as usize;
+        let rs = ((inst >> 8) & 0xf) as usize;
+        let rn = (inst & 0xf) as usize;
+        let x = (inst >> 6) & 1 != 0;
+        let y = (inst >> 5) & 1 != 0;
+        let n = self.read_reg(rn);
+        let s = self.read_reg(rs);
+        let half = |v: u32, top: bool| -> i32 {
+            if top {
+                (v >> 16) as u16 as i16 as i32
+            } else {
+                v as u16 as i16 as i32
+            }
+        };
+        let product = half(n, x).wrapping_mul(half(s, y));
+        self.regs[rd] = product.wrapping_add(self.read_reg(rm) as i32) as u32;
     }
 
     fn exec_extend(&mut self, inst: u32, op: Op) {
@@ -1414,6 +1443,31 @@ mod tests {
             0x13,
         );
         assert_eq!(cpu.regs[4], 15);
+    }
+
+    #[test]
+    fn smlabb_accumulates_bottom_halves() {
+        // SMLABB r0, r0, r3, r4 with r0=5, r3=7, r4=3 -> 5*7 + 3 = 38
+        let (cpu, _) = run(
+            &[0xe100_4380],
+            1,
+            &[(0, 5), (3, 7), (4, 3)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[0], 38);
+    }
+
+    #[test]
+    fn smlabt_uses_top_half_of_the_first_operand() {
+        // SMLABT r4, r5, r6, r7 with r5=0x0002_0003,
+        // r6=4, r7=5 -> 2*4 + 5 = 13
+        let (cpu, _) = run(
+            &[0xe104_76c5],
+            1,
+            &[(5, 0x0002_0003), (6, 4), (7, 5)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[4], 13);
     }
 
     #[test]

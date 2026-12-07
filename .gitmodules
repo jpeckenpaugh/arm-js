@@ -19,3 +19,6 @@
 [submodule "vendor/umpire-livive-net"]
 	path = vendor/umpire-livive-net
 	url = git@github.com:jpeckenpaugh/umpire-livive-net.git
+[submodule "vendor/bym-livive-net"]
+	path = vendor/bym-livive-net
+	url = git@github.com:jpeckenpaugh/bym-livive-net.git

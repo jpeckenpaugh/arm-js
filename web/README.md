@@ -16,6 +16,7 @@ where a game has more than one:
 5) Chess                    -> 1P vs computer / 2P hot-seat
 6) Minesweeper              -> 1P classic
 7) Colour Cube              -> 1P puzzle
+8) Byte-Y-Mice              -> 1P maze chase
 q) quit
 ```
 
@@ -39,6 +40,11 @@ Chess uses piece-first buttons: select a from-square, then a destination.
 Chess 1P lets the guest's deterministic search answer as Black. Minesweeper is
 a cursor board with Reveal/Flag; Colour Cube is a seeded 25-turn scramble with
 18 face turns.
+
+Byte-Y-Mice is the vendored deterministic maze-chase core: eat crumbs, use
+cheese/shield/speed/boots, and avoid or befriend the cats and other creatures.
+**Step** repeats the last direction and can be host-paced by the browser's
+existing auto-step loop; any direction button stops the auto-step.
 
 ## Build
 

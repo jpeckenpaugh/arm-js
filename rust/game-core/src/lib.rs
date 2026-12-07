@@ -19,6 +19,8 @@
 //!   [`checkers_sm`] rules engine.
 //! - [`chess`] — alternating two-player Chess over the vendored [`chess_sm`]
 //!   rules engine, with a piece-first action projection and a 1P AI step.
+//! - [`byte_y_mice`] — single-player Byte-Y-Mice maze-chase over the vendored
+//!   [`bym_core`] engine.
 //! - [`minesweeper`] — single-player Minesweeper with a cursor UI over the
 //!   vendored [`mine_sm`] engine.
 //! - [`color_cube`] — single-player Colour Cube over the vendored
@@ -40,6 +42,7 @@
 extern crate alloc;
 
 pub mod action;
+pub mod byte_y_mice;
 pub mod checkers;
 pub mod checkers_sm;
 pub mod chess;
@@ -63,6 +66,7 @@ pub use action::{
     ActionId, ActionInstance, ActionSet, ActionSpec, ControlKind, ACTION_CAP, ACTION_LABEL_CAP,
     ACTION_TOKEN_CAP,
 };
+pub use byte_y_mice::{ByteYMiceGame, CONTRACT as BYTE_Y_MICE_CONTRACT};
 pub use checkers::{CheckersGame, CONTRACT as CHECKERS_CONTRACT};
 pub use chess::{ChessGame, CONTRACT as CHESS_CONTRACT};
 pub use color_cube::{ColorCubeGame, CONTRACT as COLOR_CUBE_CONTRACT};

@@ -5,6 +5,7 @@
 //! match arm per layer; there is no registration side effect.
 
 use crate::action::ActionSet;
+use crate::byte_y_mice::ByteYMiceGame;
 use crate::checkers::CheckersGame;
 use crate::chess::ChessGame;
 use crate::color_cube::ColorCubeGame;
@@ -27,6 +28,7 @@ pub enum GameKind {
     Lokarta(TextcoreGame),
     Minesweeper(MinesweeperGame),
     ColorCube(ColorCubeGame),
+    ByteYMice(ByteYMiceGame),
 }
 
 impl GameKind {
@@ -41,6 +43,7 @@ impl GameKind {
             "lokarta" => Some(GameKind::Lokarta(TextcoreGame::new())),
             "minesweeper" => Some(GameKind::Minesweeper(MinesweeperGame::new())),
             "colour-cube" => Some(GameKind::ColorCube(ColorCubeGame::new())),
+            "byte-y-mice" => Some(GameKind::ByteYMice(ByteYMiceGame::new())),
             _ => None,
         }
     }
@@ -54,6 +57,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.contract(),
             GameKind::Minesweeper(game) => game.contract(),
             GameKind::ColorCube(game) => game.contract(),
+            GameKind::ByteYMice(game) => game.contract(),
         }
     }
 
@@ -66,6 +70,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.reset(seed),
             GameKind::Minesweeper(game) => game.reset(seed),
             GameKind::ColorCube(game) => game.reset(seed),
+            GameKind::ByteYMice(game) => game.reset(seed),
         }
     }
 
@@ -78,6 +83,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.can_submit(seat),
             GameKind::Minesweeper(game) => game.can_submit(seat),
             GameKind::ColorCube(game) => game.can_submit(seat),
+            GameKind::ByteYMice(game) => game.can_submit(seat),
         }
     }
 
@@ -90,6 +96,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.submit(seat, line, out),
             GameKind::Minesweeper(game) => game.submit(seat, line, out),
             GameKind::ColorCube(game) => game.submit(seat, line, out),
+            GameKind::ByteYMice(game) => game.submit(seat, line, out),
         }
     }
 
@@ -102,6 +109,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.view(seat, out),
             GameKind::Minesweeper(game) => game.view(seat, out),
             GameKind::ColorCube(game) => game.view(seat, out),
+            GameKind::ByteYMice(game) => game.view(seat, out),
         }
     }
 
@@ -115,6 +123,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.actions(seat, out),
             GameKind::Minesweeper(game) => game.actions(seat, out),
             GameKind::ColorCube(game) => game.actions(seat, out),
+            GameKind::ByteYMice(game) => game.actions(seat, out),
         }
     }
 
@@ -127,6 +136,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.hash(),
             GameKind::Minesweeper(game) => game.hash(),
             GameKind::ColorCube(game) => game.hash(),
+            GameKind::ByteYMice(game) => game.hash(),
         }
     }
 
@@ -139,6 +149,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.phase(),
             GameKind::Minesweeper(game) => game.phase(),
             GameKind::ColorCube(game) => game.phase(),
+            GameKind::ByteYMice(game) => game.phase(),
         }
     }
 
@@ -151,6 +162,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.winner(),
             GameKind::Minesweeper(game) => game.winner(),
             GameKind::ColorCube(game) => game.winner(),
+            GameKind::ByteYMice(game) => game.winner(),
         }
     }
 
@@ -163,6 +175,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.snapshot(out),
             GameKind::Minesweeper(game) => game.snapshot(out),
             GameKind::ColorCube(game) => game.snapshot(out),
+            GameKind::ByteYMice(game) => game.snapshot(out),
         }
     }
 
@@ -175,6 +188,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.restore(bytes),
             GameKind::Minesweeper(game) => game.restore(bytes),
             GameKind::ColorCube(game) => game.restore(bytes),
+            GameKind::ByteYMice(game) => game.restore(bytes),
         }
     }
 }
@@ -189,6 +203,7 @@ pub enum RefereeKind {
     Lokarta(Referee<TextcoreGame>),
     Minesweeper(Referee<MinesweeperGame>),
     ColorCube(Referee<ColorCubeGame>),
+    ByteYMice(Referee<ByteYMiceGame>),
 }
 
 impl RefereeKind {
@@ -218,6 +233,10 @@ impl RefereeKind {
                 config,
                 ColorCubeGame::new(),
             ))),
+            "byte-y-mice" => Some(RefereeKind::ByteYMice(Referee::new(
+                config,
+                ByteYMiceGame::new(),
+            ))),
             _ => None,
         }
     }
@@ -231,6 +250,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.contract(),
             RefereeKind::Minesweeper(referee) => referee.contract(),
             RefereeKind::ColorCube(referee) => referee.contract(),
+            RefereeKind::ByteYMice(referee) => referee.contract(),
         }
     }
 
@@ -243,6 +263,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Minesweeper(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::ColorCube(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::ByteYMice(referee) => referee.join(seat, contract_fp, name),
         }
     }
 
@@ -255,6 +276,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.rename(seat, name),
             RefereeKind::Minesweeper(referee) => referee.rename(seat, name),
             RefereeKind::ColorCube(referee) => referee.rename(seat, name),
+            RefereeKind::ByteYMice(referee) => referee.rename(seat, name),
         }
     }
 
@@ -267,6 +289,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.submit(seat, line),
             RefereeKind::Minesweeper(referee) => referee.submit(seat, line),
             RefereeKind::ColorCube(referee) => referee.submit(seat, line),
+            RefereeKind::ByteYMice(referee) => referee.submit(seat, line),
         }
     }
 
@@ -279,6 +302,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.view(seat),
             RefereeKind::Minesweeper(referee) => referee.view(seat),
             RefereeKind::ColorCube(referee) => referee.view(seat),
+            RefereeKind::ByteYMice(referee) => referee.view(seat),
         }
     }
 
@@ -291,6 +315,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.hash(),
             RefereeKind::Minesweeper(referee) => referee.hash(),
             RefereeKind::ColorCube(referee) => referee.hash(),
+            RefereeKind::ByteYMice(referee) => referee.hash(),
         }
     }
 
@@ -303,6 +328,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.log_hash(),
             RefereeKind::Minesweeper(referee) => referee.log_hash(),
             RefereeKind::ColorCube(referee) => referee.log_hash(),
+            RefereeKind::ByteYMice(referee) => referee.log_hash(),
         }
     }
 
@@ -315,6 +341,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.winner(),
             RefereeKind::Minesweeper(referee) => referee.winner(),
             RefereeKind::ColorCube(referee) => referee.winner(),
+            RefereeKind::ByteYMice(referee) => referee.winner(),
         }
     }
 
@@ -327,6 +354,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.phase(),
             RefereeKind::Minesweeper(referee) => referee.phase(),
             RefereeKind::ColorCube(referee) => referee.phase(),
+            RefereeKind::ByteYMice(referee) => referee.phase(),
         }
     }
 
@@ -339,6 +367,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.transcript(),
             RefereeKind::Minesweeper(referee) => referee.transcript(),
             RefereeKind::ColorCube(referee) => referee.transcript(),
+            RefereeKind::ByteYMice(referee) => referee.transcript(),
         }
     }
 
@@ -351,6 +380,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.seat(seat),
             RefereeKind::Minesweeper(referee) => referee.seat(seat),
             RefereeKind::ColorCube(referee) => referee.seat(seat),
+            RefereeKind::ByteYMice(referee) => referee.seat(seat),
         }
     }
 
@@ -363,6 +393,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.seat_count(),
             RefereeKind::Minesweeper(referee) => referee.seat_count(),
             RefereeKind::ColorCube(referee) => referee.seat_count(),
+            RefereeKind::ByteYMice(referee) => referee.seat_count(),
         }
     }
 
@@ -375,6 +406,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.config(),
             RefereeKind::Minesweeper(referee) => referee.config(),
             RefereeKind::ColorCube(referee) => referee.config(),
+            RefereeKind::ByteYMice(referee) => referee.config(),
         }
     }
 
@@ -387,6 +419,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.snapshot(out),
             RefereeKind::Minesweeper(referee) => referee.snapshot(out),
             RefereeKind::ColorCube(referee) => referee.snapshot(out),
+            RefereeKind::ByteYMice(referee) => referee.snapshot(out),
         }
     }
 
@@ -399,6 +432,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.restore(bytes),
             RefereeKind::Minesweeper(referee) => referee.restore(bytes),
             RefereeKind::ColorCube(referee) => referee.restore(bytes),
+            RefereeKind::ByteYMice(referee) => referee.restore(bytes),
         }
     }
 }
@@ -416,6 +450,7 @@ mod tests {
         assert!(GameKind::new("lokarta").is_some());
         assert!(GameKind::new("minesweeper").is_some());
         assert!(GameKind::new("colour-cube").is_some());
+        assert!(GameKind::new("byte-y-mice").is_some());
         assert!(GameKind::new("nope").is_none());
         assert!(RefereeKind::new("umpire", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("checkers", Config::new(1, 2)).is_some());
@@ -424,6 +459,7 @@ mod tests {
         assert!(RefereeKind::new("lokarta", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("minesweeper", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("colour-cube", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("byte-y-mice", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("nope", Config::new(1, 2)).is_none());
 
         let mut game = GameKind::new("theseus").unwrap();
@@ -574,5 +610,36 @@ mod tests {
         assert_eq!(referee.phase(), RefereePhase::Active);
         let events = referee.submit(0, b"R2").unwrap();
         assert_eq!(events.as_str(), "MOVE R2\n");
+    }
+
+    #[test]
+    fn game_kind_hosts_byte_y_mice() {
+        let mut game = GameKind::new("byte-y-mice").unwrap();
+        assert_eq!(game.contract().game, "byte-y-mice");
+        assert_eq!(game.contract().variant, "solo");
+        assert_eq!(game.contract().seats, 1);
+        assert_eq!(game.phase(), GamePhase::Waiting);
+        game.reset(42);
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+        let mut buf = [0u8; 64];
+        let mut sink = EventSink::new(&mut buf);
+        assert_eq!(game.submit(0, b"right", &mut sink), Ok(()));
+        assert!(sink.as_str().starts_with("MOVE 1 2\n"), "{}", sink.as_str());
+
+        let mut referee = RefereeKind::new("byte-y-mice", Config::new(11, 42)).unwrap();
+        let fp = referee.contract().fingerprint();
+        assert_eq!(referee.contract().game, "byte-y-mice");
+        assert_eq!(referee.seat_count(), 1);
+        assert_eq!(referee.phase(), RefereePhase::Lobby);
+        referee.join(0, fp, "mouse").unwrap();
+        assert_eq!(referee.phase(), RefereePhase::Active);
+        let events = referee.submit(0, b"right").unwrap();
+        assert!(
+            events.as_str().starts_with("MOVE 1 2\n"),
+            "{}",
+            events.as_str()
+        );
     }
 }

@@ -31,7 +31,8 @@ clocksource.
 | Chess (1P/2P) | vendored `chess_sm`, piece-first move selection, AI step for 1P, promotion suffixes, 121 core tests at port |
 | Minesweeper (1P) | vendored `mine-sm`, cursor board, safe first reveal, flags, masked view; 134 core tests at port |
 | Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
-| ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, and Colour Cube |
+| Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase, crumb/cheese/shield/speed/boots, six creatures, repeatable `step`; 163 core tests |
+| ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -68,6 +69,7 @@ Latest durable snapshots:
 - [`results/2026-12-07-theseus-autopilot.md`](results/2026-12-07-theseus-autopilot.md)
 - [`results/2026-12-07-lokarta-port.md`](results/2026-12-07-lokarta-port.md)
 - [`results/2026-12-07-remaining-cores-menu.md`](results/2026-12-07-remaining-cores-menu.md)
+- [`results/2026-12-07-byte-y-mice.md`](results/2026-12-07-byte-y-mice.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)

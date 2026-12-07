@@ -10,9 +10,9 @@
 // Default transcript: game menu -> RPS 1P (seed 42, R/P/S/R/P) -> Checkers 2P
 // (legal opening 20 16 / 8 12) -> Theseus 1P (autopilot on, step, take control,
 // manual east) -> Lokarta (title, adventurer, name, fortune) -> Chess 1P
-// (e2/e4 + AI reply) -> Minesweeper (first reveal) -> Colour Cube (U) -> quit.
-// Exits 0 only if the guest ran to exit_group(0), printed all seven game names,
-// and reached the UMPIRE hash.
+// (e2/e4 + AI reply) -> Minesweeper (first reveal) -> Colour Cube (U) ->
+// Byte-Y-Mice (right/wait/step) -> quit. Exits 0 only if the guest ran to
+// exit_group(0), printed all eight game names, and reached the UMPIRE hash.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -61,6 +61,12 @@ const DEFAULT_INPUT = [
   "1", // mode: 1P puzzle
   "U", // one face turn
   "q", // back to game menu
+  "8", // game: Byte-Y-Mice
+  "1", // mode: 1P maze chase
+  "right", // eat a crumb
+  "wait", // one tick
+  "step", // repeat the last direction
+  "q", // back to game menu
   "q", // quit
 ].join("\n") + "\n";
 
@@ -83,6 +89,7 @@ const EXPECT = {
     "Chess",
     "Minesweeper",
     "Colour Cube",
+    "Byte-Y-Mice",
     "0x48f2082f6ae60e09",
   ],
 };

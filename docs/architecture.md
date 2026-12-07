@@ -215,11 +215,17 @@ the host layer. Minesweeper is a masked 1P cursor board (`mine-sm`), and Colour
 Cube is a seeded 1P 18-face-turn puzzle (`color-cube-core`). The appliance menu
 selects a game first, then a mode.
 
+Byte-Y-Mice is a deterministic 15×19 tick-driven maze chase over the
+`vendor/bym-livive-net` `bym-core` crate: crumbs, cheese, shield/speed/boots,
+and six creature behaviors with explicit friendly rules. The adapter publishes
+direction/wait/jump actions plus a host-repeatable `step` action. It is
+single-player only.
+
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text
 client. `rust/game-guest` + `misc/game-app.c` compile the text menu and games
 into one ARM ELF (`share/game-appliance`, `web/game-appliance.elf`), which boots
-to all seven games. No framebuffer or networking subsystem is involved;
+to all eight games. No framebuffer or networking subsystem is involved;
 `make referee-check` and `make game-app-check` are the gates.
 
 ## Fault policy

@@ -1,0 +1,1150 @@
+//! Byte-Y-Mice — single-player maze-chase over the vendored [`bym_core`]
+//! engine.
+//!
+//! A thin, transport-neutral GAP/1 adapter. The vendored engine owns the maze,
+//! ticks, movement, pickups, creature AI, friendly conditions, lives, and the
+//! win/loss rules. This adapter owns only the intent grammar, the canonical
+//! event lines, the text projection, and the match hash. It never reimplements
+//! a rule.
+//!
+//! ## Board
+//!
+//! The demo level is a fixed 15x19 maze (`bym_core::level::DEMO_LEVEL`). The
+//! mouse starts at `(1,1)`; row 0 is the top row. One tick is one accepted
+//! direction, jump, wait, or step intent.
+//!
+//! ## Intents
+//!
+//! Direction tokens (`up`/`u`/`north`/`n`, `down`/`d`/`south`/`s`,
+//! `left`/`l`/`west`/`w`, `right`/`r`/`east`/`e`), `wait`, and
+//! `step`/`space` (repeat `last_dir` if any, else wait). Jump tokens
+//! (`jump-up`/`ju`/`jump-north`, … or the two-token form `jump up`) are
+//! accepted at all times; the engine reports `BLOCKED` when no charge or
+//! cooldown applies. A leading `MOVE` prefix is optional and matching is
+//! ASCII-case-insensitive. `help`/`h` and `menu`/`q` are accepted as no-ops for
+//! hosts that intercept them. `new` is host-handled and rejected here.
+//!
+//! ## Events
+//!
+//! One newline-terminated line per engine event:
+//! `MOVE r c`, `JUMP r c`, `BLOCKED`, `CRUMB r c +score`, `CHEESE r c`,
+//! `SHIELD r c`, `SPEED r c`, `BOOTS r c`, `BITE <kind> r c`,
+//! `HIT <kind> r c`, `ABSORB <kind> r c`, `FRIEND <kind> r c`, `LIFE <n>`,
+//! `CLEARED`, `OVER`. `Nothing` writes no line.
+//!
+//! A rejected intent writes nothing and leaves the engine, hash, and
+//! `last_dir` unchanged.
+//!
+//! ## Hash
+//!
+//! FNV-1a 64 over `SEED <hex>\n` followed by one `ACTION <token>\n` line per
+//! accepted tick, where `<token>` is the resolved engine action (`up`, `wait`,
+//! `jump-right`, …). Events are not folded; replaying the same seed and
+//! accepted action sequence reproduces the hash.
+//!
+//! ## View
+//!
+//! The full board is always shown (visibility is open): the mouse is `@`, then
+//! creatures `C/D/Q/N/H/O`, then `#` wall, `.` crumb, `o` cheese, `S` shield,
+//! `V` speed, `J` boots, and a space for empty floor. The HUD reports score,
+//! lives, crumbs left, tick, effect counters, friendly creatures, status, the
+//! last action, and the hash.
+//!
+//! ## Snapshot/restore
+//!
+//! Not implemented (trait defaults). The engine state is small and `Clone`, so
+//! a later version can add a canonical text snapshot; today replaying the
+//! accepted transcript is the supported route.
+
+use core::fmt::{self, Write as _};
+
+use bym_core::level::DEMO_LEVEL;
+use bym_core::{
+    Action as BymAction, Cell, CreatureKind, Dir, Event, Game as BymGame, Pos, Status, COLS, ROWS,
+};
+use umpire_core::Fnv1a64;
+
+use crate::action::{ActionId, ActionSet, ActionSpec, ControlKind};
+use crate::contract::{Contract, GamePhase, Reject, TurnMode, Visibility};
+use crate::event::EventSink;
+use crate::game::Game;
+
+/// Canonical declared shape. Append-only within version 1.
+const MANIFEST: &str = "\
+abi byte-y-mice-solo 1
+game byte-y-mice
+variant solo
+seats 1
+turn_mode alternating
+visibility open
+board 15x19
+level demo
+tick 1 action
+powerups cheese shield speed boots
+creatures cat dog squirrel snake hawk owl
+friendliness dog=shield owl=quiet
+intent move(direction:up|down|left|right) jump(direction:up|down|left|right) wait step
+events move jump blocked crumb cheese shield speed boots bite hit absorb friend life cleared over
+hash fnv1a64(seed+accepted_actions)
+snapshot none
+";
+
+/// Declared action vocabulary for single-player Byte-Y-Mice.
+pub const ACTIONS: &[ActionSpec] = &[
+    ActionSpec {
+        id: ActionId::PlayMove,
+        name: "play_move",
+        label: "Move",
+        key: "up/down/left/right/wait",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::AutoStep,
+        name: "auto_step",
+        label: "Step",
+        key: "step",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::ShowHelp,
+        name: "show_help",
+        label: "Help",
+        key: "h",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Menu,
+        name: "menu",
+        label: "Menu",
+        key: "q",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::NewMatch,
+        name: "new_match",
+        label: "New match",
+        key: "new",
+        control: ControlKind::Button,
+    },
+];
+
+/// The Byte-Y-Mice 1P contract.
+pub const CONTRACT: Contract = Contract {
+    game: "byte-y-mice",
+    variant: "solo",
+    version: 1,
+    manifest: MANIFEST,
+    seats: 1,
+    turn_mode: TurnMode::Alternating,
+    visibility: Visibility::Open,
+    actions: ACTIONS,
+};
+
+/// One parsed intent line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    Move(Dir),
+    Jump(Dir),
+    Wait,
+    Step,
+    Help,
+    Menu,
+    New,
+}
+
+/// Fixed-state single-player Byte-Y-Mice.
+#[derive(Clone, Debug)]
+pub struct ByteYMiceGame {
+    game: BymGame,
+    seed: u64,
+    hash: u64,
+    last_dir: Dir,
+    last_action: Option<BymAction>,
+    phase: GamePhase,
+}
+
+impl PartialEq for ByteYMiceGame {
+    fn eq(&self, other: &Self) -> bool {
+        // `bym_core::Game` has no public equality. The accepted-action hash
+        // plus the observable engine fields identify the state well enough for
+        // the adapter's own invariants and tests.
+        self.seed == other.seed
+            && self.hash == other.hash
+            && self.last_dir == other.last_dir
+            && self.last_action == other.last_action
+            && self.phase == other.phase
+            && self.game.mouse() == other.game.mouse()
+            && self.game.lives() == other.game.lives()
+            && self.game.score() == other.game.score()
+            && self.game.tick_count() == other.game.tick_count()
+            && self.game.crumbs_remaining() == other.game.crumbs_remaining()
+            && self.game.status() == other.game.status()
+    }
+}
+
+impl Eq for ByteYMiceGame {}
+
+impl ByteYMiceGame {
+    /// A fresh, unstarted demo game. Call [`Game::reset`] before submitting.
+    pub fn new() -> Self {
+        Self {
+            game: BymGame::new(),
+            seed: 0,
+            hash: Fnv1a64::OFFSET_BASIS,
+            last_dir: Dir::None,
+            last_action: None,
+            phase: GamePhase::Waiting,
+        }
+    }
+
+    /// A fresh, active game on a caller-supplied 15x19 ASCII level. Intended
+    /// for tests and custom boards; [`Game::reset`] always returns to the demo
+    /// level.
+    ///
+    /// Panics if the map is not `ROWS` rows of `COLS` bytes.
+    pub fn from_ascii(map: &[&str], seed: u64) -> Self {
+        let mut game = Self {
+            game: BymGame::from_ascii(ROWS, COLS, map, seed as u32),
+            seed,
+            hash: Fnv1a64::OFFSET_BASIS,
+            last_dir: Dir::None,
+            last_action: None,
+            phase: GamePhase::Active,
+        };
+        game.hash = Self::seed_hash(seed);
+        game
+    }
+
+    /// The underlying engine, for diagnostics and tests.
+    pub const fn game(&self) -> &BymGame {
+        &self.game
+    }
+
+    pub const fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    pub const fn last_dir(&self) -> Dir {
+        self.last_dir
+    }
+
+    pub const fn last_action(&self) -> Option<BymAction> {
+        self.last_action
+    }
+
+    fn fold(state: u64, bytes: &[u8]) -> u64 {
+        let mut hash = state;
+        for &byte in bytes {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(Fnv1a64::PRIME);
+        }
+        hash
+    }
+
+    fn seed_hash(seed: u64) -> u64 {
+        let mut buf = [0u8; 32];
+        let len = {
+            let mut sink = EventSink::new(&mut buf);
+            let _ = write!(sink, "SEED {:016x}\n", seed);
+            sink.len()
+        };
+        Self::fold(Fnv1a64::OFFSET_BASIS, &buf[..len])
+    }
+
+    /// Parse a bare direction token (`up`/`u`/`north`/`n`, …).
+    fn dir_token(token: &str) -> Option<Dir> {
+        if token.eq_ignore_ascii_case("up")
+            || token.eq_ignore_ascii_case("u")
+            || token.eq_ignore_ascii_case("north")
+            || token.eq_ignore_ascii_case("n")
+        {
+            Some(Dir::Up)
+        } else if token.eq_ignore_ascii_case("down")
+            || token.eq_ignore_ascii_case("d")
+            || token.eq_ignore_ascii_case("south")
+            || token.eq_ignore_ascii_case("s")
+        {
+            Some(Dir::Down)
+        } else if token.eq_ignore_ascii_case("left")
+            || token.eq_ignore_ascii_case("l")
+            || token.eq_ignore_ascii_case("west")
+            || token.eq_ignore_ascii_case("w")
+        {
+            Some(Dir::Left)
+        } else if token.eq_ignore_ascii_case("right")
+            || token.eq_ignore_ascii_case("r")
+            || token.eq_ignore_ascii_case("east")
+            || token.eq_ignore_ascii_case("e")
+        {
+            Some(Dir::Right)
+        } else {
+            None
+        }
+    }
+
+    /// Parse a jump token (`jump-up`/`ju`/`jump-north`, …).
+    fn jump_token(token: &str) -> Option<Dir> {
+        if token.eq_ignore_ascii_case("jump-up")
+            || token.eq_ignore_ascii_case("ju")
+            || token.eq_ignore_ascii_case("jump-north")
+        {
+            Some(Dir::Up)
+        } else if token.eq_ignore_ascii_case("jump-down")
+            || token.eq_ignore_ascii_case("jd")
+            || token.eq_ignore_ascii_case("jump-south")
+        {
+            Some(Dir::Down)
+        } else if token.eq_ignore_ascii_case("jump-left")
+            || token.eq_ignore_ascii_case("jl")
+            || token.eq_ignore_ascii_case("jump-west")
+        {
+            Some(Dir::Left)
+        } else if token.eq_ignore_ascii_case("jump-right")
+            || token.eq_ignore_ascii_case("jr")
+            || token.eq_ignore_ascii_case("jump-east")
+        {
+            Some(Dir::Right)
+        } else {
+            None
+        }
+    }
+
+    /// Parse one non-prefixed token into a command.
+    fn command_token(token: &str) -> Result<Command, Reject> {
+        if let Some(dir) = Self::dir_token(token) {
+            return Ok(Command::Move(dir));
+        }
+        if token.eq_ignore_ascii_case("wait") {
+            return Ok(Command::Wait);
+        }
+        if let Some(dir) = Self::jump_token(token) {
+            return Ok(Command::Jump(dir));
+        }
+        if token.eq_ignore_ascii_case("step") || token.eq_ignore_ascii_case("space") {
+            return Ok(Command::Step);
+        }
+        if token.eq_ignore_ascii_case("help") || token.eq_ignore_ascii_case("h") {
+            return Ok(Command::Help);
+        }
+        if token.eq_ignore_ascii_case("menu") || token.eq_ignore_ascii_case("q") {
+            return Ok(Command::Menu);
+        }
+        if token.eq_ignore_ascii_case("new") {
+            return Ok(Command::New);
+        }
+        Err(Reject::Invalid)
+    }
+
+    /// Parse one intent line: an optional `MOVE` prefix, a two-token
+    /// `jump <dir>`, or one bare command token.
+    fn parse_command(line: &[u8]) -> Result<Command, Reject> {
+        let text = core::str::from_utf8(line).map_err(|_| Reject::BadLine)?;
+        let mut tokens = text.split_ascii_whitespace();
+        let first = tokens.next().ok_or(Reject::BadLine)?;
+
+        if first.eq_ignore_ascii_case("MOVE") {
+            let token = tokens.next().ok_or(Reject::Invalid)?;
+            if tokens.next().is_some() {
+                return Err(Reject::Invalid);
+            }
+            return Self::command_token(token);
+        }
+
+        if first.eq_ignore_ascii_case("jump") {
+            let token = tokens.next().ok_or(Reject::Invalid)?;
+            if tokens.next().is_some() {
+                return Err(Reject::Invalid);
+            }
+            return Self::dir_token(token)
+                .map(Command::Jump)
+                .ok_or(Reject::Invalid);
+        }
+
+        if tokens.next().is_some() {
+            return Err(Reject::Invalid);
+        }
+        Self::command_token(first)
+    }
+
+    /// Canonical action token used by the hash and the view.
+    fn action_token(action: BymAction) -> &'static str {
+        match action {
+            BymAction::Move(Dir::Up) => "up",
+            BymAction::Move(Dir::Down) => "down",
+            BymAction::Move(Dir::Left) => "left",
+            BymAction::Move(Dir::Right) => "right",
+            BymAction::Move(Dir::None) => "wait",
+            BymAction::Jump(Dir::Up) => "jump-up",
+            BymAction::Jump(Dir::Down) => "jump-down",
+            BymAction::Jump(Dir::Left) => "jump-left",
+            BymAction::Jump(Dir::Right) => "jump-right",
+            BymAction::Jump(Dir::None) => "jump",
+            BymAction::Wait => "wait",
+        }
+    }
+
+    fn creature_name(kind: CreatureKind) -> &'static str {
+        match kind {
+            CreatureKind::Cat => "cat",
+            CreatureKind::Dog => "dog",
+            CreatureKind::Squirrel => "squirrel",
+            CreatureKind::Snake => "snake",
+            CreatureKind::Hawk => "hawk",
+            CreatureKind::Owl => "owl",
+        }
+    }
+
+    fn creature_glyph(kind: CreatureKind) -> char {
+        match kind {
+            CreatureKind::Cat => 'C',
+            CreatureKind::Dog => 'D',
+            CreatureKind::Squirrel => 'Q',
+            CreatureKind::Snake => 'N',
+            CreatureKind::Hawk => 'H',
+            CreatureKind::Owl => 'O',
+        }
+    }
+
+    fn cell_glyph(cell: Cell) -> char {
+        match cell {
+            Cell::Wall => '#',
+            Cell::Empty => ' ',
+            Cell::Crumb => '.',
+            Cell::Cheese => 'o',
+            Cell::Shield => 'S',
+            Cell::Speed => 'V',
+            Cell::Boots => 'J',
+        }
+    }
+
+    fn creature_at(&self, pos: Pos) -> Option<CreatureKind> {
+        self.game
+            .creatures()
+            .find(|creature| creature.alive && creature.respawn == 0 && creature.pos == pos)
+            .map(|creature| creature.kind)
+    }
+
+    fn status_token(&self) -> &'static str {
+        match self.game.status() {
+            Status::Playing => "playing",
+            Status::Won => "won",
+            Status::GameOver => "game-over",
+        }
+    }
+
+    fn write_event<W: fmt::Write>(out: &mut W, event: Event) -> fmt::Result {
+        match event {
+            Event::Moved { to } => writeln!(out, "MOVE {} {}", to.r, to.c),
+            Event::Jumped { to } => writeln!(out, "JUMP {} {}", to.r, to.c),
+            Event::Blocked => writeln!(out, "BLOCKED"),
+            Event::AteCrumb { pos, score } => {
+                writeln!(out, "CRUMB {} {} +{}", pos.r, pos.c, score)
+            }
+            Event::AteCheese { pos } => writeln!(out, "CHEESE {} {}", pos.r, pos.c),
+            Event::GotShield { pos } => writeln!(out, "SHIELD {} {}", pos.r, pos.c),
+            Event::GotSpeed { pos } => writeln!(out, "SPEED {} {}", pos.r, pos.c),
+            Event::GotBoots { pos } => writeln!(out, "BOOTS {} {}", pos.r, pos.c),
+            Event::BitCat { kind, pos } => {
+                writeln!(
+                    out,
+                    "BITE {} {} {}",
+                    Self::creature_name(kind),
+                    pos.r,
+                    pos.c
+                )
+            }
+            Event::HitBy { kind, pos } => {
+                writeln!(out, "HIT {} {} {}", Self::creature_name(kind), pos.r, pos.c)
+            }
+            Event::ShieldAbsorbed { kind, pos } => writeln!(
+                out,
+                "ABSORB {} {} {}",
+                Self::creature_name(kind),
+                pos.r,
+                pos.c
+            ),
+            Event::FriendNudge { kind, pos } => writeln!(
+                out,
+                "FRIEND {} {} {}",
+                Self::creature_name(kind),
+                pos.r,
+                pos.c
+            ),
+            Event::LifeLost { lives } => writeln!(out, "LIFE {}", lives),
+            Event::LevelCleared => writeln!(out, "CLEARED"),
+            Event::GameOver => writeln!(out, "OVER"),
+            Event::Nothing => Ok(()),
+        }
+    }
+}
+
+impl Default for ByteYMiceGame {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Game for ByteYMiceGame {
+    fn contract(&self) -> &'static Contract {
+        &CONTRACT
+    }
+
+    fn reset(&mut self, seed: u64) {
+        self.game = BymGame::from_level(&DEMO_LEVEL, seed as u32);
+        self.seed = seed;
+        self.last_dir = Dir::None;
+        self.last_action = None;
+        self.phase = GamePhase::Active;
+        self.hash = Self::seed_hash(seed);
+    }
+
+    fn can_submit(&self, seat: u8) -> bool {
+        seat == 0 && self.phase == GamePhase::Active
+    }
+
+    fn submit(&mut self, seat: u8, line: &[u8], out: &mut EventSink<'_>) -> Result<(), Reject> {
+        if seat != 0 {
+            return Err(Reject::WrongSeat);
+        }
+        match self.phase {
+            GamePhase::Waiting => return Err(Reject::NotReady),
+            GamePhase::Over => return Err(Reject::Over),
+            GamePhase::Active => {}
+        }
+
+        let action = match Self::parse_command(line)? {
+            Command::Move(dir) => BymAction::Move(dir),
+            Command::Jump(dir) => BymAction::Jump(dir),
+            Command::Wait => BymAction::Wait,
+            Command::Step => match self.last_dir {
+                Dir::None => BymAction::Wait,
+                dir => BymAction::Move(dir),
+            },
+            Command::Help | Command::Menu => return Ok(()),
+            Command::New => return Err(Reject::Invalid),
+        };
+
+        // Apply to a scratch copy first. The clone keeps the "reject changes
+        // nothing" contract local, including the engine's own event buffer.
+        let mut next = self.game.clone();
+        let events = next.step(action);
+
+        let mut buf = [0u8; 512];
+        let len = {
+            let mut sink = EventSink::new(&mut buf);
+            for &event in events {
+                if Self::write_event(&mut sink, event).is_err() {
+                    return Err(Reject::Overflow);
+                }
+            }
+            sink.len()
+        };
+        let text = core::str::from_utf8(&buf[..len]).unwrap_or("");
+        if out.write_str(text).is_err() {
+            return Err(Reject::Overflow);
+        }
+
+        let token = Self::action_token(action);
+        let mut action_buf = [0u8; 32];
+        let action_len = {
+            let mut sink = EventSink::new(&mut action_buf);
+            if write!(sink, "ACTION {}\n", token).is_err() {
+                return Err(Reject::Overflow);
+            }
+            sink.len()
+        };
+
+        // Commit only after the sink accepted the whole event text.
+        self.game = next;
+        self.last_action = Some(action);
+        if let BymAction::Move(dir) | BymAction::Jump(dir) = action {
+            self.last_dir = dir;
+        }
+        self.hash = Self::fold(self.hash, &action_buf[..action_len]);
+        if matches!(self.game.status(), Status::Won | Status::GameOver) {
+            self.phase = GamePhase::Over;
+        }
+        Ok(())
+    }
+
+    fn view(&self, _seat: u8, out: &mut EventSink<'_>) {
+        let result = (|| -> fmt::Result {
+            writeln!(out, "BYM {}x{}", ROWS, COLS)?;
+
+            for row in 0..ROWS as u8 {
+                for col in 0..COLS as u8 {
+                    let pos = Pos::new(row, col);
+                    let glyph = if pos == self.game.mouse() {
+                        '@'
+                    } else if let Some(kind) = self.creature_at(pos) {
+                        Self::creature_glyph(kind)
+                    } else {
+                        Self::cell_glyph(self.game.cell(pos))
+                    };
+                    write!(out, "{}", glyph)?;
+                }
+                writeln!(out)?;
+            }
+
+            writeln!(
+                out,
+                "SCORE {}  LIVES {}  CRUMBS {}  TICK {}",
+                self.game.score(),
+                self.game.lives(),
+                self.game.crumbs_remaining(),
+                self.game.tick_count()
+            )?;
+            writeln!(
+                out,
+                "EFFECTS BITE {}  SHIELD {}  SPEED {}  BOOTS {}  COOLDOWN {}",
+                self.game.bite_back_ticks(),
+                self.game.shield_ticks(),
+                self.game.speed_ticks(),
+                self.game.boots_charges(),
+                self.game.boots_cooldown()
+            )?;
+
+            write!(out, "FRIENDLY")?;
+            let mut any = false;
+            for creature in self.game.creatures() {
+                if creature.alive && creature.respawn == 0 && self.game.is_friendly(creature) {
+                    write!(out, " {}", Self::creature_name(creature.kind))?;
+                    any = true;
+                }
+            }
+            if !any {
+                write!(out, " none")?;
+            }
+            writeln!(out)?;
+
+            let last = self.last_action.map(Self::action_token).unwrap_or("-");
+            writeln!(out, "STATUS {}  LAST {}", self.status_token(), last)?;
+            writeln!(out, "HASH {:016x}", self.hash)
+        })();
+        let _ = result;
+    }
+
+    fn actions(&self, seat: u8, out: &mut ActionSet) {
+        out.clear();
+        if seat != 0 {
+            return;
+        }
+        match self.phase {
+            GamePhase::Over => {
+                out.push(ActionId::NewMatch, "new", "New match");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+            GamePhase::Active => {
+                out.push(ActionId::PlayMove, "up", "Up");
+                out.push(ActionId::PlayMove, "down", "Down");
+                out.push(ActionId::PlayMove, "left", "Left");
+                out.push(ActionId::PlayMove, "right", "Right");
+                out.push(ActionId::PlayMove, "wait", "Wait");
+                out.push(ActionId::AutoStep, "step", "Step");
+                if self.game.boots_charges() > 0 && self.game.boots_cooldown() == 0 {
+                    out.push(ActionId::PlayMove, "jump-up", "Jump up");
+                    out.push(ActionId::PlayMove, "jump-down", "Jump down");
+                    out.push(ActionId::PlayMove, "jump-left", "Jump left");
+                    out.push(ActionId::PlayMove, "jump-right", "Jump right");
+                }
+                out.push(ActionId::ShowHelp, "h", "Help");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+            GamePhase::Waiting => {
+                out.push(ActionId::ShowHelp, "h", "Help");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+        }
+    }
+
+    fn hash(&self) -> u64 {
+        self.hash
+    }
+
+    fn phase(&self) -> GamePhase {
+        self.phase
+    }
+
+    fn winner(&self) -> Option<u8> {
+        if self.phase == GamePhase::Over && self.game.status() == Status::Won {
+            Some(0)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn active() -> ByteYMiceGame {
+        let mut game = ByteYMiceGame::new();
+        game.reset(42);
+        game
+    }
+
+    fn submit(game: &mut ByteYMiceGame, seat: u8, line: &str) -> (Result<(), Reject>, String) {
+        let mut buf = [0u8; 512];
+        let mut sink = EventSink::new(&mut buf);
+        let result = game.submit(seat, line.as_bytes(), &mut sink);
+        (result, sink.as_str().to_string())
+    }
+
+    fn view(game: &ByteYMiceGame) -> String {
+        let mut buf = [0u8; 2048];
+        let mut sink = EventSink::new(&mut buf);
+        game.view(0, &mut sink);
+        sink.as_str().to_string()
+    }
+
+    fn actions(game: &ByteYMiceGame, seat: u8) -> Vec<(ActionId, String, String)> {
+        let mut set = ActionSet::new();
+        game.actions(seat, &mut set);
+        set.iter()
+            .map(|a| (a.id(), a.token().to_string(), a.label().to_string()))
+            .collect()
+    }
+
+    fn game_with(map: &[&str], seed: u64) -> ByteYMiceGame {
+        ByteYMiceGame::from_ascii(map, seed)
+    }
+
+    #[test]
+    fn reset_starts_active_on_the_demo_board() {
+        let game = active();
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+        assert_eq!(game.game().lives(), 3);
+        assert_eq!(game.game().score(), 0);
+        assert_eq!(game.game().mouse(), Pos::new(1, 1));
+        assert!(game.game().crumbs_remaining() > 0);
+        assert_eq!(game.last_dir(), Dir::None);
+        assert_eq!(game.last_action(), None);
+
+        let listed = actions(&game, 0);
+        assert_eq!(
+            listed,
+            vec![
+                (ActionId::PlayMove, "up".to_string(), "Up".to_string()),
+                (ActionId::PlayMove, "down".to_string(), "Down".to_string()),
+                (ActionId::PlayMove, "left".to_string(), "Left".to_string()),
+                (ActionId::PlayMove, "right".to_string(), "Right".to_string()),
+                (ActionId::PlayMove, "wait".to_string(), "Wait".to_string()),
+                (ActionId::AutoStep, "step".to_string(), "Step".to_string()),
+                (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+        assert!(!listed.iter().any(|(_, token, _)| token.starts_with("jump")));
+        assert!(actions(&game, 1).is_empty());
+
+        let text = view(&game);
+        assert!(text.starts_with("BYM 15x19\n"), "{text}");
+        let board: Vec<&str> = text.lines().skip(1).take(15).collect();
+        assert_eq!(board.len(), 15);
+        assert!(
+            board.iter().all(|line| line.chars().count() == 19),
+            "{text}"
+        );
+        assert!(board[1].chars().nth(1) == Some('@'), "{text}");
+    }
+
+    #[test]
+    fn move_right_emits_move_and_changes_the_hash() {
+        let mut game = active();
+        let before = game.hash();
+        let (result, text) = submit(&mut game, 0, "right");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("MOVE 1 2\n"), "{text}");
+        assert!(text.contains("CRUMB 1 2 +10\n"), "{text}");
+        assert_eq!(game.game().mouse(), Pos::new(1, 2));
+        assert_ne!(game.hash(), before);
+        assert_eq!(game.last_dir(), Dir::Right);
+        assert_eq!(game.last_action(), Some(BymAction::Move(Dir::Right)));
+        assert_eq!(game.game().tick_count(), 1);
+        assert_eq!(game.phase(), GamePhase::Active);
+    }
+
+    #[test]
+    fn blocked_move_still_advances_tick_and_hash() {
+        let mut game = active();
+        let before_tick = game.game().tick_count();
+        let before_hash = game.hash();
+        let (result, text) = submit(&mut game, 0, "up");
+        assert_eq!(result, Ok(()));
+        assert_eq!(text, "BLOCKED\n");
+        assert_eq!(game.game().mouse(), Pos::new(1, 1));
+        assert_eq!(game.game().tick_count(), before_tick + 1);
+        assert_ne!(game.hash(), before_hash);
+        assert_eq!(game.last_dir(), Dir::Up);
+    }
+
+    #[test]
+    fn step_repeats_the_last_direction_and_waits_initially() {
+        let mut game = active();
+        let (result, text) = submit(&mut game, 0, "step");
+        assert_eq!(result, Ok(()));
+        assert_eq!(text, "");
+        assert_eq!(game.game().tick_count(), 1);
+        assert_eq!(game.last_action(), Some(BymAction::Wait));
+        assert_eq!(game.last_dir(), Dir::None);
+
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert_eq!(game.last_dir(), Dir::Right);
+        let (result, text) = submit(&mut game, 0, "step");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("MOVE 1 3\n"), "{text}");
+        assert_eq!(game.game().mouse(), Pos::new(1, 3));
+        assert_eq!(game.last_action(), Some(BymAction::Move(Dir::Right)));
+    }
+
+    #[test]
+    fn jump_actions_are_gated_on_boots_and_cooldown() {
+        // Mouse, boots, wall, floor: jumping right clears the wall.
+        let mut game = game_with(
+            &[
+                "###################",
+                "#MJ#..#############",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            7,
+        );
+        assert!(!actions(&game, 0)
+            .iter()
+            .any(|(_, t, _)| t.starts_with("jump")));
+
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert!(game.game().boots_charges() > 0);
+        assert_eq!(game.game().boots_cooldown(), 0);
+        let listed = actions(&game, 0);
+        for token in ["jump-up", "jump-down", "jump-left", "jump-right"] {
+            assert!(
+                listed.iter().any(|(_, t, _)| t == token),
+                "missing {token}: {listed:?}"
+            );
+        }
+
+        // The two-token spelling is accepted; this one is blocked by the top wall.
+        let (result, text) = submit(&mut game, 0, "jump up");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("BLOCKED"), "{text}");
+
+        let (result, text) = submit(&mut game, 0, "jump-right");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("JUMP 1 4\n"), "{text}");
+        assert_eq!(game.game().mouse(), Pos::new(1, 4));
+        assert!(game.game().boots_cooldown() > 0);
+        assert!(!actions(&game, 0)
+            .iter()
+            .any(|(_, t, _)| t.starts_with("jump")));
+    }
+
+    #[test]
+    fn clearing_the_last_crumb_wins() {
+        let mut game = game_with(
+            &[
+                "###################",
+                "#M.################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            9,
+        );
+        let (result, text) = submit(&mut game, 0, "right");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("CRUMB 1 2 +10\n"), "{text}");
+        assert!(text.ends_with("CLEARED\n"), "{text}");
+        assert_eq!(game.phase(), GamePhase::Over);
+        assert_eq!(game.winner(), Some(0));
+        assert!(!game.can_submit(0));
+        assert_eq!(
+            actions(&game, 0),
+            vec![
+                (
+                    ActionId::NewMatch,
+                    "new".to_string(),
+                    "New match".to_string()
+                ),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+        assert_eq!(submit(&mut game, 0, "right").0, Err(Reject::Over));
+    }
+
+    #[test]
+    fn hostile_contact_hits_and_loses_a_life() {
+        let mut game = game_with(
+            &[
+                "###################",
+                "#M.C.##############",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            11,
+        );
+        let (result, text) = submit(&mut game, 0, "right");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("HIT cat 1 2\n"), "{text}");
+        assert!(text.contains("LIFE 2\n"), "{text}");
+        assert_eq!(game.game().lives(), 2);
+        assert_eq!(game.game().mouse(), Pos::new(1, 1));
+        assert_eq!(game.phase(), GamePhase::Active);
+    }
+
+    #[test]
+    fn shield_absorbs_a_hit_without_losing_a_life() {
+        let mut game = game_with(
+            &[
+                "###################",
+                "#MS.C##############",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            13,
+        );
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert!(game.game().shield_ticks() > 0);
+        let lives = game.game().lives();
+        let (result, text) = submit(&mut game, 0, "right");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("ABSORB cat 1 3\n"), "{text}");
+        assert_eq!(game.game().lives(), lives);
+        assert_eq!(game.game().shield_ticks(), 0);
+    }
+
+    #[test]
+    fn dog_is_friendly_while_the_shield_is_active() {
+        let mut game = game_with(
+            &[
+                "###################",
+                "#MS.D.#############",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            17,
+        );
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        let lives = game.game().lives();
+        let (result, text) = submit(&mut game, 0, "right");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("FRIEND dog 1 4\n"), "{text}");
+        assert_eq!(game.game().lives(), lives);
+    }
+
+    #[test]
+    fn wrong_seat_help_menu_and_invalid_tokens_change_nothing() {
+        let mut game = active();
+        let before = game.clone();
+
+        assert_eq!(submit(&mut game, 1, "right").0, Err(Reject::WrongSeat));
+        assert_eq!(submit(&mut game, 2, "step").0, Err(Reject::WrongSeat));
+        assert_eq!(game, before);
+
+        for line in ["help", "h", "menu", "q"] {
+            let (result, text) = submit(&mut game, 0, line);
+            assert_eq!(result, Ok(()), "{line}");
+            assert_eq!(text, "", "{line}");
+            assert_eq!(game, before, "{line}");
+        }
+
+        for line in [
+            "",
+            "x",
+            "MOVE",
+            "MOVE x",
+            "up down",
+            "jump sideways",
+            "5",
+            "new",
+            "NEW",
+        ] {
+            assert!(submit(&mut game, 0, line).0.is_err(), "{line:?}");
+            assert_eq!(game, before, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn hash_is_deterministic_across_identical_sequences() {
+        let run = |seed: u64| {
+            let mut game = ByteYMiceGame::new();
+            game.reset(seed);
+            let mut transcript = String::new();
+            for token in ["right", "down", "right", "step", "left", "up", "wait"] {
+                let (result, text) = submit(&mut game, 0, token);
+                assert_eq!(result, Ok(()), "{token}: {text}");
+                transcript.push_str(&text);
+            }
+            (game.hash(), transcript)
+        };
+        let (hash_a, text_a) = run(42);
+        let (hash_b, text_b) = run(42);
+        assert_eq!(text_a, text_b);
+        assert_eq!(hash_a, hash_b);
+
+        let (hash_c, _) = run(43);
+        assert_ne!(hash_a, hash_c);
+
+        let mut game = active();
+        let start = game.hash();
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert_ne!(game.hash(), start);
+        game.reset(42);
+        assert_eq!(game.hash(), start);
+    }
+
+    #[test]
+    fn view_shows_the_full_board_and_hud() {
+        let game = active();
+        let text = view(&game);
+        for glyph in [
+            '#', '.', 'o', 'S', 'V', 'J', '@', 'C', 'D', 'Q', 'N', 'H', 'O',
+        ] {
+            assert!(text.contains(glyph), "missing {glyph}:\n{text}");
+        }
+        assert!(text.contains("SCORE 0  LIVES 3  CRUMBS "), "{text}");
+        assert!(
+            text.contains("EFFECTS BITE 0  SHIELD 0  SPEED 0  BOOTS 0  COOLDOWN 0"),
+            "{text}"
+        );
+        // The engine starts quiet, so the owl is friendly; the dog is not.
+        assert!(text.contains("FRIENDLY owl\n"), "{text}");
+        assert!(text.contains("STATUS playing  LAST -\n"), "{text}");
+        assert!(text.contains("HASH "), "{text}");
+
+        let mut moved = active();
+        assert_eq!(submit(&mut moved, 0, "right").0, Ok(()));
+        let moved_text = view(&moved);
+        assert!(moved_text.contains("FRIENDLY none\n"), "{moved_text}");
+        assert!(
+            moved_text.contains("STATUS playing  LAST right\n"),
+            "{moved_text}"
+        );
+    }
+
+    #[test]
+    fn contract_and_action_vocabulary_are_declared() {
+        let contract = ByteYMiceGame::new().contract();
+        assert_eq!(contract.game, "byte-y-mice");
+        assert_eq!(contract.variant, "solo");
+        assert_eq!(contract.seats, 1);
+        assert_eq!(contract.version, 1);
+        assert_eq!(contract.turn_mode, TurnMode::Alternating);
+        assert_eq!(contract.visibility, Visibility::Open);
+        assert_ne!(contract.fingerprint(), 0);
+        assert!(contract.matches(contract.fingerprint()));
+
+        for (index, action) in ACTIONS.iter().enumerate() {
+            for other in ACTIONS.iter().skip(index + 1) {
+                assert_ne!(action.id, other.id);
+            }
+            assert!(CONTRACT.actions.contains(action));
+        }
+        for id in [
+            ActionId::PlayMove,
+            ActionId::AutoStep,
+            ActionId::ShowHelp,
+            ActionId::Menu,
+            ActionId::NewMatch,
+        ] {
+            assert!(ACTIONS.iter().any(|a| a.id == id));
+        }
+
+        let mut manifest = String::new();
+        CONTRACT.write_manifest(&mut manifest).unwrap();
+        assert!(manifest.contains("game|byte-y-mice"));
+        assert!(manifest.contains("variant|solo"));
+        assert!(manifest.contains("seats|1"));
+        assert!(manifest.contains("turn_mode|alternating"));
+        assert!(manifest.contains("visibility|open"));
+        assert!(CONTRACT.manifest.contains("board 15x19"));
+        assert!(CONTRACT.manifest.contains("level demo"));
+        assert!(CONTRACT.manifest.contains("friendliness"));
+        assert!(manifest.contains(&format!("0x{:016x}", CONTRACT.fingerprint())));
+
+        let mut manual = String::new();
+        CONTRACT.write_manual(&mut manual).unwrap();
+        assert!(manual.contains("`play_move`"));
+        assert!(manual.contains("`auto_step`"));
+        assert!(manual.contains("Seats: 1"));
+        assert!(manual.contains("Visibility: open"));
+    }
+
+    #[test]
+    fn snapshot_is_declared_unsupported() {
+        let game = active();
+        let mut buf = [0u8; 256];
+        assert!(game.snapshot(&mut buf).is_none());
+        let mut target = active();
+        assert!(!target.restore(b"BYTE-Y-MICE 1\n"));
+    }
+
+    #[test]
+    fn one_seat_referee_activates_after_its_only_join() {
+        use crate::referee::{Config, Referee, RefereePhase};
+
+        let mut referee = Referee::new(Config::new(10, 42), ByteYMiceGame::new());
+        let fingerprint = referee.contract().fingerprint();
+        referee.join(0, fingerprint, "mouse").expect("seat 0");
+        assert_eq!(referee.phase(), RefereePhase::Active);
+        assert_eq!(referee.seat_count(), 1);
+    }
+}

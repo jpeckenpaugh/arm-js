@@ -20,7 +20,7 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a two-player referee (`rust/game-core`, `rust/referee-cli`) with UMPIRE 2P
   and Checkers 2P over TCP or a shared folder, plus an ARM appliance menu
   (`rust/game-guest`) that selects a game then mode: UMPIRE, Checkers, Theseus,
-  Lokarta, Chess, Minesweeper, and Colour Cube,
+  Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice,
 - an automated eval suite, a root `Makefile` of reproducible scenarios, and
   GitHub Actions CI with pinned toolchains and mutation/determinism controls.
 

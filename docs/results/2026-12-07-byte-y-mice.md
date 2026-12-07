@@ -1,0 +1,83 @@
+# Byte-Y-Mice port — 2026-12-07
+
+**Status:** playable in the ARM appliance as menu option **8**.
+
+## Source
+
+- `vendor/bym-livive-net/core` (`bym-core`), a `no_std`, zero-dependency,
+  deterministic 15×19 tick-driven maze-chase engine.
+- The arm-rs checkout already has it as a pinned submodule; `game-core` now
+  depends on it by path rather than copying the source.
+- Upstream suite: **21 passing tests**.
+
+## What shipped
+
+- `ByteYMiceGame` adapter in `rust/game-core/src/byte_y_mice.rs`.
+- One seat, `solo`, alternating, open visibility.
+- Actions: four directions, Wait, four conditional Jump directions, and a
+  host-repeatable **Step** that advances one tick in the last direction.
+- The vendored engine owns movement, creatures, pickups, lives, friendly rules,
+  and win/loss. The adapter owns parsing, canonical event lines, the text view,
+  and the hash.
+- Events: move, jump, blocked, crumb, cheese, shield, speed, boots, bite, hit,
+  absorb, friend nudge, life lost, cleared, and game over.
+- View: full 15×19 board plus score/lives/crumbs/tick/effect/friendly/status
+  lines; mouse `@`, creatures `C/D/Q/N/H/O`.
+- Contract `byte-y-mice / solo`, 1 seat, alternating, open.
+  Fingerprint **`0x5b56d3d39a39b108`**.
+- Menu option `8) Byte-Y-Mice`, mode `1P maze chase`.
+- `scripts/game-app-check.mjs` now smokes `8 → 1 → right → wait → step → q`.
+
+## Auto-step
+
+The adapter publishes `step|Step`, so the existing browser auto-step driver can
+send it every ~700 ms. `step` repeats the last direction; clicking any direction
+stops auto-step and returns to manual ticks. No game logic was added to
+JavaScript.
+
+## CPU/link fix
+
+`bym-core`'s indexing let LLVM emit `SMLABB` (signed halfword
+multiply-accumulate). The Rust A32 core supported `SMULBB` but not the
+accumulate form, so the guest faulted at `try_step_mouse`.
+
+Added `SMLABB`/`SMLABT`/`SMLATB`/`SMLATT` decode and execution to
+`rust/arm-core/src/cpu.rs`, with tests for bottom and top halfword forms. The
+ARM appliance now runs the maze-chase code without a DSP workaround.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `cargo test --manifest-path rust/game-core/Cargo.toml` | **163 passed** |
+| `cargo test --manifest-path vendor/bym-livive-net/Cargo.toml` | **21 passed** |
+| `cargo test --manifest-path rust/arm-core/Cargo.toml` | **30 passed** |
+| `cargo build --manifest-path rust/referee-cli/Cargo.toml` | green |
+| `make game-app` | ARM ELF linked (~296 KiB) |
+| `make game-app-check` | exit 0 |
+| `make web-check` | PASS |
+| `make ci-local` | PASS (boot eval skipped; `CI_LOCAL_BOOT` not set) |
+
+Observed action manifest:
+
+```text
+up|Up;down|Down;left|Left;right|Right;wait|Wait;step|Step;h|Help;q|Menu
+```
+
+Jumps are added when boots charges are available and the cooldown is clear.
+
+Demo opening move `right`:
+
+```text
+MOVE 1 2
+CRUMB 1 2 +10
+```
+
+## Caveats
+
+- Single-player only; there is no 2P or network mode.
+- The board is fully open/visible; hidden-information variants need a new
+  contract.
+- `step` hashes the resolved engine action (`ACTION right`), not the literal
+  `step` token.
+- Snapshot/restore remains trait-default; replay the accepted transcript.
