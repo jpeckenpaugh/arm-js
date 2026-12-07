@@ -20,6 +20,15 @@ where a game has more than one:
 q) quit
 ```
 
+The page is a single-screen appliance shell, not a project page: a compact app
+bar (brand, live status, PC, info and source), a large terminal surface, and a
+bottom action dock. The dock holds the guest-published action buttons and the
+small keyboard button that slides open the raw-line form. Secondary material
+(architecture, the eight games, hot-seat and debug notes, build sizes) lives in
+the **About** sheet opened by the info button, so the terminal stays dominant on
+phones and desktops. The shell is plain HTML/CSS with a few lines of inline JS
+for the dialog; there is no framework or build step.
+
 There is no pre-seeded match and no game logic in JavaScript. After each screen
 the guest publishes the actions that are valid right now in a hidden OSC
 sequence (`ESC ] 777 ; token|label ; ... BEL`); the hypervisor strips it from

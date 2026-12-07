@@ -2,54 +2,74 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>arm-rs game appliance</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>arm-rs · game appliance</title>
     <meta
       name="description"
-      content="A text game appliance — UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice — running as a real ARM binary on the Rust A32 core compiled to wasm32."
+      content="A focused text-game appliance — UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice — running as a real ARM binary on the Rust A32 core compiled to wasm32."
     />
+    <meta name="theme-color" content="#060b09" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <header class="masthead">
-      <div>
-        <h1>arm-rs <span>game appliance</span></h1>
-        <p>
-          A real ARMv7 text appliance running on the Rust A32 core, compiled to
-          <code>wasm32</code>. It boots into a game menu with eight games,
-          including UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper,
-          Colour Cube, and Byte-Y-Mice. The JavaScript layer is only a
-          hypervisor: it loads the ELF, moves stdin/stdout, and schedules the
-          CPU. The menu and the game rules live in the guest.
-        </p>
-      </div>
-      <a class="source" href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
-        >source</a
-      >
-    </header>
+    <div class="app">
+      <header class="app-bar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">AR</span>
+          <span class="brand-text">
+            <strong>arm-rs</strong>
+            <span>Game Appliance</span>
+          </span>
+        </div>
 
-    <main>
-      <section class="game" aria-label="Game appliance terminal">
-        <div class="toolbar">
-          <span id="status" role="status">booting…</span>
+        <div class="status-cluster">
+          <span class="status-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status" role="status">booting…</span>
+          </span>
           <span id="pc" class="pc"></span>
         </div>
 
-        <pre id="terminal" class="terminal" aria-live="polite"></pre>
-
-        <div class="controls">
-          <div id="actions" class="actions" aria-label="Valid actions"></div>
+        <div class="bar-actions">
           <button
             type="button"
-            id="debug-toggle"
-            class="debug-toggle"
-            aria-expanded="false"
-            aria-controls="debug-form"
+            id="info-button"
+            class="icon-button"
+            aria-label="About this appliance"
+            aria-haspopup="dialog"
+            aria-controls="about"
           >
-            ⌨ debug
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 10.5v6"></path>
+              <circle cx="12" cy="7.5" r="1.1" class="fill"></circle>
+            </svg>
           </button>
+          <a
+            class="icon-button"
+            href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
+            aria-label="Source code on GitHub"
+            title="Source code"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M14 4h6v6"></path>
+              <path d="M20 4l-9 9"></path>
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
+            </svg>
+          </a>
         </div>
+      </header>
 
+      <main class="screen-wrap">
+        <section class="game" aria-label="Game appliance terminal">
+          <div class="screen-label">
+            <span class="screen-live"><span class="live-dot" aria-hidden="true"></span>Live screen</span>
+            <span>ARMv7 · wasm32</span>
+          </div>
+          <pre id="terminal" class="terminal" aria-live="polite"></pre>
+        </section>
+      </main>
+
+      <div class="dock">
         <form id="debug-form" class="line" hidden>
           <label class="sr-only" for="input">Raw command</label>
           <input
@@ -60,56 +80,112 @@
           />
           <button type="submit">Send</button>
         </form>
-      </section>
 
-      <aside class="notes">
-        <h2>What you are seeing</h2>
+        <div class="dock-row">
+          <div id="actions" class="actions" aria-label="Valid actions"></div>
+          <button
+            type="button"
+            id="debug-toggle"
+            class="debug-toggle"
+            aria-expanded="false"
+            aria-controls="debug-form"
+            aria-label="Toggle raw command input"
+            title="Raw command input"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="2.5" y="5.5" width="19" height="13" rx="2.5"></rect>
+              <path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M8 13.5h8"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <dialog id="about" class="sheet" aria-labelledby="about-title">
+      <div class="sheet-head">
+        <div>
+          <h2 id="about-title">About this appliance</h2>
+          <p class="eyebrow">Real ARM binary · Rust A32 core · wasm32</p>
+        </div>
+        <button type="button" class="icon-button close" data-close aria-label="Close dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
         <p>
           The guest is the freestanding <code>game-appliance</code> ARM binary:
           <code>game-core</code> (UMPIRE 2P, Checkers, Theseus, Lokarta, Chess,
           Minesweeper, Colour Cube, Byte-Y-Mice) plus
           <code>umpire-core</code> (UMPIRE 1P vs AI), statically linked with a
           raw-syscall C adapter. <code>arm-core</code> executes its A32
-          instructions; <code>arm-wasm</code> supplies flat RAM, the ELF
-          loader, and <code>read</code>/<code>write</code>/<code>exit_group</code>.
+          instructions; <code>arm-wasm</code> supplies flat RAM, the ELF loader,
+          and <code>read</code>/<code>write</code>/<code>exit_group</code>.
         </p>
-        <dl>
-          <dt>Menu</dt>
-          <dd>
-            Select a game, then a play mode: <code>1</code> Rock, Paper,
-            Scissors (1P/2P), <code>2</code> Checkers (2P), <code>3</code>
-            Theseus, <code>4</code> Lokarta, <code>5</code> Chess (1P/2P),
-            <code>6</code> Minesweeper, <code>7</code> Colour Cube,
-            <code>8</code> Byte-Y-Mice, <code>q</code> quit.
-          </dd>
-          <dt>UMPIRE 1P</dt>
-          <dd>
-            Seed 42, five rounds; moves <code>r</code>/<code>p</code>/<code>s</code>.
-            A full <code>r,p,s,r,p</code> match ends at
-            <code>0x48f2082f6ae60e09</code>.
-          </dd>
-          <dt>Hot-seat</dt>
-          <dd>
-            UMPIRE prompts each seat for <code>MOVE R|P|S</code>.
-            Checkers prompts <code>MOVE &lt;from&gt; &lt;to&gt;</code> with
-            square indices <code>0..31</code>.
-          </dd>
+
+        <h3>The eight games</h3>
+        <dl class="facts">
+          <dt>1 · Rock, Paper, Scissors</dt>
+          <dd>Seed 42, five rounds; moves <code>r</code>/<code>p</code>/<code>s</code>. 1P vs computer or 2P hot-seat.</dd>
+          <dt>2 · Checkers</dt>
+          <dd>2P hot-seat. Prompts <code>MOVE &lt;from&gt; &lt;to&gt;</code> with square indices <code>0..31</code>.</dd>
+          <dt>3 · Theseus</dt>
+          <dd>1P autopilot puzzle. Autopilot paces itself; Take control returns manual directions.</dd>
+          <dt>4 · Lokarta</dt>
+          <dd>1P story with sidecar ASCII art, town, forest, dialog, and battle screens.</dd>
+          <dt>5 · Chess</dt>
+          <dd>1P vs deterministic guest search or 2P hot-seat. Pick a from-square, then a destination.</dd>
+          <dt>6 · Minesweeper</dt>
+          <dd>1P classic cursor board with Reveal and Flag.</dd>
+          <dt>7 · Colour Cube</dt>
+          <dd>1P puzzle: a seeded 25-turn scramble with 18 face turns.</dd>
+          <dt>8 · Byte-Y-Mice</dt>
+          <dd>1P maze chase. Eat crumbs, use power-ups, and avoid or befriend the cats.</dd>
+          <dt>q · Quit</dt>
+          <dd>Return to the game menu from inside a game; quit from the menu.</dd>
         </dl>
-        <p class="fine">
-          The action row is rebuilt from a hidden OSC manifest the guest emits
-          after each screen; only those buttons and their single-key shortcuts
-          are active. The <code>⌨ debug</code> toggle reveals a raw-line input.
-          The CPU is capped per slice so the page stays responsive. No game
-          rules, scorekeeping, or randomness live in JavaScript.
+
+        <h3>How input works</h3>
+        <p>
+          After each screen the guest publishes the actions that are valid right
+          now in a hidden OSC manifest. The action dock is rebuilt from it, and
+          only those buttons plus their single-key shortcuts are active. The
+          keyboard icon reveals a raw-line input for names and unusual commands.
+          The CPU runs in bounded slices so the page stays responsive.
         </p>
-      </aside>
-    </main>
+        <p class="fine">
+          No game rules, scorekeeping, or randomness live in JavaScript. The
+          hypervisor only loads the ELF, moves stdin/stdout, and schedules the
+          CPU.
+        </p>
+      </div>
 
-    <footer>
-      <span>arm-rs-livive-net · game appliance</span>
-      <span id="meta"></span>
-    </footer>
+      <div class="sheet-foot">
+        <span id="meta" class="meta"></span>
+        <a href="https://github.com/jpeckenpaugh/arm-rs-livive-net">Source on GitHub ↗</a>
+      </div>
+    </dialog>
 
-    <script type="module" src="./hypervisor.js?v=20261207c"></script>
+    <script>
+      // Presentation only: open/close the About sheet. No game logic here.
+      (() => {
+        const about = document.getElementById("about");
+        const info = document.getElementById("info-button");
+        if (!about || !info) return;
+        info.addEventListener("click", () => {
+          if (typeof about.showModal === "function") about.showModal();
+          else about.setAttribute("open", "");
+        });
+        about.addEventListener("click", (event) => {
+          if (event.target === about) about.close();
+        });
+        for (const button of about.querySelectorAll("[data-close]")) {
+          button.addEventListener("click", () => about.close());
+        }
+      })();
+    </script>
+    <script type="module" src="./hypervisor.js?v=20261207d"></script>
   </body>
 </html>
