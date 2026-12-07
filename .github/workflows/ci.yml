@@ -89,6 +89,14 @@ jobs:
         timeout-minutes: 10
         run: make payload-gate PAYLOAD_IMAGE=armjs-payload-builder:py312
 
+      - name: Build UMPIRE guest clients
+        timeout-minutes: 15
+        run: make umpire PAYLOAD_IMAGE=armjs-payload-builder:py312
+
+      - name: Bare-metal UMPIRE on the Rust core
+        timeout-minutes: 10
+        run: make umpire-core-check PAYLOAD_IMAGE=armjs-payload-builder:py312
+
   external:
     name: external lane (Docker payload diff + UMPIRE)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'

@@ -51,6 +51,10 @@ make mutation
 make arm-core-test
 make arm-core-diff
 
+# Play UMPIRE on the Rust CPU (bare-metal) and diff vs qemu-arm
+make umpire-core
+make umpire-core-check
+
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js
 

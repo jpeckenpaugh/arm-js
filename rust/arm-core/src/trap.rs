@@ -20,6 +20,10 @@ pub enum Trap {
     Breakpoint,
     /// A word access was not word-aligned and alignment checking is enabled.
     Unaligned,
+    /// `SVC #imm` was executed.  No architectural state is committed, so the
+    /// host can service the call and resume at `PC + 4`; the payload is the
+    /// 24-bit SVC immediate.
+    Syscall(u32),
 }
 
 impl Trap {
@@ -31,6 +35,7 @@ impl Trap {
             Trap::DataAbort => "data_abort",
             Trap::Breakpoint => "breakpoint",
             Trap::Unaligned => "unaligned",
+            Trap::Syscall(_) => "syscall",
         }
     }
 }

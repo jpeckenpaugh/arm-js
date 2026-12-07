@@ -29,7 +29,7 @@ CPU_GATE_IDS ?= 01,02,03,04,15
 
 .PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
-        umpire-play determinism determinism-envelope determinism-negative \
+        umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
         arm-run-check
 
@@ -62,6 +62,8 @@ help:
 	  '  make umpire          build the guest JSONL/menu clients (Docker)' \
 	  '  make umpire-demo     JSONL client vs expected/basic.events' \
 	  '  make umpire-play     interactive menu client transcript + hash' \
+	  '  make umpire-core     run share/umpire-play bare-metal on the Rust core' \
+	  '  make umpire-core-check  bare-metal transcript vs qemu-arm (Docker)' \
 	  '  make external        payloads + umpire + both demos' \
 	  '  make clean-logs      remove generated eval/last_*.log artifacts'
 
@@ -173,7 +175,25 @@ umpire-demo:
 umpire-play:
 	$(PYTHON) misc/umpire-play-demo.py
 
-external: payloads umpire umpire-demo umpire-play
+# Bare-metal UMPIRE: run the freestanding menu client on the Rust core with the
+# flat-RAM ELF loader and syscall shim. Interactive stdin/stdout; pipe keys in
+# for a scripted transcript.
+UMPIRE_PLAY ?= ./share/umpire-play
+umpire-core:
+	@if [ ! -f "$(UMPIRE_PLAY)" ]; then \
+		echo "umpire-core: $(UMPIRE_PLAY) is missing"; \
+		echo "  build it first with: make umpire"; \
+		exit 1; \
+	fi
+	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --baremetal $(UMPIRE_PLAY)
+
+# Differential: bare-metal transcript vs qemu-arm over scripted key sequences.
+# Needs Docker and the pinned payload image; writes eval/umpire_core_diff.json.
+umpire-core-check:
+	$(PYTHON) scripts/umpire_core_diff.py --image $(PAYLOAD_IMAGE)
+
+external: payloads umpire umpire-demo umpire-play umpire-core-check
 
 clean-logs:
 	rm -f eval/last_boot.log eval/last_failure.md eval/last_coverage.json \

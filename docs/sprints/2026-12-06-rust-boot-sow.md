@@ -55,6 +55,13 @@ Boot protocol (already validated by `arm-run --check`): `Image-3.10.29` at
 
 ## Sprint 5 — B17: instruction coverage
 
+> **Delivered ahead of plan (B17a, 2026-12-06):** `share/umpire-play` already
+> runs bare-metal on `arm-core` (ELF loader + `read`/`write`/`exit_group`
+> shim), with 8/8 scripted transcripts matching `qemu-arm`. See
+> [`../results/2026-12-06-b17a-umpire-core.md`](../results/2026-12-06-b17a-umpire-core.md).
+> This is the subset of B17 the client exercises; the remaining classes and
+> the 1M-encoding differential are still Sprint 5 scope.
+
 **Goal:** the Rust core executes the instruction classes the kernel and
 busybox actually use, with a differential harness at scale.
 

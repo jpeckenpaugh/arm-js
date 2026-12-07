@@ -21,10 +21,13 @@
  *
  * Scope
  * -----
- * B16 covers a tight A32 subset: conditions, `MOV`/`MOVW`/`MOVT`, `ADD`/
- * `SUB`/`CMP`, `B`/`BL`, `LDR`/`STR` word immediate, and `MUL`.  Thumb, MMU,
- * CP15, exceptions/vector delivery, load/store multiple, and devices are
- * B17–B20.
+ * B16 covered a tight A32 subset (`MOV`/`MOVW`/`MOVT`, `ADD`/`SUB`/`CMP`,
+ * `B`/`BL`, `LDR`/`STR` word immediate, `MUL`/`MLA`).  B17a expands that to
+ * the instruction classes the freestanding UMPIRE clients use: the full
+ * data-processing set, every shift form, the multiply families, bitfield and
+ * extend operations, byte/halfword/signed/doubleword loads and stores, block
+ * transfers, and `SVC` (reported as [`trap::Trap::Syscall`]).  Thumb, MMU,
+ * CP15, exception/vector delivery, and devices remain B17–B20.
  */
 
 #![no_std]

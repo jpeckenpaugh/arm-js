@@ -221,6 +221,99 @@ PROGRAMS = [
         ],
         "expect_ops": ["mov_imm_a1", "mov_imm_a1"],
     },
+    {
+        "name": "ldm_stm",
+        "note": "STMIA/LDMIA and STMIB/LDMIB block transfers",
+        "regs": {"0": 0x200},
+        "cpsr": 0x13,
+        "mem": {0x200: 0, 0x204: 0, 0x208: 0, 0x20C: 0},
+        "words": [
+            0xE3A01011,  # MOV  r1, #0x11
+            0xE3A02022,  # MOV  r2, #0x22
+            0xE8800006,  # STMIA r0, {r1, r2}
+            0xE8900018,  # LDMIA r0, {r3, r4}
+            0xE9800006,  # STMIB r0, {r1, r2}
+            0xE9900060,  # LDMIB r0, {r5, r6}
+        ],
+        "expect_ops": ["mov_imm_a1", "mov_imm_a1", "stm", "ldm", "stmib", "ldmib"],
+    },
+    {
+        "name": "ldrb_strb",
+        "note": "STRB/LDRB immediate; LDRSB sign-extends a byte",
+        "regs": {"0": 0x200},
+        "cpsr": 0x13,
+        "mem": {0x200: 0, 0x200 + 1: 0},
+        "words": [
+            0xE3A00C02,  # MOV   r0, #0x200
+            0xE3A010AB,  # MOV   r1, #0xab
+            0xE5C01001,  # STRB  r1, [r0, #1]
+            0xE5D02001,  # LDRB  r2, [r0, #1]
+            0xE1D030D1,  # LDRSB r3, [r0, #1]
+        ],
+        "expect_ops": ["mov_imm_a1", "mov_imm_a1", "strb_imm", "ldrb_imm", "ldrsb_imm"],
+    },
+    {
+        "name": "ldrh_strh",
+        "note": "STRH/LDRH immediate; LDRSH sign-extends a halfword",
+        "regs": {"0": 0x200, "1": 0x8001},
+        "cpsr": 0x13,
+        "mem": {0x200: 0, 0x202: 0, 0x204: 0},
+        "words": [
+            0xE1C010B2,  # STRH  r1, [r0, #2]
+            0xE1D040B2,  # LDRH  r4, [r0, #2]
+            0xE1D050F2,  # LDRSH r5, [r0, #2]
+        ],
+        "expect_ops": ["strh_imm", "ldrh_imm", "ldrsh_imm"],
+    },
+    {
+        "name": "clz",
+        "note": "CLZ of 1 is 31; CLZ of the previous result is 27",
+        "regs": {},
+        "cpsr": 0x13,
+        "words": [
+            0xE3A01001,  # MOV r1, #1
+            0xE16F0F11,  # CLZ r0, r1
+            0xE16F2F10,  # CLZ r2, r0
+        ],
+        "expect_ops": ["mov_imm_a1", "clz", "clz"],
+    },
+    {
+        "name": "uxtb_bfi",
+        "note": "UXTB, BFI #8,#8, and UBFX #4,#4",
+        "regs": {},
+        "cpsr": 0x13,
+        "words": [
+            0xE3A010AB,  # MOV  r1, #0xab
+            0xE6EF0071,  # UXTB r0, r1
+            0xE7CF2411,  # BFI  r2, r1, #8, #8
+            0xE7E33251,  # UBFX r3, r1, #4, #4
+        ],
+        "expect_ops": ["mov_imm_a1", "uxtb", "bfi", "ubfx"],
+    },
+    {
+        "name": "adc_sbc_rsb",
+        "note": "ADCS/SBCS consume C; RSBS reverses the operands",
+        "regs": {"0": 10, "1": 3},
+        "cpsr": 0x13,
+        "words": [
+            0xE0B02001,  # ADCS r2, r0, r1 -> 13, C=0
+            0xE0D03001,  # SBCS r3, r0, r1 -> 6 (borrow)
+            0xE0714000,  # RSBS r4, r1, r0 -> 7, C=1
+        ],
+        "expect_ops": ["adc_reg", "sbc_reg", "rsb_reg"],
+    },
+    {
+        "name": "ldrd_strd",
+        "note": "STRD/LDRD doubleword transfer at [r0, #8]",
+        "regs": {"0": 0x200, "1": 0x11223344, "2": 0x55667788},
+        "cpsr": 0x13,
+        "mem": {0x208: 0, 0x20C: 0},
+        "words": [
+            0xE1C010F8,  # STRD r1, [r0, #8]
+            0xE1C040D8,  # LDRD r4, [r0, #8]
+        ],
+        "expect_ops": ["strd_imm", "ldrd_imm"],
+    },
 ]
 
 

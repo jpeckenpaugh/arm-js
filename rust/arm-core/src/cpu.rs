@@ -1,22 +1,29 @@
 /*!
- * A32 CPU state and step loop (B16 subset).
+ * A32 CPU state and step loop.
  *
- * This is the first slice of the Rust port, not the full core.  It exists to
- * pin the interface (`Bus`/`Trap`/`Host`/`Cpu`/`step`) and to prove a small
- * instruction subset against the JavaScript core, which is the oracle.
+ * The core is deliberately pure: no I/O, no allocation, no host clock, and
+ * `#![forbid(unsafe_code)]`.  Guest-visible failures are returned as
+ * [`Trap`] values; the core never panics on guest input.
  *
- * Implemented classes
- * -------------------
- * - Conditions: all 16 A32 condition codes (`EQ`/`NE` exercised).
- * - `MOV`/`MOVW`/`MOVT` immediate.
- * - `ADD`/`SUB`/`CMP`, immediate and register (immediate shifts included).
- * - `B`/`BL` (conditional), with PC+8 read semantics.
- * - `LDR`/`STR` immediate word (pre/post index, add/subtract, writeback).
- * - `MUL` (flag-setting form).
+ * Implemented classes (B16 + B17a)
+ * --------------------------------
+ * - All 16 A32 conditions.
+ * - Data processing: immediate, register, and register-shifted-register
+ *   forms for all 16 opcodes, including `MOVW`/`MOVT`.
+ * - Shifts: LSL/LSR/ASR/ROR/RRX, immediate and by register (`Rs[7:0]`).
+ * - Multiplies: `MUL`, `MLA`, `MLS`, `UMULL`/`UMLAL`/`SMULL`/`SMLAL`, and the
+ *   `SMUL<x><y>` halfword family.
+ * - Bit manipulation: `CLZ`, `UXTB`/`UXTH`/`SXTB`/`SXTH`, `BFI`/`BFC`,
+ *   `UBFX`/`SBFX`, `PKHBT`/`PKHTB`, `REV`/`REV16`/`REVSH`.
+ * - Branches: `B`/`BL`/`BX`/`BLX` with PC+8 reads and PC+4 link values.
+ * - Loads/stores: word/byte/halfword/signed, immediate and register, pre/post
+ *   index and writeback, `LDRD`/`STRD`, literal-pool loads.
+ * - Block transfers: `LDM`/`STM` IA/IB/DA/DB with writeback, `PUSH`/`POP`.
+ * - `SVC` reports [`Trap::Syscall`] without committing architectural state so
+ *   a host shim can service it and resume at `PC + 4`.
  *
- * Anything else returns [`Trap::Undefined`]; nothing panics.  Guest exception
- * vector delivery, Thumb, load/store multiple, MMU translation, CP15, and
- * devices are deferred to B17–B19.
+ * Thumb, MMU translation, CP15, exception vector delivery, and devices remain
+ * later slices (B18–B19).
  */
 
 use crate::bus::Bus;
@@ -31,26 +38,68 @@ pub const LR: usize = 14;
 pub type Cond = u8;
 
 /// Which instruction the decoder recognised.  Used by the trace and tests; it
-/// is deliberately small and stable, not an ISA-wide mnemonic table.
+/// is a stable classification, not an ISA-wide mnemonic table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Op {
-    /// `MOV r0, r0` / zero word treated as a no-op by the JS core.
+    /// A zero word or `MOV r0, r0`, treated as a no-op like the JS core.
     Nop,
     Movw,
     Movt,
-    MovImm,
-    AddImm,
-    SubImm,
-    CmpImm,
-    AddReg,
-    SubReg,
-    CmpReg,
+    And,
+    Eor,
+    Sub,
+    Rsb,
+    Add,
+    Adc,
+    Sbc,
+    Rsc,
+    Tst,
+    Teq,
+    Cmp,
+    Cmn,
+    Orr,
+    Mov,
+    Bic,
+    Mvn,
     Mul,
     Mla,
+    Mls,
+    Umull,
+    Umlal,
+    Smull,
+    Smlal,
+    Smulxy,
+    Clz,
+    Uxtb,
+    Uxth,
+    Sxtb,
+    Sxth,
+    Bfi,
+    Bfc,
+    Ubfx,
+    Sbfx,
+    Pkhbt,
+    Pkhtb,
+    Rev,
+    Rev16,
+    Revsh,
     B,
     Bl,
-    LdrImm,
-    StrImm,
+    Bx,
+    Blx,
+    Ldr,
+    Str,
+    Ldrb,
+    Strb,
+    Ldrh,
+    Strh,
+    Ldrsb,
+    Ldrsh,
+    Ldrd,
+    Strd,
+    Ldm,
+    Stm,
+    Svc,
 }
 
 impl Op {
@@ -59,19 +108,61 @@ impl Op {
             Op::Nop => "nop",
             Op::Movw => "movw",
             Op::Movt => "movt",
-            Op::MovImm => "mov_imm",
-            Op::AddImm => "add_imm",
-            Op::SubImm => "sub_imm",
-            Op::CmpImm => "cmp_imm",
-            Op::AddReg => "add_reg",
-            Op::SubReg => "sub_reg",
-            Op::CmpReg => "cmp_reg",
+            Op::And => "and",
+            Op::Eor => "eor",
+            Op::Sub => "sub",
+            Op::Rsb => "rsb",
+            Op::Add => "add",
+            Op::Adc => "adc",
+            Op::Sbc => "sbc",
+            Op::Rsc => "rsc",
+            Op::Tst => "tst",
+            Op::Teq => "teq",
+            Op::Cmp => "cmp",
+            Op::Cmn => "cmn",
+            Op::Orr => "orr",
+            Op::Mov => "mov",
+            Op::Bic => "bic",
+            Op::Mvn => "mvn",
             Op::Mul => "mul",
             Op::Mla => "mla",
+            Op::Mls => "mls",
+            Op::Umull => "umull",
+            Op::Umlal => "umlal",
+            Op::Smull => "smull",
+            Op::Smlal => "smlal",
+            Op::Smulxy => "smulxy",
+            Op::Clz => "clz",
+            Op::Uxtb => "uxtb",
+            Op::Uxth => "uxth",
+            Op::Sxtb => "sxtb",
+            Op::Sxth => "sxth",
+            Op::Bfi => "bfi",
+            Op::Bfc => "bfc",
+            Op::Ubfx => "ubfx",
+            Op::Sbfx => "sbfx",
+            Op::Pkhbt => "pkhbt",
+            Op::Pkhtb => "pkhtb",
+            Op::Rev => "rev",
+            Op::Rev16 => "rev16",
+            Op::Revsh => "revsh",
             Op::B => "b",
             Op::Bl => "bl",
-            Op::LdrImm => "ldr_imm",
-            Op::StrImm => "str_imm",
+            Op::Bx => "bx",
+            Op::Blx => "blx",
+            Op::Ldr => "ldr",
+            Op::Str => "str",
+            Op::Ldrb => "ldrb",
+            Op::Strb => "strb",
+            Op::Ldrh => "ldrh",
+            Op::Strh => "strh",
+            Op::Ldrsb => "ldrsb",
+            Op::Ldrsh => "ldrsh",
+            Op::Ldrd => "ldrd",
+            Op::Strd => "strd",
+            Op::Ldm => "ldm",
+            Op::Stm => "stm",
+            Op::Svc => "svc",
         }
     }
 }
@@ -156,7 +247,7 @@ pub struct StepInfo {
 #[derive(Debug, Clone)]
 pub struct Cpu {
     /// r0–r15.  During execution `regs[15]` is the address of the current
-    /// instruction; reads of r15 return `regs[15] + 8`, matching the JS core.
+    /// instruction; reads of r15 return `regs[15] + 8`, matching ARM.
     pub regs: [u32; 16],
     pub cpsr: Cpsr,
     next_pc: Option<u32>,
@@ -190,10 +281,21 @@ impl Cpu {
         }
     }
 
-    /// Set the PC directly (reset / loader convenience).
+    /// The current instruction address (the value of r15 while stepping).
+    #[inline]
+    pub fn pc(&self) -> u32 {
+        self.regs[PC]
+    }
+
+    /// Set the PC directly (reset / loader / syscall-resume convenience).
     pub fn set_pc(&mut self, pc: u32) {
         self.regs[PC] = pc;
         self.next_pc = None;
+    }
+
+    /// Resume at `pc` after servicing a trapped instruction.
+    pub fn resume_at(&mut self, pc: u32) {
+        self.set_pc(pc);
     }
 
     /// Fetch, decode, and execute one instruction.
@@ -249,68 +351,209 @@ impl Cpu {
     /// Decode an instruction word into the implemented subset.
     fn decode(inst: u32) -> Result<Op, Trap> {
         let cond = (inst >> 28) as Cond;
-        // 0b1111 is the unconditional/advanced-SIMD space, not implemented.
+        // 0b1111 is the unconditional/advanced-SIMD space.  BLX (immediate)
+        // lives there but is not used by the bare-metal corpus; trap it.
         if cond == 0xf {
             return Err(Trap::Undefined);
         }
 
+        // SVC: bits[27:24] == 1111.
+        if inst & 0x0f00_0000 == 0x0f00_0000 {
+            return Ok(Op::Svc);
+        }
+
         // B / BL: bits[27:25] == 101.
         if inst & 0x0e00_0000 == 0x0a00_0000 {
-            return Ok(if inst & (1 << 24) != 0 { Op::Bl } else { Op::B });
-        }
-
-        // Data-processing (immediate): bits[27:25] == 001.
-        if inst & 0x0e00_0000 == 0x0200_0000 {
-            let opcode = (inst >> 21) & 0xf;
-            let set_flags = inst & (1 << 20) != 0;
-            return match opcode {
-                0b0100 => Ok(Op::AddImm),
-                0b0010 => Ok(Op::SubImm),
-                0b1101 => Ok(Op::MovImm),
-                // TST (1000) and CMP (1010) require S=1; the S=0 encodings
-                // are the wide moves MOVW/MOVT.
-                0b1000 if !set_flags => Ok(Op::Movw),
-                0b1010 if set_flags => Ok(Op::CmpImm),
-                0b1010 => Ok(Op::Movt),
-                _ => Err(Trap::Undefined),
-            };
-        }
-
-        // Load/store word, immediate offset: bits[27:25] == 010.
-        if inst & 0x0e00_0000 == 0x0400_0000 {
-            if inst & (1 << 22) != 0 {
-                return Err(Trap::Undefined); // byte access is B17
-            }
-            return Ok(if inst & (1 << 20) != 0 {
-                Op::LdrImm
+            return Ok(if inst & 0x0100_0000 != 0 {
+                Op::Bl
             } else {
-                Op::StrImm
+                Op::B
             });
         }
 
-        // MUL: bits[27:21] == 0, bits[7:4] == 1001.
-        if inst & 0x0fe0_00f0 == 0x0000_0090 {
-            return Ok(Op::Mul);
+        // LDM / STM: bits[27:25] == 100.
+        if inst & 0x0e00_0000 == 0x0800_0000 {
+            return Ok(if inst & 0x0010_0000 != 0 {
+                Op::Ldm
+            } else {
+                Op::Stm
+            });
         }
 
-        // MLA: bits[27:21] == 0000001, bits[7:4] == 1001.
-        if inst & 0x0fe0_00f0 == 0x0020_0090 {
-            return Ok(Op::Mla);
+        // Single data transfer, bits[27:26] == 01.
+        if inst & 0x0c00_0000 == 0x0400_0000 {
+            if inst & 0x0200_0000 == 0 {
+                // Immediate offset.
+                let byte = inst & 0x0040_0000 != 0;
+                return Ok(match (byte, inst & 0x0010_0000 != 0) {
+                    (false, false) => Op::Str,
+                    (false, true) => Op::Ldr,
+                    (true, false) => Op::Strb,
+                    (true, true) => Op::Ldrb,
+                });
+            }
+            if inst & 0x10 == 0 {
+                // Register offset.
+                let byte = inst & 0x0040_0000 != 0;
+                return Ok(match (byte, inst & 0x0010_0000 != 0) {
+                    (false, false) => Op::Str,
+                    (false, true) => Op::Ldr,
+                    (true, false) => Op::Strb,
+                    (true, true) => Op::Ldrb,
+                });
+            }
+            // bit4 set: media instructions.
+            return Self::decode_media(inst);
         }
 
-        // Data-processing (register): bits[27:25] == 000, bit[4] == 0.
-        if inst & 0x0e00_0000 == 0 && inst & 0x10 == 0 {
+        // Data-processing (immediate): bits[27:26] == 00, bit25 == 1.
+        if inst & 0x0e00_0000 == 0x0200_0000 {
             let opcode = (inst >> 21) & 0xf;
             let set_flags = inst & (1 << 20) != 0;
-            return match opcode {
-                0b0100 => Ok(Op::AddReg),
-                0b0010 => Ok(Op::SubReg),
-                0b1010 if set_flags => Ok(Op::CmpReg),
-                _ => Err(Trap::Undefined),
-            };
+            if opcode == 0b1000 && !set_flags {
+                return Ok(Op::Movw);
+            }
+            if opcode == 0b1010 && !set_flags {
+                return Ok(Op::Movt);
+            }
+            return Self::decode_dp(opcode, set_flags);
+        }
+
+        // bits[27:25] == 000.
+        if inst & 0x0e00_0000 == 0 {
+            // Halfword multiply family: bits[27:20] == 0001_0110 and
+            // bits[7:4] = 1xy0 (x = bit6, y = bit5).  These sit in the
+            // data-processing (register) block, not the bit4==1 block.
+            if inst & 0x0ff0_0090 == 0x0160_0080 {
+                return Ok(Op::Smulxy);
+            }
+
+            if inst & 0x10 == 0 {
+                // Data-processing (register): bit4 == 0.
+                let opcode = (inst >> 21) & 0xf;
+                let set_flags = inst & (1 << 20) != 0;
+                return Self::decode_dp(opcode, set_flags);
+            }
+
+            // bit4 == 1: miscellaneous, multiply, extra load/store, or
+            // register-shifted-register data processing.
+
+            // BX / BLX (register).
+            if inst & 0x0fff_fff0 == 0x012f_ff10 {
+                return Ok(Op::Bx);
+            }
+            if inst & 0x0fff_fff0 == 0x012f_ff30 {
+                return Ok(Op::Blx);
+            }
+            // CLZ.
+            if inst & 0x0fff_0ff0 == 0x016f_0f10 {
+                return Ok(Op::Clz);
+            }
+
+            // Multiply and multiply-accumulate (bits[7:4] == 1001).
+            match inst & 0x0fe0_00f0 {
+                0x0000_0090 => return Ok(Op::Mul),
+                0x0020_0090 => return Ok(Op::Mla),
+                0x0060_0090 => return Ok(Op::Mls),
+                0x0080_0090 => return Ok(Op::Umull),
+                0x00a0_0090 => return Ok(Op::Umlal),
+                0x00c0_0090 => return Ok(Op::Smull),
+                0x00e0_0090 => return Ok(Op::Smlal),
+                _ => {}
+            }
+
+            // Extra load/store: bits[7:4] in {1011, 1101, 1111}.
+            match (inst >> 4) & 0xf {
+                0xb => {
+                    return Ok(if inst & 0x0010_0000 != 0 {
+                        Op::Ldrh
+                    } else {
+                        Op::Strh
+                    });
+                }
+                0xd => {
+                    return Ok(if inst & 0x0010_0000 != 0 {
+                        Op::Ldrsb
+                    } else {
+                        Op::Ldrd
+                    });
+                }
+                0xf => {
+                    return Ok(if inst & 0x0010_0000 != 0 {
+                        Op::Ldrsh
+                    } else {
+                        Op::Strd
+                    });
+                }
+                _ => {}
+            }
+
+            // Data-processing (register-shifted register): bit7 == 0.
+            if inst & 0x80 == 0 {
+                let opcode = (inst >> 21) & 0xf;
+                let set_flags = inst & (1 << 20) != 0;
+                return Self::decode_dp(opcode, set_flags);
+            }
         }
 
         Err(Trap::Undefined)
+    }
+
+    fn decode_dp(opcode: u32, set_flags: bool) -> Result<Op, Trap> {
+        Ok(match opcode {
+            0b0000 => Op::And,
+            0b0001 => Op::Eor,
+            0b0010 => Op::Sub,
+            0b0011 => Op::Rsb,
+            0b0100 => Op::Add,
+            0b0101 => Op::Adc,
+            0b0110 => Op::Sbc,
+            0b0111 => Op::Rsc,
+            0b1000 | 0b1001 | 0b1010 | 0b1011 if !set_flags => return Err(Trap::Undefined),
+            0b1000 => Op::Tst,
+            0b1001 => Op::Teq,
+            0b1010 => Op::Cmp,
+            0b1011 => Op::Cmn,
+            0b1100 => Op::Orr,
+            0b1101 => Op::Mov,
+            0b1110 => Op::Bic,
+            0b1111 => Op::Mvn,
+            _ => return Err(Trap::Undefined),
+        })
+    }
+
+    fn decode_media(inst: u32) -> Result<Op, Trap> {
+        let fixed = inst & 0x0fff_03f0;
+        match fixed {
+            0x06ef_0070 => return Ok(Op::Uxtb),
+            0x06ff_0070 => return Ok(Op::Uxth),
+            0x06af_0070 => return Ok(Op::Sxtb),
+            0x06bf_0070 => return Ok(Op::Sxth),
+            _ => {}
+        }
+        match inst & 0x0fe0_0070 {
+            0x07c0_0010 => {
+                return Ok(if inst & 0xf == 0xf {
+                    Op::Bfc
+                } else {
+                    Op::Bfi
+                });
+            }
+            0x07e0_0050 => return Ok(Op::Ubfx),
+            0x07a0_0050 => return Ok(Op::Sbfx),
+            _ => {}
+        }
+        match inst & 0x0ff0_0070 {
+            0x0680_0010 => return Ok(Op::Pkhbt),
+            0x0680_0050 => return Ok(Op::Pkhtb),
+            _ => {}
+        }
+        match inst & 0x0fff_0ff0 {
+            0x06bf_0f30 => Ok(Op::Rev),
+            0x06bf_0fb0 => Ok(Op::Rev16),
+            0x06ff_0fb0 => Ok(Op::Revsh),
+            _ => Err(Trap::Undefined),
+        }
     }
 
     fn condition_passed(cond: Cond, cpsr: Cpsr) -> bool {
@@ -341,6 +584,7 @@ impl Cpu {
     ) -> Result<(), Trap> {
         match op {
             Op::Nop => {}
+            Op::Svc => return Err(Trap::Syscall(inst & 0x00ff_ffff)),
             Op::Movw => {
                 let rd = ((inst >> 12) & 0xf) as usize;
                 let imm16 = (((inst >> 16) & 0xf) << 12) | (inst & 0xfff);
@@ -350,102 +594,45 @@ impl Cpu {
                 let rd = ((inst >> 12) & 0xf) as usize;
                 let imm16 = (((inst >> 16) & 0xf) << 12) | (inst & 0xfff);
                 let old = self.read_reg(rd);
-                let value = (old & 0xffff) | (imm16 << 16);
-                // The JS core writes `regs[d]` directly (no branch_to).
-                self.regs[rd] = value;
+                self.regs[rd] = (old & 0xffff) | (imm16 << 16);
             }
-            Op::MovImm => {
-                let set_flags = inst & (1 << 20) != 0;
+            Op::And
+            | Op::Eor
+            | Op::Sub
+            | Op::Rsb
+            | Op::Add
+            | Op::Adc
+            | Op::Sbc
+            | Op::Rsc
+            | Op::Tst
+            | Op::Teq
+            | Op::Cmp
+            | Op::Cmn
+            | Op::Orr
+            | Op::Mov
+            | Op::Bic
+            | Op::Mvn => self.exec_dp(inst, op)?,
+            Op::Mul | Op::Mla | Op::Mls => self.exec_mul(inst, op),
+            Op::Umull | Op::Umlal | Op::Smull | Op::Smlal => self.exec_mul_long(inst, op),
+            Op::Smulxy => self.exec_smulxy(inst),
+            Op::Clz => {
                 let rd = ((inst >> 12) & 0xf) as usize;
-                let value = self.expand_imm_c(inst & 0xfff, self.cpsr.c);
-                self.write_reg(rd, value);
-                if set_flags && rd != PC {
-                    self.set_apsr(value, false);
-                }
-            }
-            Op::AddImm => {
-                let set_flags = inst & (1 << 20) != 0;
-                let rn = ((inst >> 16) & 0xf) as usize;
-                let rd = ((inst >> 12) & 0xf) as usize;
-                let imm = self.expand_imm(inst & 0xfff);
-                let lhs = self.read_reg(rn);
-                let value = self.add_with_carry(lhs, imm, 0);
-                self.write_reg(rd, value);
-                if set_flags && rd != PC {
-                    self.set_apsr(value, true);
-                }
-            }
-            Op::SubImm | Op::CmpImm => {
-                let rn = ((inst >> 16) & 0xf) as usize;
-                let rd = ((inst >> 12) & 0xf) as usize;
-                let imm = self.expand_imm(inst & 0xfff);
-                let lhs = self.read_reg(rn);
-                let value = self.add_with_carry(lhs, !imm, 1);
-                if op == Op::CmpImm {
-                    self.set_apsr(value, true);
-                } else {
-                    self.write_reg(rd, value);
-                    if inst & (1 << 20) != 0 && rd != PC {
-                        self.set_apsr(value, true);
-                    }
-                }
-            }
-            Op::AddReg | Op::SubReg | Op::CmpReg => {
-                let set_flags = inst & (1 << 20) != 0;
-                let rn = ((inst >> 16) & 0xf) as usize;
-                let rd = ((inst >> 12) & 0xf) as usize;
-                let imm5 = (inst >> 7) & 0x1f;
-                let shift_type = (inst >> 5) & 0x3;
                 let rm = (inst & 0xf) as usize;
-
-                let (kind, amount) = Self::decode_imm_shift(shift_type, imm5);
-                let operand = self.read_reg(rm);
-                let shifted = self.shift_c(operand, kind, amount, u32::from(self.cpsr.c));
-                let lhs = self.read_reg(rn);
-                let value = if op == Op::AddReg {
-                    self.add_with_carry(lhs, shifted, 0)
-                } else {
-                    self.add_with_carry(lhs, !shifted, 1)
+                let value = self.read_reg(rm);
+                self.regs[rd] = value.leading_zeros();
+            }
+            Op::Uxtb | Op::Uxth | Op::Sxtb | Op::Sxth => self.exec_extend(inst, op),
+            Op::Bfi | Op::Bfc | Op::Ubfx | Op::Sbfx => self.exec_bitfield(inst, op)?,
+            Op::Pkhbt | Op::Pkhtb => self.exec_pack(inst, op),
+            Op::Rev | Op::Rev16 | Op::Revsh => {
+                let rd = ((inst >> 12) & 0xf) as usize;
+                let rm = (inst & 0xf) as usize;
+                let value = self.read_reg(rm);
+                self.regs[rd] = match op {
+                    Op::Rev => value.swap_bytes(),
+                    Op::Rev16 => value.swap_bytes().rotate_right(16),
+                    _ => (value as u16).swap_bytes() as i16 as i32 as u32,
                 };
-
-                if op == Op::CmpReg {
-                    self.set_apsr(value, true);
-                } else {
-                    self.write_reg(rd, value);
-                    if set_flags && rd != PC {
-                        self.set_apsr(value, true);
-                    }
-                }
-            }
-            Op::Mul => {
-                let set_flags = inst & (1 << 20) != 0;
-                let rd = ((inst >> 16) & 0xf) as usize;
-                let rs = ((inst >> 8) & 0xf) as usize;
-                let rm = (inst & 0xf) as usize;
-                let lhs = self.read_reg(rm);
-                let rhs = self.read_reg(rs);
-                let result = lhs.wrapping_mul(rhs);
-                // The JS core assigns `regs[d]` directly.  ARMv7 leaves C/V
-                // unchanged for MUL; N/Z are set only when S=1.
-                self.regs[rd] = result;
-                if set_flags {
-                    self.cpsr.n = result >> 31 != 0;
-                    self.cpsr.z = result == 0;
-                }
-            }
-            Op::Mla => {
-                let set_flags = inst & (1 << 20) != 0;
-                let rd = ((inst >> 16) & 0xf) as usize;
-                let rn = ((inst >> 12) & 0xf) as usize; // addend
-                let rs = ((inst >> 8) & 0xf) as usize;
-                let rm = (inst & 0xf) as usize;
-                let product = self.read_reg(rm).wrapping_mul(self.read_reg(rs));
-                let result = product.wrapping_add(self.read_reg(rn));
-                self.regs[rd] = result;
-                if set_flags {
-                    self.cpsr.n = result >> 31 != 0;
-                    self.cpsr.z = result == 0;
-                }
             }
             Op::B | Op::Bl => {
                 let imm26 = (inst & 0x00ff_ffff) << 2;
@@ -459,43 +646,445 @@ impl Cpu {
                 }
                 self.next_pc = Some(pc.wrapping_add(8).wrapping_add(imm32));
             }
-            Op::LdrImm | Op::StrImm => {
-                let pre_index = inst & (1 << 24) != 0;
-                let add = inst & (1 << 23) != 0;
-                // Post-indexed forms write back even though W is encoded 0.
-                let writeback = !pre_index || inst & (1 << 21) != 0;
-                let load = op == Op::LdrImm;
-                let rn = ((inst >> 16) & 0xf) as usize;
-                let rt = ((inst >> 12) & 0xf) as usize;
-                let imm12 = inst & 0xfff;
+            Op::Bx | Op::Blx => {
+                let rm = (inst & 0xf) as usize;
+                let target = self.read_reg(rm);
+                if op == Op::Blx {
+                    self.write_reg(LR, pc.wrapping_add(4));
+                }
+                // Only ARM state is modeled; BX to a Thumb address would need
+                // a mode switch, so clear the interworking bit.
+                self.next_pc = Some(target & !1);
+            }
+            Op::Ldr | Op::Str | Op::Ldrb | Op::Strb => self.exec_single(bus, inst, op)?,
+            Op::Ldrh | Op::Strh | Op::Ldrsb | Op::Ldrsh | Op::Ldrd | Op::Strd => {
+                self.exec_extra(bus, inst, op)?
+            }
+            Op::Ldm | Op::Stm => self.exec_block(bus, inst, op)?,
+        }
+        Ok(())
+    }
 
-                let base = self.read_reg(rn);
-                let offset_addr = if add {
-                    base.wrapping_add(imm12)
+    // --- data processing ------------------------------------------------------
+
+    fn exec_dp(&mut self, inst: u32, op: Op) -> Result<(), Trap> {
+        let imm_form = inst & 0x0200_0000 != 0;
+        let opcode = (inst >> 21) & 0xf;
+        let set_flags = inst & (1 << 20) != 0 || matches!(op, Op::Tst | Op::Teq | Op::Cmp | Op::Cmn);
+        let rn = ((inst >> 16) & 0xf) as usize;
+        let rd = ((inst >> 12) & 0xf) as usize;
+
+        let carry_in = u32::from(self.cpsr.c);
+        let operand2 = if imm_form {
+            self.expand_imm_c(inst & 0xfff, self.cpsr.c)
+        } else if inst & 0x10 != 0 {
+            // Register-shifted register: Rs[7:0] is the shift amount.
+            let rs = ((inst >> 8) & 0xf) as usize;
+            let rm = (inst & 0xf) as usize;
+            let kind = Self::decode_reg_shift((inst >> 5) & 3);
+            let amount = self.read_reg(rs) & 0xff;
+            let value = self.read_reg(rm);
+            self.shift_c(value, kind, amount, carry_in)
+        } else {
+            let rm = (inst & 0xf) as usize;
+            let imm5 = (inst >> 7) & 0x1f;
+            let kind = Self::decode_imm_shift_kind((inst >> 5) & 3, imm5);
+            let amount = Self::imm_shift_amount((inst >> 5) & 3, imm5);
+            let value = self.read_reg(rm);
+            self.shift_c(value, kind, amount, carry_in)
+        };
+
+        let lhs = self.read_reg(rn);
+        let (result, write) = match opcode {
+            0b0000 => (lhs & operand2, true),
+            0b0001 => (lhs ^ operand2, true),
+            0b0010 => (self.add_with_carry(lhs, !operand2, 1), true),
+            0b0011 => (self.add_with_carry(!lhs, operand2, 1), true),
+            0b0100 => (self.add_with_carry(lhs, operand2, 0), true),
+            0b0101 => (self.add_with_carry(lhs, operand2, carry_in), true),
+            0b0110 => (self.add_with_carry(lhs, !operand2, carry_in), true),
+            0b0111 => (self.add_with_carry(!lhs, operand2, carry_in), true),
+            0b1000 => (lhs & operand2, false),
+            0b1001 => (lhs ^ operand2, false),
+            0b1010 => (self.add_with_carry(lhs, !operand2, 1), false),
+            0b1011 => (self.add_with_carry(lhs, operand2, 0), false),
+            0b1100 => (lhs | operand2, true),
+            0b1101 => (operand2, true),
+            0b1110 => (lhs & !operand2, true),
+            0b1111 => (!operand2, true),
+            _ => unreachable!(),
+        };
+
+        if write {
+            self.write_reg(rd, result);
+        }
+        if set_flags && !(write && rd == PC) {
+            self.set_apsr(result, matches!(opcode, 0b0010..=0b0111 | 0b1010 | 0b1011));
+        }
+        Ok(())
+    }
+
+    fn exec_mul(&mut self, inst: u32, op: Op) {
+        let set_flags = inst & (1 << 20) != 0;
+        let rd = ((inst >> 16) & 0xf) as usize;
+        let rn = ((inst >> 12) & 0xf) as usize;
+        let rs = ((inst >> 8) & 0xf) as usize;
+        let rm = (inst & 0xf) as usize;
+        let lhs = self.read_reg(rm);
+        let rhs = self.read_reg(rs);
+        let result = match op {
+            Op::Mul => lhs.wrapping_mul(rhs),
+            Op::Mla => lhs.wrapping_mul(rhs).wrapping_add(self.read_reg(rn)),
+            _ => self.read_reg(rn).wrapping_sub(lhs.wrapping_mul(rhs)),
+        };
+        self.regs[rd] = result;
+        if set_flags {
+            self.cpsr.n = result >> 31 != 0;
+            self.cpsr.z = result == 0;
+        }
+    }
+
+    fn exec_mul_long(&mut self, inst: u32, op: Op) {
+        let set_flags = inst & (1 << 20) != 0;
+        let rd_hi = ((inst >> 16) & 0xf) as usize;
+        let rd_lo = ((inst >> 12) & 0xf) as usize;
+        let rs = ((inst >> 8) & 0xf) as usize;
+        let rm = (inst & 0xf) as usize;
+        let a = self.read_reg(rm);
+        let b = self.read_reg(rs);
+        let (result, accumulate) = match op {
+            Op::Umull => ((u64::from(a) * u64::from(b)), false),
+            Op::Umlal => ((u64::from(a) * u64::from(b)), true),
+            Op::Smull => (((i64::from(a as i32) * i64::from(b as i32)) as u64), false),
+            _ => (((i64::from(a as i32) * i64::from(b as i32)) as u64), true),
+        };
+        let result = if accumulate {
+            let old = (u64::from(self.regs[rd_hi]) << 32) | u64::from(self.regs[rd_lo]);
+            result.wrapping_add(old)
+        } else {
+            result
+        };
+        self.regs[rd_hi] = (result >> 32) as u32;
+        self.regs[rd_lo] = result as u32;
+        if set_flags {
+            self.cpsr.n = (result >> 63) != 0;
+            self.cpsr.z = result == 0;
+        }
+    }
+
+    fn exec_smulxy(&mut self, inst: u32) {
+        let rd = ((inst >> 16) & 0xf) as usize;
+        let rs = ((inst >> 8) & 0xf) as usize;
+        let rm = (inst & 0xf) as usize;
+        let x = (inst >> 6) & 1 != 0;
+        let y = (inst >> 5) & 1 != 0;
+        let m = self.read_reg(rm);
+        let s = self.read_reg(rs);
+        let half = |v: u32, top: bool| -> i32 {
+            if top {
+                (v >> 16) as u16 as i16 as i32
+            } else {
+                v as u16 as i16 as i32
+            }
+        };
+        let result = half(m, x).wrapping_mul(half(s, y)) as u32;
+        self.regs[rd] = result;
+    }
+
+    fn exec_extend(&mut self, inst: u32, op: Op) {
+        let rd = ((inst >> 12) & 0xf) as usize;
+        let rm = (inst & 0xf) as usize;
+        let rotate = ((inst >> 10) & 3) * 8;
+        let rotated = self.read_reg(rm).rotate_right(rotate);
+        self.regs[rd] = match op {
+            Op::Uxtb => rotated & 0xff,
+            Op::Uxth => rotated & 0xffff,
+            Op::Sxtb => rotated as u8 as i8 as i32 as u32,
+            _ => rotated as u16 as i16 as i32 as u32,
+        };
+    }
+
+    fn exec_bitfield(&mut self, inst: u32, op: Op) -> Result<(), Trap> {
+        let rd = ((inst >> 12) & 0xf) as usize;
+        let rn = (inst & 0xf) as usize;
+        let lsb = (inst >> 7) & 0x1f;
+        match op {
+            Op::Bfi | Op::Bfc => {
+                let msb = (inst >> 16) & 0x1f;
+                if msb < lsb {
+                    return Err(Trap::Undefined);
+                }
+                let width = msb - lsb + 1;
+                let mask = Self::mask(width, lsb);
+                let old = self.read_reg(rd);
+                let inserted = if op == Op::Bfc {
+                    0
                 } else {
-                    base.wrapping_sub(imm12)
+                    self.read_reg(rn) << lsb
                 };
-                let address = if pre_index { offset_addr } else { base };
+                self.regs[rd] = (old & !mask) | (inserted & mask);
+            }
+            Op::Ubfx | Op::Sbfx => {
+                let width = ((inst >> 16) & 0x1f) + 1;
+                if lsb + width > 32 {
+                    return Err(Trap::Undefined);
+                }
+                let mask = Self::mask(width, 0);
+                let value = (self.read_reg(rn) >> lsb) & mask;
+                self.regs[rd] = if op == Op::Sbfx && width < 32 && value & (1 << (width - 1)) != 0 {
+                    value | !mask
+                } else {
+                    value
+                };
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
 
-                if load {
-                    let data = bus.read_u32(address).map_err(|_| Trap::DataAbort)?;
+    fn exec_pack(&mut self, inst: u32, op: Op) {
+        let rn = ((inst >> 16) & 0xf) as usize;
+        let rd = ((inst >> 12) & 0xf) as usize;
+        let rm = (inst & 0xf) as usize;
+        let shift = (inst >> 7) & 0x1f;
+        let n = self.read_reg(rn);
+        let m = self.read_reg(rm);
+        self.regs[rd] = if op == Op::Pkhbt {
+            (n & 0xffff) | ((m << shift) & 0xffff_0000)
+        } else {
+            let amount = if shift == 0 { 32 } else { shift };
+            let shifted = if amount == 32 {
+                (m as i32 >> 31) as u32
+            } else {
+                (m as i32 >> amount) as u32
+            };
+            (n & 0xffff_0000) | (shifted & 0xffff)
+        };
+    }
+
+    // --- loads and stores -----------------------------------------------------
+
+    fn exec_single<B: Bus + ?Sized>(&mut self, bus: &mut B, inst: u32, op: Op) -> Result<(), Trap> {
+        let pre_index = inst & (1 << 24) != 0;
+        let add = inst & (1 << 23) != 0;
+        // For single data transfer, bit25 selects immediate (1) vs register (0).
+        let imm_form = inst & 0x0200_0000 == 0;
+        let writeback = !pre_index || inst & (1 << 21) != 0;
+        let load = matches!(op, Op::Ldr | Op::Ldrb);
+        let byte = matches!(op, Op::Ldrb | Op::Strb);
+        let rn = ((inst >> 16) & 0xf) as usize;
+        let rt = ((inst >> 12) & 0xf) as usize;
+
+        let offset = if imm_form {
+            inst & 0xfff
+        } else {
+            let rm = (inst & 0xf) as usize;
+            let imm5 = (inst >> 7) & 0x1f;
+            let kind = Self::decode_imm_shift_kind((inst >> 5) & 3, imm5);
+            let amount = Self::imm_shift_amount((inst >> 5) & 3, imm5);
+            let value = self.read_reg(rm);
+            let carry = u32::from(self.cpsr.c);
+            self.shift_c(value, kind, amount, carry)
+        };
+
+        let base = self.read_reg(rn);
+        let offset_addr = if add {
+            base.wrapping_add(offset)
+        } else {
+            base.wrapping_sub(offset)
+        };
+        let address = if pre_index { offset_addr } else { base };
+
+        if load {
+            let data = if byte {
+                u32::from(bus.read_u8(address).map_err(|_| Trap::DataAbort)?)
+            } else {
+                bus.read_u32(address).map_err(|_| Trap::DataAbort)?
+            };
+            if writeback {
+                self.write_reg(rn, offset_addr);
+            }
+            self.write_reg(rt, data);
+        } else {
+            let value = self.read_reg(rt);
+            if byte {
+                bus.write_u8(address, value as u8)
+                    .map_err(|_| Trap::DataAbort)?;
+            } else {
+                bus.write_u32(address, value)
+                    .map_err(|_| Trap::DataAbort)?;
+            }
+            if writeback {
+                self.write_reg(rn, offset_addr);
+            }
+        }
+        Ok(())
+    }
+
+    fn exec_extra<B: Bus + ?Sized>(&mut self, bus: &mut B, inst: u32, op: Op) -> Result<(), Trap> {
+        let pre_index = inst & (1 << 24) != 0;
+        let add = inst & (1 << 23) != 0;
+        let imm_form = inst & (1 << 22) != 0;
+        let writeback = !pre_index || inst & (1 << 21) != 0;
+        let rn = ((inst >> 16) & 0xf) as usize;
+        let rt = ((inst >> 12) & 0xf) as usize;
+
+        let offset = if imm_form {
+            (((inst >> 8) & 0xf) << 4) | (inst & 0xf)
+        } else {
+            let rm = (inst & 0xf) as usize;
+            self.read_reg(rm)
+        };
+
+        let base = self.read_reg(rn);
+        let offset_addr = if add {
+            base.wrapping_add(offset)
+        } else {
+            base.wrapping_sub(offset)
+        };
+        let address = if pre_index { offset_addr } else { base };
+
+        match op {
+            Op::Ldrh | Op::Strh => {
+                if op == Op::Ldrh {
+                    let lo = bus.read_u8(address).map_err(|_| Trap::DataAbort)?;
+                    let hi = bus
+                        .read_u8(address.wrapping_add(1))
+                        .map_err(|_| Trap::DataAbort)?;
+                    let data = u32::from(lo) | (u32::from(hi) << 8);
                     if writeback {
                         self.write_reg(rn, offset_addr);
                     }
                     self.write_reg(rt, data);
                 } else {
                     let value = self.read_reg(rt);
-                    bus.write_u32(address, value).map_err(|_| Trap::DataAbort)?;
+                    bus.write_u8(address, value as u8)
+                        .map_err(|_| Trap::DataAbort)?;
+                    bus.write_u8(address.wrapping_add(1), (value >> 8) as u8)
+                        .map_err(|_| Trap::DataAbort)?;
                     if writeback {
                         self.write_reg(rn, offset_addr);
                     }
                 }
+            }
+            Op::Ldrsb => {
+                let data = bus.read_u8(address).map_err(|_| Trap::DataAbort)? as i8 as i32 as u32;
+                if writeback {
+                    self.write_reg(rn, offset_addr);
+                }
+                self.write_reg(rt, data);
+            }
+            Op::Ldrsh => {
+                let lo = bus.read_u8(address).map_err(|_| Trap::DataAbort)?;
+                let hi = bus
+                    .read_u8(address.wrapping_add(1))
+                    .map_err(|_| Trap::DataAbort)?;
+                let data = (u16::from(lo) | (u16::from(hi) << 8)) as i16 as i32 as u32;
+                if writeback {
+                    self.write_reg(rn, offset_addr);
+                }
+                self.write_reg(rt, data);
+            }
+            Op::Ldrd => {
+                let lo = bus.read_u32(address).map_err(|_| Trap::DataAbort)?;
+                let hi = bus
+                    .read_u32(address.wrapping_add(4))
+                    .map_err(|_| Trap::DataAbort)?;
+                if writeback {
+                    self.write_reg(rn, offset_addr);
+                }
+                self.write_reg(rt, lo);
+                if rt + 1 < 16 {
+                    self.write_reg(rt + 1, hi);
+                }
+            }
+            Op::Strd => {
+                let lo = self.read_reg(rt);
+                let hi = self.read_reg(rt + 1);
+                bus.write_u32(address, lo).map_err(|_| Trap::DataAbort)?;
+                bus.write_u32(address.wrapping_add(4), hi)
+                    .map_err(|_| Trap::DataAbort)?;
+                if writeback {
+                    self.write_reg(rn, offset_addr);
+                }
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn exec_block<B: Bus + ?Sized>(&mut self, bus: &mut B, inst: u32, op: Op) -> Result<(), Trap> {
+        let pre_index = inst & (1 << 24) != 0;
+        let add = inst & (1 << 23) != 0;
+        let writeback = inst & (1 << 21) != 0;
+        let load = op == Op::Ldm;
+        let rn = ((inst >> 16) & 0xf) as usize;
+        let list = inst & 0xffff;
+        let count = list.count_ones();
+        if count == 0 {
+            return Ok(());
+        }
+
+        let base = self.read_reg(rn);
+        let bytes = count.wrapping_mul(4);
+        let (start, new_base) = match (pre_index, add) {
+            (false, true) => (base, base.wrapping_add(bytes)),              // IA
+            (true, true) => (base.wrapping_add(4), base.wrapping_add(bytes)), // IB
+            (false, false) => (
+                base.wrapping_sub(bytes.wrapping_sub(4)),
+                base.wrapping_sub(bytes),
+            ), // DA
+            (true, false) => (base.wrapping_sub(bytes), base.wrapping_sub(bytes)), // DB
+        };
+
+        let base_in_list = (list >> rn) & 1 != 0;
+        let mut address = start;
+
+        if load {
+            let mut loaded = [None; 16];
+            for (i, slot) in loaded.iter_mut().enumerate() {
+                if (list >> i) & 1 != 0 {
+                    *slot = Some(bus.read_u32(address).map_err(|_| Trap::DataAbort)?);
+                    address = address.wrapping_add(4);
+                }
+            }
+            if writeback && !base_in_list {
+                self.write_reg(rn, new_base);
+            }
+            for (i, value) in loaded.iter().enumerate() {
+                if let Some(value) = value {
+                    if i == PC {
+                        self.next_pc = Some(*value & !1);
+                    } else {
+                        self.regs[i] = *value;
+                    }
+                }
+            }
+        } else {
+            for i in 0..16 {
+                if (list >> i) & 1 != 0 {
+                    let value = self.read_reg(i);
+                    bus.write_u32(address, value)
+                        .map_err(|_| Trap::DataAbort)?;
+                    address = address.wrapping_add(4);
+                }
+            }
+            if writeback {
+                self.write_reg(rn, new_base);
             }
         }
         Ok(())
     }
 
     // --- flag / shift helpers -------------------------------------------------
+
+    fn mask(width: u32, lsb: u32) -> u32 {
+        if width >= 32 {
+            u32::MAX
+        } else {
+            ((1u32 << width) - 1) << lsb
+        }
+    }
 
     fn set_apsr(&mut self, value: u32, set_overflow: bool) {
         self.cpsr.n = value >> 31 != 0;
@@ -525,30 +1114,56 @@ impl Cpu {
         self.ror_c(unrotated, amount)
     }
 
-    fn expand_imm(&mut self, imm12: u32) -> u32 {
-        self.expand_imm_c(imm12, self.cpsr.c)
-    }
-
     fn ror_c(&mut self, value: u32, amount: u32) -> u32 {
         let result = value.rotate_right(amount & 0x1f);
         self.carry_out = result >> 31 != 0;
         result
     }
 
-    /// Decode the immediate-shift fields `type`/`imm5` into `(kind, amount)`.
-    /// Kind 3 is RRX; kind 4 is ROR (mirrors the JS core's split).
-    fn decode_imm_shift(shift_type: u32, imm5: u32) -> (u32, u32) {
+    /// Classify an immediate shift: 0/1/2 are LSL/LSR/ASR, 3 is RRX, and 4
+    /// is ROR (mirrors the JS core's split).
+    fn decode_imm_shift_kind(shift_type: u32, imm5: u32) -> u32 {
         match shift_type {
-            0 => (0, imm5),
-            1 | 2 => (shift_type, if imm5 == 0 { 32 } else { imm5 }),
-            3 => {
+            0 => 0,
+            1 | 2 => shift_type,
+            _ => {
                 if imm5 == 0 {
-                    (3, 1)
+                    3
                 } else {
-                    (4, imm5)
+                    4
                 }
             }
-            _ => (0, 0),
+        }
+    }
+
+    /// The amount for an immediate shift.  LSL #0 and ROR #0 (RRX) use the
+    /// special values 0 and 1 respectively; LSR/ASR #0 encode a shift of 32.
+    fn imm_shift_amount(shift_type: u32, imm5: u32) -> u32 {
+        match shift_type {
+            0 => imm5,
+            1 | 2 => {
+                if imm5 == 0 {
+                    32
+                } else {
+                    imm5
+                }
+            }
+            _ => {
+                if imm5 == 0 {
+                    1
+                } else {
+                    imm5
+                }
+            }
+        }
+    }
+
+    /// Register-specified shifts have no RRX form; type 3 is ROR.
+    fn decode_reg_shift(shift_type: u32) -> u32 {
+        if shift_type == 3 {
+            4
+        } else {
+            shift_type
         }
     }
 
@@ -688,6 +1303,57 @@ mod tests {
     }
 
     #[test]
+    fn adc_sbc_rsb_flag_semantics() {
+        // C=0: ADC 10+3+0=13; SBC 10-3-1=6; RSB 10-3=7.
+        let (cpu, _) = run(
+            &[0xe0a0_2001, 0xe0c0_3001, 0xe061_4000],
+            3,
+            &[(0, 10), (1, 3)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[2], 13);
+        assert_eq!(cpu.regs[3], 6);
+        assert_eq!(cpu.regs[4], 7);
+        assert_eq!(cpu.cpsr.to_u32(), 0x13);
+
+        // With C=1: ADC 10+3+1=14; SBC 10-3-0=7; RSBS yields no borrow (C=1).
+        let (cpu, _) = run(
+            &[0xe0a0_2001, 0xe0c0_3001, 0xe071_4000],
+            3,
+            &[(0, 10), (1, 3)],
+            0x2000_0013,
+        );
+        assert_eq!(cpu.regs[2], 14);
+        assert_eq!(cpu.regs[3], 7);
+        assert_eq!(cpu.cpsr.to_u32(), 0x2000_0013);
+    }
+
+    #[test]
+    fn logical_ops_set_nz_and_preserve_v() {
+        // ANDS r0, r1, r2 -> 0x0f, C from shift (RRX); ORR/MVN/EOR/BIC.
+        let (cpu, _) = run(
+            &[
+                0xe011_0002, // ANDS r0, r1, r2
+                0xe181_3002, // ORR  r3, r1, r2
+                0xe1e0_4000, // MVN  r4, r0
+                0xe021_5000, // EOR  r5, r1, r0
+                0xe1c0_6002, // BIC  r6, r0, r2
+            ],
+            5,
+            &[(1, 0x00ff), (2, 0x000f)],
+            0x1000_0013, // V=1
+        );
+        assert_eq!(cpu.regs[0], 0x0f);
+        assert_eq!(cpu.regs[3], 0x00ff);
+        assert_eq!(cpu.regs[4], !0x0f);
+        assert_eq!(cpu.regs[5], 0x00f0);
+        assert_eq!(cpu.regs[6], 0);
+        assert_eq!(cpu.cpsr.n, false);
+        assert_eq!(cpu.cpsr.z, false); // the last flag-setter is ANDS (0x0f)
+        assert_eq!(cpu.cpsr.v, true); // logical ops preserve V
+    }
+
+    #[test]
     fn mul_sets_nz_and_leaves_cv() {
         // MULS r0, r1, r2 -> 2 * 3 = 6 (Z=0)
         // MUL  r3, r4, r5 -> 3 * 4 = 12
@@ -710,6 +1376,194 @@ mod tests {
         let (cpu, _) = run(&[0xe010_0291], 1, &[(1, 0x1_0000), (2, 0x1_0000)], 0x13);
         assert_eq!(cpu.regs[0], 0);
         assert_eq!(cpu.cpsr.to_u32(), 0x4000_0013); // Z=1
+    }
+
+    #[test]
+    fn mla_mls_and_long_multiplies() {
+        // MLS r12, r0, r1, r2 -> r2 - r0*r1 = 5 - 2*3 = -1
+        // UMULL r0,r1, r8,r3 -> 0xffffffff * 3 = 0x2fffffffd
+        // SMULL r4,r5, r6,r7 -> -1 * 3 = -3
+        let (cpu, _) = run(
+            &[0xe06c_2190, 0xe081_0398, 0xe0c5_4796],
+            3,
+            &[
+                (0, 2),
+                (1, 3),
+                (2, 5),
+                (3, 3),
+                (6, 0xffff_ffff),
+                (7, 3),
+                (8, 0xffff_ffff),
+            ],
+            0x13,
+        );
+        assert_eq!(cpu.regs[12], 0xffff_ffff);
+        assert_eq!(cpu.regs[0], 0xffff_fffd);
+        assert_eq!(cpu.regs[1], 0x0000_0002);
+        assert_eq!(cpu.regs[4], 0xffff_fffd);
+        assert_eq!(cpu.regs[5], 0xffff_ffff);
+    }
+
+    #[test]
+    fn smulbb_multiplies_bottom_halves() {
+        // SMULBB r4, r5, r6 with r5 = 0x0002_0003, r6 = 0x0004_0005 -> 3*5=15
+        let (cpu, _) = run(
+            &[0xe164_0685],
+            1,
+            &[(5, 0x0002_0003), (6, 0x0004_0005)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[4], 15);
+    }
+
+    #[test]
+    fn clz_counts_leading_zeros() {
+        let (cpu, _) = run(&[0xe16f_0f11, 0xe16f_2f10], 2, &[(1, 1)], 0x13);
+        assert_eq!(cpu.regs[0], 31);
+        assert_eq!(cpu.regs[2], 27); // 0x1f -> 27 leading zeros
+    }
+
+    #[test]
+    fn uxtb_uxth_sxtb_sxth_and_rotation() {
+        // UXTB r0, r1          (r1 = 0x80ff -> 0xff)
+        // SXTB r2, r1          -> -1
+        // UXTH r3, r1, ror #16 -> 0x80ff
+        // SXTH r4, r1          -> -32513 (0x80ff)
+        let (cpu, _) = run(
+            &[0xe6ef_0071, 0xe6af_2071, 0xe6ff_3871, 0xe6bf_4071],
+            4,
+            &[(1, 0x1234_80ff)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[0], 0xff);
+        assert_eq!(cpu.regs[2], 0xffff_ffff);
+        assert_eq!(cpu.regs[3], 0x1234);
+        assert_eq!(cpu.regs[4], 0xffff_80ff);
+    }
+
+    #[test]
+    fn bfi_bfc_ubfx_sbfx() {
+        // BFI  r0, r1, #8, #8   (r0 = 0, r1 = 0xab -> 0xab00)
+        // BFC  r0, #4, #4       -> clears bits 7:4 -> 0xab00
+        // UBFX r2, r3, #4, #8   (r3 = 0x1234 -> 0x23)
+        // SBFX r4, r3, #4, #4   (0x1234 -> bits 7:4 = 3 -> +3)
+        // SBFX r5, r3, #4, #8   (0x23 -> +0x23)
+        let (cpu, _) = run(
+            &[0xe7cf_0411, 0xe7c7_021f, 0xe7e7_2253, 0xe7a3_4253, 0xe7a7_5253],
+            5,
+            &[(1, 0xab), (3, 0x1234)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[0], 0xab00);
+        assert_eq!(cpu.regs[2], 0x23);
+        assert_eq!(cpu.regs[4], 3);
+        assert_eq!(cpu.regs[5], 0x23);
+    }
+
+    #[test]
+    fn load_store_byte_halfword_signed_and_double() {
+        // STRB/STRH/STRD then LDRB/LDRSB/LDRH/LDRSH/LDRD.
+        let (cpu, mut mem) = run(
+            &[
+                0xe5c0_1001, // STRB r1, [r0, #1]
+                0xe1c0_20b2, // STRH r2, [r0, #2]
+                0xe1c0_40f8, // STRD r4, [r0, #8]
+                0xe5d0_3001, // LDRB r3, [r0, #1]
+                0xe1d0_50d2, // LDRSB r5, [r0, #2]
+                0xe1d0_60b2, // LDRH r6, [r0, #2]
+                0xe1d0_70f2, // LDRSH r7, [r0, #2]
+                0xe1c0_80d8, // LDRD r8, [r0, #8]
+            ],
+            8,
+            &[
+                (0, 0x200),
+                (1, 0xff),
+                (2, 0x8001),
+                (4, 0x1122_3344),
+                (5, 0x5566_7788),
+            ],
+            0x13,
+        );
+        assert_eq!(cpu.regs[3], 0xff);
+        assert_eq!(cpu.regs[5], 1); // LDRSB reads a byte (0x01)
+        assert_eq!(cpu.regs[6], 0x8001);
+        assert_eq!(cpu.regs[7], 0xffff_8001);
+        assert_eq!(cpu.regs[8], 0x1122_3344);
+        assert_eq!(cpu.regs[9], 0x5566_7788);
+        assert_eq!(mem.read_u8(0x201).unwrap(), 0xff);
+        assert_eq!(mem.read_u32(0x208).unwrap(), 0x1122_3344);
+        assert_eq!(mem.read_u32(0x20c).unwrap(), 0x5566_7788);
+    }
+
+    #[test]
+    fn ldm_stm_all_addressing_modes() {
+        let words = [
+            0xe880_0006, // STMIA r0, {r1,r2}
+            0xe890_0018, // LDMIA r0, {r3,r4}
+            0xe980_0006, // STMIB r0, {r1,r2}
+            0xe990_0060, // LDMIB r0, {r5,r6}
+            0xe800_0006, // STMDA r0, {r1,r2}
+            0xe810_0180, // LDMDA r0, {r7,r8}
+            0xe900_0006, // STMDB r0, {r1,r2}
+            0xe910_0600, // LDMDB r0, {r9,r10}
+        ];
+        let (cpu, _) = run(&words, 8, &[(0, 0x400), (1, 0x11), (2, 0x22)], 0x13);
+        assert_eq!((cpu.regs[3], cpu.regs[4]), (0x11, 0x22));
+        assert_eq!((cpu.regs[5], cpu.regs[6]), (0x11, 0x22));
+        assert_eq!((cpu.regs[7], cpu.regs[8]), (0x11, 0x22));
+        assert_eq!((cpu.regs[9], cpu.regs[10]), (0x11, 0x22));
+        assert_eq!(cpu.regs[0], 0x400); // no writeback
+    }
+
+    #[test]
+    fn ldm_stm_writeback_and_push_pop() {
+        let (cpu, mut mem) = run(
+            &[
+                0xe8a0_0006, // STMIA r0!, {r1,r2}   -> r0 = 0x408
+                0xe920_0006, // STMDB r0!, {r1,r2}   -> r0 = 0x400
+                0xe92d_0006, // PUSH {r1,r2}         -> SP = 0x1f8
+                0xe8bd_0006, // POP  {r1,r2}         -> SP = 0x200
+            ],
+            4,
+            &[(0, 0x400), (1, 0x11), (2, 0x22), (13, 0x200)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[0], 0x400);
+        assert_eq!(cpu.regs[13], 0x200);
+        assert_eq!(mem.read_u32(0x400).unwrap(), 0x11);
+        assert_eq!(mem.read_u32(0x404).unwrap(), 0x22);
+        assert_eq!(mem.read_u32(0x1f8).unwrap(), 0x11);
+        assert_eq!(mem.read_u32(0x1fc).unwrap(), 0x22);
+    }
+
+    #[test]
+    fn ldr_pc_and_bx_branch() {
+        // BX r1 where r1 points at the second word.
+        let (cpu, _) = run(
+            &[0xe12f_ff11, 0xe3a0_2007],
+            2,
+            &[(1, BASE + 4)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[2], 7);
+        assert_eq!(cpu.regs[PC], BASE + 8);
+    }
+
+    #[test]
+    fn svc_traps_without_corrupting_state() {
+        let mut cpu = Cpu::new();
+        cpu.set_pc(BASE);
+        cpu.regs[0] = 0x1234;
+        cpu.regs[7] = 4;
+        let mut mem = Memory::<0x1000>::new();
+        mem.load_words(BASE, &[0xef00_0000]);
+        assert_eq!(cpu.step(&mut mem), Err(Trap::Syscall(0)));
+        assert_eq!(cpu.regs[0], 0x1234);
+        assert_eq!(cpu.regs[7], 4);
+        assert_eq!(cpu.regs[PC], BASE);
+        cpu.regs[0] = 9;
+        cpu.resume_at(BASE + 4);
+        assert_eq!(cpu.regs[PC], BASE + 4);
     }
 
     #[test]
@@ -781,8 +1635,6 @@ mod tests {
         );
         assert_eq!(cpu.regs[1], 0x200);
         assert_eq!(cpu.regs[2], 0xaa);
-        // The post-indexed LDR reads the old base (0x200), which is still
-        // zero at that point; the final store then fills it.
         assert_eq!(cpu.regs[3], 0);
 
         let mut check = mem;
@@ -791,12 +1643,31 @@ mod tests {
     }
 
     #[test]
+    fn literal_pool_load_uses_pc_plus_eight() {
+        // LDR r0, [pc, #4] at 0x100 -> reads 0x10c.
+        let (cpu, _) = run(&[0xe59f_0004, 0xe1a0_0000, 0xe1a0_0000, 0xdead_beef], 1, &[], 0x13);
+        assert_eq!(cpu.regs[0], 0xdead_beef);
+    }
+
+    #[test]
+    fn register_shift_amount_uses_low_byte() {
+        // ADD r0, r1, r2 LSR r3 with r3 = 0x100 + 4 -> shift amount 4.
+        let (cpu, _) = run(
+            &[0xe081_0332],
+            1,
+            &[(1, 0), (2, 0x1000), (3, 0x104)],
+            0x13,
+        );
+        assert_eq!(cpu.regs[0], 0x100);
+    }
+
+    #[test]
     fn unsupported_instruction_traps_without_advancing() {
-        // AND r0, r0, r0 is outside the B16 subset.
+        // MCR p15, 0, r0, c1, c0, 0 is outside the implemented subset.
         let mut cpu = Cpu::new();
         cpu.set_pc(BASE);
         let mut mem = Memory::<0x1000>::new();
-        mem.load_words(BASE, &[0xe000_0000]);
+        mem.load_words(BASE, &[0xee01_0f10]);
         assert_eq!(cpu.step(&mut mem), Err(Trap::Undefined));
         assert_eq!(cpu.regs[PC], BASE);
     }
@@ -816,3 +1687,4 @@ mod tests {
         assert_eq!(cpu.regs[PC], 0x8000);
     }
 }
+

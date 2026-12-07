@@ -1,19 +1,31 @@
-//! `arm-run` — boot-image loader skeleton for the Rust port (Sprint 4.5).
+//! `arm-run` — loader and bare-metal runner for the Rust port.
 //!
-//! This is deliberately **not** a boot.  It loads the three blobs the stock
-//! vexpress image needs at the addresses the JS harness uses, validates them,
-//! and prints a summary.  Default mode then exits with [`EXIT_NOT_PORTED`]
-//! because the CPU/MMU/device slices (B17–B19) are not implemented yet.  A
-//! loader that printed a prompt would be faking a boot; this one refuses to.
+//! Two modes:
 //!
 //! ```text
-//! arm-run [--root DIR] [--check]
+//! arm-run [--root DIR] [--check]            # boot-image loader (Sprint 4.5)
+//! arm-run --baremetal FILE [--input FILE]   # flat-RAM ELF runner (B17a)
 //! ```
 //!
-//! `--check` is the CI gate: it exits 0 only if every blob exists, fits in the
-//! 32-bit address space, does not overlap another blob, and the DTB carries the
-//! `0xd00dfeed` magic at its load address.
+//! The loader mode validates the three stock vexpress blobs the same way the
+//! JS harness uses them.  `--check` is the CI gate: it exits 0 only if every
+//! blob exists, fits in the 32-bit address space, does not overlap another
+//! blob, and the DTB carries the `0xd00dfeed` magic at its load address.
+//!
+//! The bare-metal mode loads an ELF32 `ET_EXEC` image into a flat RAM, sets
+//! `PC` to `e_entry` and `SP` to [`STACK_TOP`], and services the Linux syscall
+//! subset the freestanding UMPIRE clients use:
+//!
+//! | `r7`  | call | arguments |
+//! |-------|------|-----------|
+//! | 3     | read | `r0` fd, `r1` buf, `r2` len |
+//! | 4     | write| `r0` fd (1/2), `r1` buf, `r2` len |
+//! | 248   | exit_group | `r0` status |
+//!
+//! `--input FILE` feeds stdin from a file (deterministic scripted runs);
+//! without it stdin/stdout are the real terminal.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -31,6 +43,14 @@ const DTB_MAGIC: u32 = 0xd00d_feed;
 const EXIT_NOT_PORTED: u8 = 3;
 /// Usage / load / validation error.
 const EXIT_ERROR: u8 = 2;
+/// Guest trapped (undefined instruction, bad address, step limit).
+const EXIT_GUEST_FAULT: u8 = 4;
+
+// Bare-metal machine shape.
+const RAM_SIZE: usize = 0x0040_0000; // 4 MiB flat RAM
+const STACK_TOP: u32 = 0x0020_0000;
+const DEFAULT_MAX_STEPS: u64 = 50_000_000;
+const MAX_IO_CHUNK: usize = 1 << 20;
 
 struct BlobSpec {
     label: &'static str,
@@ -57,7 +77,7 @@ const BLOBS: [BlobSpec; 3] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Sparse byte-addressed bus
+// Sparse byte-addressed bus (loader mode)
 // ---------------------------------------------------------------------------
 
 struct Region {
@@ -66,10 +86,6 @@ struct Region {
 }
 
 /// A bytes-backed [`Bus`]: a set of loaded regions, no devices.
-///
-/// This is the loader's memory model for now.  B19 will replace it with a
-/// vexpress-like bus that maps RAM and MMIO; keeping the trait here means the
-/// CPU slice can be dropped in without changing the loader.
 #[derive(Default)]
 struct SparseBus {
     regions: Vec<Region>,
@@ -147,7 +163,7 @@ impl Bus for SparseBus {
 }
 
 // ---------------------------------------------------------------------------
-// Loader
+// Loader (Sprint 4.5)
 // ---------------------------------------------------------------------------
 
 struct Loaded {
@@ -238,11 +254,355 @@ fn print_summary(root: &Path, bus: &SparseBus, loaded: &[Loaded], magic: u32) {
     );
 }
 
+// ---------------------------------------------------------------------------
+// Flat RAM bus (bare-metal mode)
+// ---------------------------------------------------------------------------
+
+struct FlatBus {
+    data: Vec<u8>,
+}
+
+impl FlatBus {
+    fn new(size: usize) -> Self {
+        Self {
+            data: vec![0; size],
+        }
+    }
+
+    fn write_bytes(&mut self, addr: u32, bytes: &[u8]) -> Result<(), Trap> {
+        let start = addr as usize;
+        let end = start.checked_add(bytes.len()).ok_or(Trap::DataAbort)?;
+        let slot = self.data.get_mut(start..end).ok_or(Trap::DataAbort)?;
+        slot.copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn read_bytes(&self, addr: u32, len: usize) -> Result<Vec<u8>, Trap> {
+        let start = addr as usize;
+        let end = start.checked_add(len).ok_or(Trap::DataAbort)?;
+        let slot = self.data.get(start..end).ok_or(Trap::DataAbort)?;
+        Ok(slot.to_vec())
+    }
+
+    fn zero(&mut self, addr: u32, len: usize) -> Result<(), Trap> {
+        let start = addr as usize;
+        let end = start.checked_add(len).ok_or(Trap::DataAbort)?;
+        let slot = self.data.get_mut(start..end).ok_or(Trap::DataAbort)?;
+        for byte in slot {
+            *byte = 0;
+        }
+        Ok(())
+    }
+}
+
+impl Bus for FlatBus {
+    fn read_u8(&mut self, addr: u32) -> Result<u8, Trap> {
+        self.data
+            .get(addr as usize)
+            .copied()
+            .ok_or(Trap::DataAbort)
+    }
+
+    fn write_u8(&mut self, addr: u32, value: u8) -> Result<(), Trap> {
+        let slot = self.data.get_mut(addr as usize).ok_or(Trap::DataAbort)?;
+        *slot = value;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ELF32 loader (no dependencies)
+// ---------------------------------------------------------------------------
+
+struct Segment {
+    paddr: u32,
+    data: Vec<u8>,
+    memsz: u32,
+}
+
+struct ElfImage {
+    entry: u32,
+    segments: Vec<Segment>,
+}
+
+fn parse_elf32(bytes: &[u8]) -> Result<ElfImage, String> {
+    if bytes.len() < 52 {
+        return Err("ELF file is shorter than the 32-bit header".into());
+    }
+    if &bytes[0..4] != b"\x7fELF" {
+        return Err("missing ELF magic".into());
+    }
+    if bytes[4] != 1 {
+        return Err(format!("expected ELFCLASS32, got class {}", bytes[4]));
+    }
+    if bytes[5] != 1 {
+        return Err(format!("expected little-endian ELF, got data {}", bytes[5]));
+    }
+
+    let read_u16 = |off: usize| -> u16 {
+        u16::from_le_bytes([bytes[off], bytes[off + 1]])
+    };
+    let read_u32 = |off: usize| -> u32 {
+        u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
+    };
+
+    let e_type = read_u16(16);
+    let e_machine = read_u16(18);
+    let entry = read_u32(24);
+    let phoff = read_u32(28) as usize;
+    let phentsize = read_u16(42) as usize;
+    let phnum = read_u16(44) as usize;
+
+    if e_type != 2 {
+        return Err(format!("expected ET_EXEC (2), got e_type {}", e_type));
+    }
+    if e_machine != 40 {
+        return Err(format!("expected EM_ARM (40), got e_machine {}", e_machine));
+    }
+    if phnum == 0 {
+        return Err("ELF has no program headers".into());
+    }
+    if phentsize < 32 {
+        return Err(format!("unexpected program-header size {}", phentsize));
+    }
+    let table_end = phoff
+        .checked_add(phnum.checked_mul(phentsize).ok_or("program header table overflows")?)
+        .ok_or("program header table overflows")?;
+    if table_end > bytes.len() {
+        return Err("program header table runs past the end of the file".into());
+    }
+
+    let mut segments = Vec::new();
+    for index in 0..phnum {
+        let off = phoff + index * phentsize;
+        let p_type = read_u32(off);
+        if p_type != 1 {
+            continue; // only PT_LOAD
+        }
+        let p_offset = read_u32(off + 4) as usize;
+        let p_paddr = read_u32(off + 12);
+        let p_filesz = read_u32(off + 16) as usize;
+        let p_memsz = read_u32(off + 20) as usize;
+        if p_memsz < p_filesz {
+            return Err(format!(
+                "segment {} has p_memsz {} < p_filesz {}",
+                index, p_memsz, p_filesz
+            ));
+        }
+        let file_end = p_offset
+            .checked_add(p_filesz)
+            .ok_or("segment file range overflows")?;
+        if file_end > bytes.len() {
+            return Err(format!(
+                "segment {} file range {:#x}..{:#x} runs past the file",
+                index, p_offset, file_end
+            ));
+        }
+        segments.push(Segment {
+            paddr: p_paddr,
+            data: bytes[p_offset..file_end].to_vec(),
+            memsz: p_memsz as u32,
+        });
+    }
+    if segments.is_empty() {
+        return Err("ELF has no PT_LOAD segments".into());
+    }
+    Ok(ElfImage { entry, segments })
+}
+
+// ---------------------------------------------------------------------------
+// Bare-metal runner
+// ---------------------------------------------------------------------------
+
+enum Input {
+    Bytes { data: Vec<u8>, pos: usize },
+    Stdin,
+}
+
+impl Input {
+    fn read(&mut self, max: usize) -> Vec<u8> {
+        let max = max.min(MAX_IO_CHUNK);
+        match self {
+            Input::Bytes { data, pos } => {
+                let end = (*pos + max).min(data.len());
+                let chunk = data[*pos..end].to_vec();
+                *pos = end;
+                chunk
+            }
+            Input::Stdin => {
+                let mut buffer = vec![0u8; max];
+                match std::io::stdin().read(&mut buffer) {
+                    Ok(n) => {
+                        buffer.truncate(n);
+                        buffer
+                    }
+                    Err(_) => Vec::new(),
+                }
+            }
+        }
+    }
+}
+
+fn run_baremetal(path: &Path, input: Option<PathBuf>, max_steps: u64) -> ExitCode {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("arm-run: cannot read {}: {}", path.display(), err);
+            return ExitCode::from(EXIT_ERROR);
+        }
+    };
+    let image = match parse_elf32(&bytes) {
+        Ok(image) => image,
+        Err(err) => {
+            eprintln!("arm-run: {}: {}", path.display(), err);
+            return ExitCode::from(EXIT_ERROR);
+        }
+    };
+
+    let mut bus = FlatBus::new(RAM_SIZE);
+    for segment in &image.segments {
+        if let Err(trap) = bus.write_bytes(segment.paddr, &segment.data) {
+            eprintln!(
+                "arm-run: segment at {:#010x} does not fit RAM ({})",
+                segment.paddr,
+                trap.name()
+            );
+            return ExitCode::from(EXIT_ERROR);
+        }
+        let bss = segment.memsz.saturating_sub(segment.data.len() as u32);
+        if bss != 0 {
+            let bss_addr = segment.paddr.wrapping_add(segment.data.len() as u32);
+            if let Err(trap) = bus.zero(bss_addr, bss as usize) {
+                eprintln!(
+                    "arm-run: BSS at {:#010x} does not fit RAM ({})",
+                    bss_addr,
+                    trap.name()
+                );
+                return ExitCode::from(EXIT_ERROR);
+            }
+        }
+    }
+
+    let mut input = match input {
+        Some(path) => match std::fs::read(&path) {
+            Ok(data) => Input::Bytes { data, pos: 0 },
+            Err(err) => {
+                eprintln!("arm-run: cannot read input {}: {}", path.display(), err);
+                return ExitCode::from(EXIT_ERROR);
+            }
+        },
+        None => Input::Stdin,
+    };
+
+    let mut cpu = arm_core::Cpu::new();
+    cpu.set_pc(image.entry);
+    cpu.regs[13] = STACK_TOP;
+    cpu.regs[0] = 0;
+    cpu.regs[1] = 0;
+    cpu.regs[2] = 0;
+
+    let mut steps: u64 = 0;
+    loop {
+        if max_steps != 0 && steps >= max_steps {
+            eprintln!(
+                "arm-run: step limit {} reached at pc {:#010x}",
+                max_steps,
+                cpu.pc()
+            );
+            return ExitCode::from(EXIT_GUEST_FAULT);
+        }
+        match cpu.step(&mut bus) {
+            Ok(_) => {
+                steps += 1;
+            }
+            Err(Trap::Syscall(_)) => {
+                steps += 1;
+                let pc = cpu.pc();
+                let number = cpu.regs[7];
+                let return_value: i64 = match number {
+                    3 => {
+                        let fd = cpu.regs[0];
+                        if fd != 0 {
+                            -9 // EBADF
+                        } else {
+                            let buffer = cpu.regs[1];
+                            let len = cpu.regs[2] as usize;
+                            let chunk = input.read(len);
+                            match bus.write_bytes(buffer, &chunk) {
+                                Ok(()) => chunk.len() as i64,
+                                Err(_) => -14, // EFAULT
+                            }
+                        }
+                    }
+                    4 => {
+                        let fd = cpu.regs[0];
+                        let buffer = cpu.regs[1];
+                        let len = (cpu.regs[2] as usize).min(MAX_IO_CHUNK);
+                        match bus.read_bytes(buffer, len) {
+                            Ok(chunk) => {
+                                let result = match fd {
+                                    1 => {
+                                        let mut out = std::io::stdout();
+                                        out.write_all(&chunk).and_then(|_| out.flush())
+                                    }
+                                    2 => {
+                                        let mut err = std::io::stderr();
+                                        err.write_all(&chunk).and_then(|_| err.flush())
+                                    }
+                                    _ => {
+                                        cpu.regs[0] = (-9i32) as u32;
+                                        cpu.resume_at(pc.wrapping_add(4));
+                                        continue;
+                                    }
+                                };
+                                match result {
+                                    Ok(()) => len as i64,
+                                    Err(_) => -5, // EIO
+                                }
+                            }
+                            Err(_) => -14, // EFAULT
+                        }
+                    }
+                    248 => {
+                        let status = cpu.regs[0];
+                        return ExitCode::from((status & 0xff) as u8);
+                    }
+                    other => {
+                        eprintln!(
+                            "arm-run: unsupported syscall {} at pc {:#010x}",
+                            other, pc
+                        );
+                        -38 // ENOSYS
+                    }
+                };
+                cpu.regs[0] = return_value as u32;
+                cpu.resume_at(pc.wrapping_add(4));
+            }
+            Err(trap) => {
+                eprintln!(
+                    "arm-run: guest trap {} at pc {:#010x}",
+                    trap.name(),
+                    cpu.pc()
+                );
+                return ExitCode::from(EXIT_GUEST_FAULT);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
 fn usage(program: &str) {
     eprintln!("usage: {} [--root DIR] [--check]", program);
-    eprintln!("  --root DIR   directory holding Image-3.10.29, initramfs.cpio.lzo,");
-    eprintln!("               and vexpress-armjs.dtb (default: current directory)");
-    eprintln!("  --check      validate the images and exit 0 (CI gate)");
+    eprintln!("       {} --baremetal FILE [--input FILE] [--max-steps N]", program);
+    eprintln!("  --root DIR       directory holding Image-3.10.29, initramfs.cpio.lzo,");
+    eprintln!("                   and vexpress-armjs.dtb (default: current directory)");
+    eprintln!("  --check          validate the images and exit 0 (CI gate)");
+    eprintln!("  --baremetal FILE load an ELF32 ET_EXEC image into flat RAM and run it");
+    eprintln!("  --input FILE     feed the guest's stdin from FILE (scripted runs)");
+    eprintln!("  --max-steps N    stop after N instructions (default: {})", DEFAULT_MAX_STEPS);
 }
 
 fn main() -> ExitCode {
@@ -250,6 +610,9 @@ fn main() -> ExitCode {
     let program = args.next().unwrap_or_else(|| "arm-run".to_string());
     let mut root = PathBuf::from(".");
     let mut check = false;
+    let mut baremetal: Option<PathBuf> = None;
+    let mut input: Option<PathBuf> = None;
+    let mut max_steps = DEFAULT_MAX_STEPS;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -261,6 +624,27 @@ fn main() -> ExitCode {
                 }
             },
             "--check" => check = true,
+            "--baremetal" => match args.next() {
+                Some(path) => baremetal = Some(PathBuf::from(path)),
+                None => {
+                    eprintln!("arm-run: --baremetal needs a file");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
+            "--input" => match args.next() {
+                Some(path) => input = Some(PathBuf::from(path)),
+                None => {
+                    eprintln!("arm-run: --input needs a file");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
+            "--max-steps" => match args.next().and_then(|value| value.parse::<u64>().ok()) {
+                Some(value) => max_steps = value,
+                None => {
+                    eprintln!("arm-run: --max-steps needs a non-negative integer");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
             "-h" | "--help" => {
                 usage(&program);
                 return ExitCode::SUCCESS;
@@ -271,6 +655,18 @@ fn main() -> ExitCode {
                 return ExitCode::from(EXIT_ERROR);
             }
         }
+    }
+
+    if let Some(path) = baremetal {
+        if check {
+            eprintln!("arm-run: --check and --baremetal are mutually exclusive");
+            return ExitCode::from(EXIT_ERROR);
+        }
+        return run_baremetal(&path, input, max_steps);
+    }
+    if input.is_some() {
+        eprintln!("arm-run: --input is only valid with --baremetal");
+        return ExitCode::from(EXIT_ERROR);
     }
 
     let (bus, loaded) = match load(&root) {

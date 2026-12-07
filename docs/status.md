@@ -34,6 +34,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
 | Rust core skeleton | `make arm-core-test` (14 tests); `make arm-core-diff` → 15/15 micro-programs vs the JS CPU oracle |
 | Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
+| **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 
 Latest durable snapshots:
 
@@ -81,6 +82,19 @@ SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
 
 Record: [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md).
 Sprint 5+ plan: [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md).
+
+### B17a — bare-metal UMPIRE (2026-12-06)
+
+The freestanding ARM menu client `share/umpire-play` now runs on `arm-core`
+with a flat-RAM ELF loader and a three-syscall shim (`read`/`write`/
+`exit_group`) — no Linux, MMU, GIC, timers, or PL011. `make umpire-core` plays
+interactively; `make umpire-core-check` diffs 8 scripted transcripts against
+`qemu-arm`, including a full five-round game ending in hash
+`0x48f2082f6ae60e09`. This is the first real application on the Rust CPU and a
+forcing function for B17.
+
+Record: [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md).
+ADR: [`decisions/0014-baremetal-umpire.md`](decisions/0014-baremetal-umpire.md).
 
 ## Blocked / known defects
 

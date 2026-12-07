@@ -81,6 +81,7 @@
 | B24 | 17 | 5 Hardening | Host seam: `realpath` containment, bounded `ShareFs` I/O, wasm malformed-input tests | M | B08 | symlink escape rejected; RSS bounded | queued |
 | B25 | 18 | 5 Hardening | Close rot vectors: generated guest-check list, time-boxed skip, blob provenance | S | B12 | set equality; hashes recorded | queued |
 | B26 | 16.5 | 4.5 Preconditions | Fix KI-12, require the 15-payload gate, add `arm-run` loader | M | B16 | `make arm-core-diff` 15/15; `make payload-gate`; `make arm-run-check` | **done** |
+| B27 | 16.6 | 4.6 Bare-metal | Run `share/umpire-play` on `arm-core` via ELF loader + SVC shim | M | B16 | `make umpire-core-check` 8/8 vs qemu-arm | **done** |
 
 ## Sprint gates
 
@@ -147,6 +148,13 @@ SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
 Gate: the JS oracle agrees with ARM on `MULS`/`MLAS` Z; the full 15-payload
 lane is required on push; `arm-run --check` validates the real boot inputs and
 refuses to fake a boot. Status: **done (2026-12-06)**.
+
+### Sprint 4.6 — Bare-metal UMPIRE (B27)
+
+Gate: the freestanding UMPIRE menu client executes on `arm-core` with a flat
+ELF loader and `read`/`write`/`exit_group` shim; 8 scripted transcripts match
+`qemu-arm` byte-for-byte; the five-round game reports hash
+`0x48f2082f6ae60e09`. Status: **done (2026-12-06)**.
 
 ## Item specs
 
