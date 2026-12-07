@@ -46,6 +46,7 @@ pub enum Op {
     SubReg,
     CmpReg,
     Mul,
+    Mla,
     B,
     Bl,
     LdrImm,
@@ -66,6 +67,7 @@ impl Op {
             Op::SubReg => "sub_reg",
             Op::CmpReg => "cmp_reg",
             Op::Mul => "mul",
+            Op::Mla => "mla",
             Op::B => "b",
             Op::Bl => "bl",
             Op::LdrImm => "ldr_imm",
@@ -291,6 +293,11 @@ impl Cpu {
             return Ok(Op::Mul);
         }
 
+        // MLA: bits[27:21] == 0000001, bits[7:4] == 1001.
+        if inst & 0x0fe0_00f0 == 0x0020_0090 {
+            return Ok(Op::Mla);
+        }
+
         // Data-processing (register): bits[27:25] == 000, bit[4] == 0.
         if inst & 0x0e00_0000 == 0 && inst & 0x10 == 0 {
             let opcode = (inst >> 21) & 0xf;
@@ -420,6 +427,20 @@ impl Cpu {
                 let result = lhs.wrapping_mul(rhs);
                 // The JS core assigns `regs[d]` directly.  ARMv7 leaves C/V
                 // unchanged for MUL; N/Z are set only when S=1.
+                self.regs[rd] = result;
+                if set_flags {
+                    self.cpsr.n = result >> 31 != 0;
+                    self.cpsr.z = result == 0;
+                }
+            }
+            Op::Mla => {
+                let set_flags = inst & (1 << 20) != 0;
+                let rd = ((inst >> 16) & 0xf) as usize;
+                let rn = ((inst >> 12) & 0xf) as usize; // addend
+                let rs = ((inst >> 8) & 0xf) as usize;
+                let rm = (inst & 0xf) as usize;
+                let product = self.read_reg(rm).wrapping_mul(self.read_reg(rs));
+                let result = product.wrapping_add(self.read_reg(rn));
                 self.regs[rd] = result;
                 if set_flags {
                     self.cpsr.n = result >> 31 != 0;

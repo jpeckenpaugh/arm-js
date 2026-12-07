@@ -2689,7 +2689,7 @@ ARMv7_CPU.prototype.mla = function(inst, addr) {
     this.regs[d] = ret.low;
     if (s) {
         this.cpsr.n = (ret.low >>> 31) & 1;
-        this.cpsr.z = (ret === 0) ? 1 : 0;
+        this.cpsr.z = (ret.low === 0) ? 1 : 0;
         this.log_apsr();
     }
     this.print_inst_reg(addr, inst, "mla", s, d, n, m); // FIXME
@@ -2872,7 +2872,7 @@ ARMv7_CPU.prototype.mul = function(inst, addr) {
     if (s) {
         //this.cpsr.n = bitops.get_bit(ret.low, 31);
         this.cpsr.n = ret.low >>> 31;
-        this.cpsr.z = (ret === 0) ? 1 : 0;
+        this.cpsr.z = (ret.low === 0) ? 1 : 0;
         this.log_apsr();
     }
     this.print_inst_reg(addr, inst, "mul", s, d, n, m); // FIXME

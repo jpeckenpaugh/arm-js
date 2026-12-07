@@ -80,6 +80,7 @@
 | B23 | 15 | 4 Gated Core | Determinism envelope + injected-leak negative control + full-boot replay | M | B03 | 3 runs identical; leak injected → red | **done** |
 | B24 | 17 | 5 Hardening | Host seam: `realpath` containment, bounded `ShareFs` I/O, wasm malformed-input tests | M | B08 | symlink escape rejected; RSS bounded | queued |
 | B25 | 18 | 5 Hardening | Close rot vectors: generated guest-check list, time-boxed skip, blob provenance | S | B12 | set equality; hashes recorded | queued |
+| B26 | 16.5 | 4.5 Preconditions | Fix KI-12, require the 15-payload gate, add `arm-run` loader | M | B16 | `make arm-core-diff` 15/15; `make payload-gate`; `make arm-run-check` | **done** |
 
 ## Sprint gates
 
@@ -140,6 +141,12 @@ Gate: `make ci-local` and `make check` green on a clean tree; CPU subset
 enforced; mutation kill rate ≥18/20; determinism envelope published; injected
 leak turns the check red; `arm-core` micro-traces match the JS oracle.
 SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
+
+### Sprint 4.5 — Preconditions (B26)
+
+Gate: the JS oracle agrees with ARM on `MULS`/`MLAS` Z; the full 15-payload
+lane is required on push; `arm-run --check` validates the real boot inputs and
+refuses to fake a boot. Status: **done (2026-12-06)**.
 
 ## Item specs
 

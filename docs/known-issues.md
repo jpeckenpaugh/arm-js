@@ -327,9 +327,9 @@ division.
 
 ---
 
-## KI-12 — JS `MULS` never sets Z for a zero product — **open**
+## KI-12 — JS `MULS` never sets Z for a zero product — **resolved**
 
-**Severity:** low. Affects the JS oracle's flags for `MULS`/`MLAS` with a zero
+**Severity:** low. Affected the JS oracle's flags for `MULS`/`MLAS` with a zero
 product; no current workload branches on it.
 
 **Symptom.** Found by the B16 differential micro-trace harness: the Rust
@@ -337,14 +337,23 @@ product; no current workload branches on it.
 the JS core leaves Z unchanged. The JS code compares a `Number64` object to
 `0`, which is always false, so the zero test never fires.
 
-**Impact.** The `arm-core` differential corpus deliberately uses non-zero
-products, so 12/12 stays green. Any future workload that relies on `MULS`
-setting Z will diverge between the Rust core and the JS oracle — and the JS
-side is the wrong one.
+**Root cause (two sites).** Both `mul` and `mla` in `js/armv7-cpu.js` used
+`this.cpsr.z = (ret === 0) ? 1 : 0;` on the `Number64` result. `mla` had the
+same defect: its product+addend result is also a `Number64`, so `MLAS` never
+set Z either. (`mov_reg`'s `ret === 0` is correct: that `ret` is a plain
+number.)
 
-**Repro.** `make arm-core-diff` plus a micro-program ending in
-`mul r0, r1, r2` with `r2 == 0` and `S=1`; compare CPSR.Z. Rust=1, JS=0.
+**Fix.** `js/armv7-cpu.js` now tests the low 32 bits (`ret.low === 0`) at both
+32-bit multiply sites; the long-multiply sites keep `ret.is_zero()` because
+ARM derives their Z from the full 64-bit result.
+`scripts/armcore_diff.py` gained `mul_zero_flags` (MULS with a zero operand →
+Z=1, N=0), `mul_low_word_zero_flags` (`0x10000 * 0x10000`: low word zero while
+the high word is non-zero → Z=1 per ARM), and `mla_zero_flags` (MLAS whose
+product+addend is zero → Z=1), so the differential corpus is 15/15 against the
+JS oracle. `docs/fork-delta.md` and
+`scripts/check_fork_delta.py` record both patches with those programs as the
+covering artifacts.
 
-**Next step.** Fix the JS `Number64` zero comparison (and record a fork-delta
-entry with a covering test) before B17 widens the differential corpus. Until
-then, treat the JS oracle as authoritative for everything *except* `MULS` Z.
+**Repro.** `make arm-core-diff` (15/15). Before the fix the zero-product and
+low-word-zero programs diverge on CPSR.Z; after it they match.
+

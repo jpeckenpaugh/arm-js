@@ -28,9 +28,10 @@ SEED    ?= 42
 CPU_GATE_IDS ?= 01,02,03,04,15
 
 .PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
-        mutation run9p payloads payload-build payload-diff umpire umpire-demo \
+        payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
         umpire-play determinism determinism-envelope determinism-negative \
-        timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff
+        timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
+        arm-run-check
 
 help:
 	@printf '%s\n' \
@@ -43,8 +44,10 @@ help:
 	  '  make eval            ./eval.sh (Docker-free)' \
 	  '  make boot            ./eval.sh --boot (Docker-free)' \
 	  '  make cpu-gate        payload subset vs qemu-arm (Docker; in check)' \
+	  '  make payload-gate    full 15-payload corpus vs qemu-arm (Docker; required in CI)' \
 	  '  make arm-core-test   cargo test rust/arm-core (fast; in ci-local/check)' \
 	  '  make arm-core-diff   Rust core micro-traces vs the JS CPU oracle' \
+	  '  make arm-run-check   validate boot images load at the vexpress addresses (fast)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
 	  '  make run9p           boot with $(SHARE) exported as /v9fs' \
 	  '  make scenarios       determinism + timer + KI-8 checks' \
@@ -67,7 +70,7 @@ all: check
 check: arm-core-test fast eval cpu-gate
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test
+ci-local: fork-delta arm-core-test arm-run-check
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
 		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
@@ -100,6 +103,14 @@ cpu-gate:
 	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE) \
 	    --only $(CPU_GATE_IDS)
 
+# Required full CPU gate: every payload against the qemu-arm oracle. CI runs
+# this on push after building the corpus; locally it needs prebuilt
+# eval/payloads/build artifacts and the pinned image. `cpu-gate` stays the fast
+# local subset.
+payload-gate:
+	@printf '%s\n' "==> payload-gate: all payloads vs qemu-arm (required gate)"
+	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE)
+
 # Mutation negative control: seeds 20 semantic JS-core mutations, requires
 # >=18/20 killed by the deterministic 300k-instruction trace. Not in `check`
 # (slower; diagnostic), run it after instruction/bitops changes.
@@ -114,6 +125,11 @@ arm-core-test:
 # Writes eval/armcore_diff.json and exits nonzero on any divergence.
 arm-core-diff:
 	$(PYTHON) scripts/armcore_diff.py
+
+# Loader skeleton (Sprint 4.5): validate the three boot blobs at their
+# vexpress load addresses. Fast, Docker-free, part of `make ci-local`.
+arm-run-check:
+	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --check
 
 run9p:
 	./run-9p.sh --share $(SHARE)

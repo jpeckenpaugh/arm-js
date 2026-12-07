@@ -170,6 +170,36 @@ PROGRAMS = [
         "expect_ops": ["mul", "mul"],
     },
     {
+        "name": "mul_zero_flags",
+        "note": "MULS with a zero operand sets Z=1 and N=0 (KI-12)",
+        "regs": {"1": 0, "2": 5},
+        "cpsr": 0x13,
+        "words": [
+            0xE0100291,  # MULS r0, r1, r2 -> 0
+        ],
+        "expect_ops": ["mul"],
+    },
+    {
+        "name": "mul_low_word_zero_flags",
+        "note": "MULS 0x10000*0x10000 -> low word 0, high non-zero; ARM Z uses low 32 bits -> Z=1",
+        "regs": {"1": 0x10000, "2": 0x10000},
+        "cpsr": 0x13,
+        "words": [
+            0xE0100291,  # MULS r0, r1, r2 -> 0x100000000, low word 0
+        ],
+        "expect_ops": ["mul"],
+    },
+    {
+        "name": "mla_zero_flags",
+        "note": "MLAS product+addend is zero: 0*5 + 0 = 0 -> Z=1 (KI-12)",
+        "regs": {"1": 0, "2": 5, "3": 0},
+        "cpsr": 0x13,
+        "words": [
+            0xE0303192,  # MLAS r0, r2, r1, r3 -> 0*5 + 0 = 0
+        ],
+        "expect_ops": ["mla"],
+    },
+    {
         "name": "shift_reg",
         "note": "ADD with LSL #3 and SUB with LSR #2 register operands",
         "regs": {"1": 3, "2": 5, "4": 0x10, "5": 0x20},

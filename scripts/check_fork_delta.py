@@ -162,6 +162,28 @@ DELTAS = [
         "artifact_marker": "ASR by >= 32",
     },
     {
+        "id": "mul-zero-flag",
+        "title": "MULS sets Z for a zero product (KI-12)",
+        "file": "js/armv7-cpu.js",
+        "markers": [
+            "this.cpsr.n = ret.low >>> 31;\n"
+            "        this.cpsr.z = (ret.low === 0) ? 1 : 0;",
+        ],
+        "artifact": "scripts/armcore_diff.py",
+        "artifact_marker": "mul_zero_flags",
+    },
+    {
+        "id": "mla-zero-flag",
+        "title": "MLAS sets Z for a zero product+addend (KI-12)",
+        "file": "js/armv7-cpu.js",
+        "markers": [
+            "this.cpsr.n = (ret.low >>> 31) & 1;\n"
+            "        this.cpsr.z = (ret.low === 0) ? 1 : 0;",
+        ],
+        "artifact": "scripts/armcore_diff.py",
+        "artifact_marker": "mla_zero_flags",
+    },
+    {
         "id": "free-running-sp804",
         "title": "SP804 derives counters and deadlines from System.now_ns()",
         "file": "js/vexpress.js",

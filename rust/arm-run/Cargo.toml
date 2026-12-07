@@ -1,0 +1,13 @@
+[package]
+name = "arm-run"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "Boot-image loader skeleton for the arm-js Rust port"
+
+[[bin]]
+name = "arm-run"
+path = "src/main.rs"
+
+[dependencies]
+arm-core = { path = "../arm-core" }

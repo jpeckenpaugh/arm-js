@@ -28,11 +28,12 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |
 | SP804 timer clock | free-running from `System.now_ns()`; 1 MHz; `HEADLESS_DETERMINISTIC_TIME=1` mode |
-| Reproducible gate | `make ci-local`; `.github/workflows/ci.yml`; `rust-toolchain.toml`; image digest pin; `scripts/check_fork_delta.py` |
-| CPU corpus in the green gate | `make check` → 5/5 payload subset vs `qemu-arm` (`make cpu-gate`) |
+| Reproducible gate | `make ci-local`; `.github/workflows/ci.yml`; `rust-toolchain.toml`; image digest pin; `scripts/check_fork_delta.py` (15 deltas) |
+| CPU corpus in the green gate | `make check` → 5/5 subset; CI/push → `make payload-gate` 15/15 vs `qemu-arm` |
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
-| Rust core skeleton | `make arm-core-test` (14 tests); `make arm-core-diff` → 12/12 micro-programs vs the JS CPU oracle |
+| Rust core skeleton | `make arm-core-test` (14 tests); `make arm-core-diff` → 15/15 micro-programs vs the JS CPU oracle |
+| Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
 
 Latest durable snapshots:
 
@@ -68,6 +69,19 @@ breakage-sensitive, then landed the first Rust core artifact:
 Full sprint record: [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md).
 SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
 
+### Sprint 4.5 — preconditions (2026-12-06)
+
+- **KI-12 fixed** in the JS oracle: `MULS`/`MLAS` now derive Z from the low 32
+  bits (long multiplies keep the 64-bit zero test). The B16 differential grew
+  to 15/15 including a low-word-zero case.
+- **Full payload lane promoted**: `make payload-gate` runs all 15 payloads and
+  is required on push in CI; `make cpu-gate` stays the 5-payload local subset.
+- **`rust/arm-run` loader seam**: `make arm-run-check` validates the DTB magic
+  and the image/initrd load ranges; boot is deliberately refused until B17–B19.
+
+Record: [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md).
+Sprint 5+ plan: [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md).
+
 ## Blocked / known defects
 
 See [`known-issues.md`](known-issues.md) for repros and hypotheses.
@@ -79,6 +93,7 @@ See [`known-issues.md`](known-issues.md) for repros and hypotheses.
 | KI-9 | guest memory/`udf` faults killed the emulator | now delivered as `SIGSEGV`/`SIGILL`; guarded by payload 13 | high | **resolved** |
 | KI-10 | `MOVT` mangled the high half of constants | silent wrong `movw`/`movt` values | high | **resolved** |
 | KI-11 | DSP halfword multiply / `PKH` halted the loop | common compiler patterns stopped the CPU | medium | **resolved** |
+| KI-12 | JS `MULS`/`MLAS` never set Z for a zero result | oracle bug caught by the Rust differential; fixed to use the low 32 bits | low | **resolved** |
 | KI-4 | Browser 9P/save-restore dead (Chrome File System API removed) | browser parity lost | medium | open |
 | KI-5 | Guest `ash` has no `$((...))` math | constrains guest scripts | low | constraint |
 | KI-7 | 9P stat mode fixed at 0644 (no exec bit) | resolved; host scripts execute | — | resolved |
@@ -134,7 +149,8 @@ sake; the placeholder remains documented rather than hidden.
 1. **B17–B20** — continue the Rust CPU port on the B16 skeleton; B17 adds the
    wider data-processing/branch/load-store classes, then B18 MMU/CP15, B19
    devices/boot, B20 performance. Gate each on the qemu-arm payload corpus
-   plus the JS micro-trace oracle.
+   plus the JS micro-trace oracle. Plan:
+   [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md).
 2. **B24** — host-seam hardening (`realpath` containment, bounded `ShareFs`
    I/O, wasm malformed-input tests), from the review.
 3. **B25** — close rot vectors (generated guest-check list, time-boxed skip,
