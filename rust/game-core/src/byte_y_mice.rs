@@ -69,6 +69,12 @@ use crate::contract::{Contract, GamePhase, Reject, TurnMode, Visibility};
 use crate::event::EventSink;
 use crate::game::Game;
 
+/// Board cell count for the fixed demo level.
+const CELL_COUNT: usize = ROWS * COLS;
+
+/// Direction order used by the deterministic demo policy.
+const DEMO_DIRS: [Dir; 4] = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
+
 /// Canonical declared shape. Append-only within version 1.
 const MANIFEST: &str = "\
 abi byte-y-mice-solo 1
@@ -83,7 +89,7 @@ tick 1 action
 powerups cheese shield speed boots
 creatures cat dog squirrel snake hawk owl
 friendliness dog=shield owl=quiet
-intent move(direction:up|down|left|right) jump(direction:up|down|left|right) wait step
+intent move(direction:up|down|left|right) jump(direction:up|down|left|right) wait step demo manual
 events move jump blocked crumb cheese shield speed boots bite hit absorb friend life cleared over
 hash fnv1a64(seed+accepted_actions)
 snapshot none
@@ -103,6 +109,20 @@ pub const ACTIONS: &[ActionSpec] = &[
         name: "auto_step",
         label: "Step",
         key: "step",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Autopilot,
+        name: "demo",
+        label: "Start demo",
+        key: "demo",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Manual,
+        name: "manual",
+        label: "Take control",
+        key: "manual",
         control: ControlKind::Button,
     },
     ActionSpec {
@@ -147,6 +167,8 @@ enum Command {
     Jump(Dir),
     Wait,
     Step,
+    Demo,
+    Manual,
     Help,
     Menu,
     New,
@@ -160,6 +182,8 @@ pub struct ByteYMiceGame {
     hash: u64,
     last_dir: Dir,
     last_action: Option<BymAction>,
+    demo: bool,
+    demo_started: bool,
     phase: GamePhase,
 }
 
@@ -172,6 +196,8 @@ impl PartialEq for ByteYMiceGame {
             && self.hash == other.hash
             && self.last_dir == other.last_dir
             && self.last_action == other.last_action
+            && self.demo == other.demo
+            && self.demo_started == other.demo_started
             && self.phase == other.phase
             && self.game.mouse() == other.game.mouse()
             && self.game.lives() == other.game.lives()
@@ -193,6 +219,8 @@ impl ByteYMiceGame {
             hash: Fnv1a64::OFFSET_BASIS,
             last_dir: Dir::None,
             last_action: None,
+            demo: false,
+            demo_started: false,
             phase: GamePhase::Waiting,
         }
     }
@@ -209,6 +237,8 @@ impl ByteYMiceGame {
             hash: Fnv1a64::OFFSET_BASIS,
             last_dir: Dir::None,
             last_action: None,
+            demo: false,
+            demo_started: false,
             phase: GamePhase::Active,
         };
         game.hash = Self::seed_hash(seed);
@@ -230,6 +260,131 @@ impl ByteYMiceGame {
 
     pub const fn last_action(&self) -> Option<BymAction> {
         self.last_action
+    }
+
+    /// Arm demo mode. The next accepted `demo` intent starts the autonomous
+    /// policy; `manual` returns control without resetting the board.
+    pub fn arm_demo(&mut self) {
+        self.demo = true;
+        self.demo_started = false;
+    }
+
+    pub const fn is_demo(&self) -> bool {
+        self.demo
+    }
+
+    pub const fn demo_started(&self) -> bool {
+        self.demo_started
+    }
+
+    fn shifted(pos: Pos, dir: Dir) -> Option<Pos> {
+        let (dr, dc) = dir.delta();
+        let row = i16::from(pos.r) + i16::from(dr);
+        let col = i16::from(pos.c) + i16::from(dc);
+        if (0..ROWS as i16).contains(&row) && (0..COLS as i16).contains(&col) {
+            Some(Pos::new(row as u8, col as u8))
+        } else {
+            None
+        }
+    }
+
+    fn is_hostile(game: &BymGame, creature: &bym_core::Creature) -> bool {
+        if !creature.alive || creature.respawn > 0 {
+            return false;
+        }
+        match creature.kind {
+            CreatureKind::Cat => creature.scared == 0,
+            CreatureKind::Dog => game.shield_ticks() == 0,
+            CreatureKind::Owl => !matches!(game.last_action(), BymAction::Wait),
+            CreatureKind::Squirrel => false,
+            CreatureKind::Snake | CreatureKind::Hawk => true,
+        }
+    }
+
+    fn hostile_at(game: &BymGame, pos: Pos) -> bool {
+        game.creatures()
+            .any(|c| c.pos == pos && Self::is_hostile(game, c))
+    }
+
+    fn hostile_near(game: &BymGame, pos: Pos) -> bool {
+        game.creatures().any(|c| {
+            if !Self::is_hostile(game, c) {
+                return false;
+            }
+            let dr = i16::from(c.pos.r) - i16::from(pos.r);
+            let dc = i16::from(c.pos.c) - i16::from(pos.c);
+            dr.abs() + dc.abs() <= 1
+        })
+    }
+
+    /// Deterministic demo policy: shortest path to the nearest crumb/cheese,
+    /// avoiding cells occupied by a hostile creature. Among the remaining
+    /// first steps, prefer the one farthest from hostile neighbours. It is
+    /// intentionally simple; it is not allowed to know or mutate rules.
+    fn demo_action(game: &BymGame) -> BymAction {
+        let start = game.mouse();
+        let start_index = usize::from(start.r) * COLS + usize::from(start.c);
+        let mut distance = [u16::MAX; CELL_COUNT];
+        let mut queue = [0u16; CELL_COUNT];
+        let mut head = 0usize;
+        let mut tail = 1usize;
+        distance[start_index] = 0;
+        queue[0] = start_index as u16;
+
+        let mut target = None;
+        while head < tail {
+            let index = usize::from(queue[head]);
+            head += 1;
+            let pos = Pos::new((index / COLS) as u8, (index % COLS) as u8);
+            if index != start_index
+                && matches!(game.cell(pos), Cell::Crumb | Cell::Cheese)
+            {
+                target = Some(index);
+                break;
+            }
+            for dir in DEMO_DIRS {
+                let Some(next) = Self::shifted(pos, dir) else {
+                    continue;
+                };
+                if !game.cell(next).is_walkable() || Self::hostile_at(game, next) {
+                    continue;
+                }
+                let next_index = usize::from(next.r) * COLS + usize::from(next.c);
+                if distance[next_index] != u16::MAX {
+                    continue;
+                }
+                distance[next_index] = distance[index].saturating_add(1);
+                queue[tail] = next_index as u16;
+                tail += 1;
+            }
+        }
+
+        if target.is_none() {
+            return BymAction::Wait;
+        }
+
+        let mut best: Option<(Dir, i32)> = None;
+        for dir in DEMO_DIRS {
+            let Some(next) = Self::shifted(start, dir) else {
+                continue;
+            };
+            if !game.cell(next).is_walkable() || Self::hostile_at(game, next) {
+                continue;
+            }
+            let next_index = usize::from(next.r) * COLS + usize::from(next.c);
+            if distance[next_index] == u16::MAX {
+                continue;
+            }
+            let mut score = i32::from(distance[next_index]);
+            if Self::hostile_near(game, next) {
+                score += 4;
+            }
+            if best.map_or(true, |(_, best_score)| score < best_score) {
+                best = Some((dir, score));
+            }
+        }
+
+        best.map_or(BymAction::Wait, |(dir, _)| BymAction::Move(dir))
     }
 
     fn fold(state: u64, bytes: &[u8]) -> u64 {
@@ -322,6 +477,12 @@ impl ByteYMiceGame {
         }
         if token.eq_ignore_ascii_case("step") || token.eq_ignore_ascii_case("space") {
             return Ok(Command::Step);
+        }
+        if token.eq_ignore_ascii_case("demo") || token.eq_ignore_ascii_case("autoplay") {
+            return Ok(Command::Demo);
+        }
+        if token.eq_ignore_ascii_case("manual") || token.eq_ignore_ascii_case("m") {
+            return Ok(Command::Manual);
         }
         if token.eq_ignore_ascii_case("help") || token.eq_ignore_ascii_case("h") {
             return Ok(Command::Help);
@@ -494,6 +655,8 @@ impl Game for ByteYMiceGame {
         self.seed = seed;
         self.last_dir = Dir::None;
         self.last_action = None;
+        self.demo = false;
+        self.demo_started = false;
         self.phase = GamePhase::Active;
         self.hash = Self::seed_hash(seed);
     }
@@ -512,15 +675,57 @@ impl Game for ByteYMiceGame {
             GamePhase::Active => {}
         }
 
-        let action = match Self::parse_command(line)? {
+        let command = Self::parse_command(line)?;
+        if self.demo
+            && matches!(
+                command,
+                Command::Move(_) | Command::Jump(_) | Command::Wait
+            )
+        {
+            return Err(Reject::Invalid);
+        }
+
+        if matches!(command, Command::Demo) {
+            if !self.demo || !self.demo_started {
+                self.demo = true;
+                self.demo_started = true;
+                let line = b"DEMO ON\n";
+                if out.write_str(core::str::from_utf8(line).unwrap_or("")).is_err() {
+                    return Err(Reject::Overflow);
+                }
+                self.hash = Self::fold(self.hash, line);
+            }
+            return Ok(());
+        }
+        if matches!(command, Command::Manual) {
+            if self.demo {
+                self.demo = false;
+                self.demo_started = false;
+                let line = b"DEMO OFF\n";
+                if out.write_str(core::str::from_utf8(line).unwrap_or("")).is_err() {
+                    return Err(Reject::Overflow);
+                }
+                self.hash = Self::fold(self.hash, line);
+            }
+            return Ok(());
+        }
+
+        let action = match command {
             Command::Move(dir) => BymAction::Move(dir),
             Command::Jump(dir) => BymAction::Jump(dir),
             Command::Wait => BymAction::Wait,
-            Command::Step => match self.last_dir {
-                Dir::None => BymAction::Wait,
-                dir => BymAction::Move(dir),
-            },
-            Command::Help | Command::Menu => return Ok(()),
+            Command::Step => {
+                if self.demo {
+                    self.demo_started = true;
+                    Self::demo_action(&self.game)
+                } else {
+                    match self.last_dir {
+                        Dir::None => BymAction::Wait,
+                        dir => BymAction::Move(dir),
+                    }
+                }
+            }
+            Command::Demo | Command::Manual | Command::Help | Command::Menu => return Ok(()),
             Command::New => return Err(Reject::Invalid),
         };
 
@@ -575,7 +780,12 @@ impl Game for ByteYMiceGame {
                 for col in 0..COLS as u8 {
                     let pos = Pos::new(row, col);
                     let glyph = if pos == self.game.mouse() {
-                        '@'
+                        match self.game.mouse_dir() {
+                            Dir::Up | Dir::None => '^',
+                            Dir::Right => '>',
+                            Dir::Down => 'v',
+                            Dir::Left => '<',
+                        }
                     } else if let Some(kind) = self.creature_at(pos) {
                         Self::creature_glyph(kind)
                     } else {
@@ -618,7 +828,22 @@ impl Game for ByteYMiceGame {
             writeln!(out)?;
 
             let last = self.last_action.map(Self::action_token).unwrap_or("-");
-            writeln!(out, "STATUS {}  LAST {}", self.status_token(), last)?;
+            let mode = if self.demo {
+                if self.demo_started {
+                    "demo-auto"
+                } else {
+                    "demo-ready"
+                }
+            } else {
+                "manual"
+            };
+            writeln!(
+                out,
+                "MODE {}  STATUS {}  LAST {}",
+                mode,
+                self.status_token(),
+                last
+            )?;
             writeln!(out, "HASH {:016x}", self.hash)
         })();
         let _ = result;
@@ -635,17 +860,26 @@ impl Game for ByteYMiceGame {
                 out.push(ActionId::Menu, "q", "Menu");
             }
             GamePhase::Active => {
-                out.push(ActionId::PlayMove, "up", "Up");
-                out.push(ActionId::PlayMove, "down", "Down");
-                out.push(ActionId::PlayMove, "left", "Left");
-                out.push(ActionId::PlayMove, "right", "Right");
-                out.push(ActionId::PlayMove, "wait", "Wait");
-                out.push(ActionId::AutoStep, "step", "Step");
-                if self.game.boots_charges() > 0 && self.game.boots_cooldown() == 0 {
-                    out.push(ActionId::PlayMove, "jump-up", "Jump up");
-                    out.push(ActionId::PlayMove, "jump-down", "Jump down");
-                    out.push(ActionId::PlayMove, "jump-left", "Jump left");
-                    out.push(ActionId::PlayMove, "jump-right", "Jump right");
+                if self.demo {
+                    if self.demo_started {
+                        out.push(ActionId::AutoStep, "step", "Step");
+                    } else {
+                        out.push(ActionId::Autopilot, "demo", "Start demo");
+                    }
+                    out.push(ActionId::Manual, "manual", "Take control");
+                } else {
+                    out.push(ActionId::PlayMove, "up", "Up");
+                    out.push(ActionId::PlayMove, "down", "Down");
+                    out.push(ActionId::PlayMove, "left", "Left");
+                    out.push(ActionId::PlayMove, "right", "Right");
+                    out.push(ActionId::PlayMove, "wait", "Wait");
+                    out.push(ActionId::AutoStep, "step", "Step");
+                    if self.game.boots_charges() > 0 && self.game.boots_cooldown() == 0 {
+                        out.push(ActionId::PlayMove, "jump-up", "Jump up");
+                        out.push(ActionId::PlayMove, "jump-down", "Jump down");
+                        out.push(ActionId::PlayMove, "jump-left", "Jump left");
+                        out.push(ActionId::PlayMove, "jump-right", "Jump right");
+                    }
                 }
                 out.push(ActionId::ShowHelp, "h", "Help");
                 out.push(ActionId::Menu, "q", "Menu");
@@ -748,7 +982,7 @@ mod tests {
             board.iter().all(|line| line.chars().count() == 19),
             "{text}"
         );
-        assert!(board[1].chars().nth(1) == Some('@'), "{text}");
+        assert!(board[1].chars().nth(1) == Some('^'), "{text}");
     }
 
     #[test]
@@ -760,6 +994,8 @@ mod tests {
         assert!(text.contains("MOVE 1 2\n"), "{text}");
         assert!(text.contains("CRUMB 1 2 +10\n"), "{text}");
         assert_eq!(game.game().mouse(), Pos::new(1, 2));
+        let text = view(&game);
+        assert!(text.lines().nth(2).is_some_and(|row| row.chars().nth(2) == Some('>')));
         assert_ne!(game.hash(), before);
         assert_eq!(game.last_dir(), Dir::Right);
         assert_eq!(game.last_action(), Some(BymAction::Move(Dir::Right)));
@@ -991,6 +1227,87 @@ mod tests {
     }
 
     #[test]
+    fn demo_mode_arms_and_solves_a_single_crumb_level() {
+        let mut game = game_with(
+            &[
+                "###################",
+                "#M.################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+                "###################",
+            ],
+            23,
+        );
+        game.arm_demo();
+        assert!(game.is_demo());
+        assert!(!game.demo_started());
+        let pending = actions(&game, 0);
+        assert!(pending.iter().any(|(_, token, _)| token == "demo"));
+        assert!(pending.iter().any(|(_, token, _)| token == "manual"));
+        assert!(!pending.iter().any(|(_, token, _)| token == "right"));
+        assert!(view(&game).contains("MODE demo-ready"));
+
+        let (result, text) = submit(&mut game, 0, "demo");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("DEMO ON\n"), "{text}");
+        assert!(game.demo_started());
+        assert!(actions(&game, 0)
+            .iter()
+            .any(|(_, token, _)| token == "step"));
+
+        let (result, text) = submit(&mut game, 0, "step");
+        assert_eq!(result, Ok(()), "{text}");
+        assert_eq!(game.game().status(), Status::Won);
+        assert_eq!(game.phase(), GamePhase::Over);
+        assert_eq!(game.winner(), Some(0));
+        assert!(view(&game).contains("MODE demo-auto"));
+    }
+
+    #[test]
+    fn demo_mode_makes_progress_on_the_demo_board() {
+        let mut game = active();
+        game.arm_demo();
+        assert_eq!(submit(&mut game, 0, "demo").0, Ok(()));
+        let start = game.game().crumbs_remaining();
+        for _ in 0..80 {
+            if game.phase() == GamePhase::Over {
+                break;
+            }
+            assert_eq!(submit(&mut game, 0, "step").0, Ok(()));
+        }
+        assert!(game.game().tick_count() > 0);
+        assert!(game.game().score() > 0);
+        assert!(game.game().crumbs_remaining() < start);
+    }
+
+    #[test]
+    fn manual_returns_control_without_resetting_the_board() {
+        let mut game = active();
+        game.arm_demo();
+        assert_eq!(submit(&mut game, 0, "demo").0, Ok(()));
+        let mouse = game.game().mouse();
+        let (result, text) = submit(&mut game, 0, "manual");
+        assert_eq!(result, Ok(()));
+        assert!(text.contains("DEMO OFF\n"), "{text}");
+        assert!(!game.is_demo());
+        assert_eq!(game.game().mouse(), mouse);
+        assert!(actions(&game, 0)
+            .iter()
+            .any(|(_, token, _)| token == "right"));
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+    }
+
+    #[test]
     fn wrong_seat_help_menu_and_invalid_tokens_change_nothing() {
         let mut game = active();
         let before = game.clone();
@@ -1056,7 +1373,7 @@ mod tests {
         let game = active();
         let text = view(&game);
         for glyph in [
-            '#', '.', 'o', 'S', 'V', 'J', '@', 'C', 'D', 'Q', 'N', 'H', 'O',
+            '#', '.', 'o', 'S', 'V', 'J', '^', 'C', 'D', 'Q', 'N', 'H', 'O',
         ] {
             assert!(text.contains(glyph), "missing {glyph}:\n{text}");
         }

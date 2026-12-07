@@ -44,9 +44,14 @@ let actionsBusy = false;
 // chosen. `Take control` is the stop path — there is no host-only Pause button.
 let autoStepEnabled = false;
 let autoStepTimer = null;
+let demoAutoSent = false;
 
 function hasStepAction() {
   return currentActions.some((entry) => entry.token === "step");
+}
+
+function hasDemoAction() {
+  return currentActions.some((entry) => entry.token === "demo");
 }
 
 function clearAutoStep() {
@@ -178,6 +183,8 @@ function setStatus(text) {
 // the hypervisor assigns no meaning to any token.
 function setActions(entries) {
   currentActions = Array.isArray(entries) ? entries.slice() : [];
+  // A screen without a `demo` action is no longer waiting for an auto-start.
+  if (!hasDemoAction()) demoAutoSent = false;
   // A screen without a `step` action means manual mode, solved, or the menu:
   // auto-stepping has no next move, so stop cleanly.
   if (!hasStepAction()) clearAutoStep();
@@ -280,6 +287,15 @@ async function pump() {
         actionsBusy = false;
         refreshActionState();
         pcEl.textContent = `pc 0x${machine.arm_pc().toString(16).padStart(8, "0")}`;
+        // Demo modes publish a one-shot `demo` action. Start it automatically;
+        // the guest then replaces it with `step`, which the auto-step timer
+        // continues until the run ends or the player takes control.
+        if (hasDemoAction() && !demoAutoSent) {
+          demoAutoSent = true;
+          setStatus("starting demo…");
+          send("demo");
+          return;
+        }
         if (autoStepEnabled && hasStepAction()) {
           setStatus("autopilot stepping…");
           scheduleAutoStep();
@@ -318,7 +334,7 @@ function send(line) {
   // Activating `auto` (enter Autopilot) or `step` starts continuous
   // auto-stepping; any other action (in particular `manual`/Take control)
   // stops it. No other token is special.
-  if (command === "step" || command === "auto") {
+  if (command === "step" || command === "auto" || command === "demo") {
     autoStepEnabled = true;
     if (autoStepTimer !== null) {
       clearTimeout(autoStepTimer);

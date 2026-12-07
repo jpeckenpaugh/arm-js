@@ -11,7 +11,7 @@
 // (legal opening 20 16 / 8 12) -> Theseus 1P (autopilot on, step, take control,
 // manual east) -> Lokarta (title, adventurer, name, fortune) -> Chess 1P
 // (e2/e4 + AI reply) -> Minesweeper (first reveal) -> Colour Cube (U) ->
-// Byte-Y-Mice (right/wait/step) -> quit. Exits 0 only if the guest ran to
+// Byte-Y-Mice demo (demo/step/manual) -> quit. Exits 0 only if the guest ran to
 // exit_group(0), printed all eight game names, and reached the UMPIRE hash.
 
 import { readFileSync } from "node:fs";
@@ -62,10 +62,10 @@ const DEFAULT_INPUT = [
   "U", // one face turn
   "q", // back to game menu
   "8", // game: Byte-Y-Mice
-  "1", // mode: 1P maze chase
-  "right", // eat a crumb
-  "wait", // one tick
-  "step", // repeat the last direction
+  "2", // mode: demo auto-play
+  "demo", // start the guest demo policy
+  "step", // one demo tick
+  "manual", // take control back
   "q", // back to game menu
   "q", // quit
 ].join("\n") + "\n";

@@ -22,7 +22,14 @@
 - Events: move, jump, blocked, crumb, cheese, shield, speed, boots, bite, hit,
   absorb, friend nudge, life lost, cleared, and game over.
 - View: full 15×19 board plus score/lives/crumbs/tick/effect/friendly/status
-  lines; mouse `@`, creatures `C/D/Q/N/H/O`.
+  lines; the mouse is drawn as a heading arrow (`^`, `>`, `v`, `<`), matching
+  Theseus, rather than `@`. Creatures are `C/D/Q/N/H/O`.
+- Demo auto-play: a deterministic, guest-owned crumb-seeking policy. The menu
+  offers `1P maze chase` and `Demo auto-play`; demo mode publishes a one-shot
+  `demo` action, then a `step` stream. The browser auto-starts the demo and
+  takes control when **Take control** is selected. The policy avoids planning
+  through hostile-occupied cells and prefers first steps away from hostile
+  neighbours; it is intentionally simple, not an optimal solver.
 - Contract `byte-y-mice / solo`, 1 seat, alternating, open.
   Fingerprint **`0x5b56d3d39a39b108`**.
 - Menu option `8) Byte-Y-Mice`, mode `1P maze chase`.
@@ -49,7 +56,7 @@ ARM appliance now runs the maze-chase code without a DSP workaround.
 
 | Check | Result |
 |---|---|
-| `cargo test --manifest-path rust/game-core/Cargo.toml` | **163 passed** |
+| `cargo test --manifest-path rust/game-core/Cargo.toml` | **177 passed** |
 | `cargo test --manifest-path vendor/bym-livive-net/Cargo.toml` | **21 passed** |
 | `cargo test --manifest-path rust/arm-core/Cargo.toml` | **30 passed** |
 | `cargo build --manifest-path rust/referee-cli/Cargo.toml` | green |

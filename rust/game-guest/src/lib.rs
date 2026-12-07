@@ -526,7 +526,7 @@ const THESEUS_MODES: &[(&str, &str)] = &[("1", "1P autopilot puzzle")];
 const LOKARTA_MODES: &[(&str, &str)] = &[("1", "1P story")];
 const MINESWEEPER_MODES: &[(&str, &str)] = &[("1", "1P classic")];
 const COLOUR_CUBE_MODES: &[(&str, &str)] = &[("1", "1P puzzle")];
-const BYTE_Y_MICE_MODES: &[(&str, &str)] = &[("1", "1P maze chase")];
+const BYTE_Y_MICE_MODES: &[(&str, &str)] = &[("1", "1P maze chase"), ("2", "Demo auto-play")];
 
 impl GameChoice {
     fn title(self) -> &'static str {
@@ -662,7 +662,7 @@ fn run_game_choice(choice: GameChoice) {
         }
         GameChoice::Minesweeper => run_minesweeper(),
         GameChoice::ColourCube => run_colour_cube(),
-        GameChoice::ByteYMice => run_byte_y_mice(),
+        GameChoice::ByteYMice => run_byte_y_mice(mode == 2),
     }
 }
 
@@ -1574,13 +1574,16 @@ fn run_colour_cube() {
 fn print_byte_y_mice_intro() {
     print_frame("Byte-Y-Mice — maze chase");
     write_text(
-        "  Eat every crumb and cheese while avoiding the cats and other creatures.\n  Move: Up/Down/Left/Right · Wait advances one tick · Step repeats your last\n  direction. Jump jumps two cells when you have boot charges. Cheese scares\n  cats; a shield calms dogs; standing still calms owls.\n  H Help   Q Menu\n",
+        "  Eat every crumb and cheese while avoiding the cats and other creatures.\n  Move: Up/Down/Left/Right · Wait advances one tick · Step repeats your last\n  direction. Demo mode auto-plays with the guest's own simple policy; choose\n  Take control to return to manual play. Jump jumps two cells when you have\n  boot charges. Cheese scares cats; a shield calms dogs; waiting calms owls.\n  H Help   Q Menu\n",
     );
 }
 
-fn run_byte_y_mice() {
+fn run_byte_y_mice(demo: bool) {
     let mut game = ByteYMiceGame::new();
     game.reset(42);
+    if demo {
+        game.arm_demo();
+    }
 
     let mut line = [0u8; LINE_CAP + 1];
     let mut view_buf = [0u8; 4096];
@@ -1638,6 +1641,9 @@ fn run_byte_y_mice() {
             }
             if command == b'n' || command == b'N' || text.eq_ignore_ascii_case("new") {
                 game.reset(42);
+                if demo {
+                    game.arm_demo();
+                }
                 announced = false;
                 first = true;
                 notice = None;
@@ -1665,7 +1671,7 @@ fn run_byte_y_mice() {
         }
         if is_help(&line[..len]) {
             notice = Some(
-                "  Move with up/down/left/right; wait advances one tick.\n  Step repeats your last direction (the browser can auto-step it).\n  Jump up/down/left/right uses boots. Cheese scares cats, shield calms\n  dogs, and waiting calms owls. H/help, Q/menu.\n",
+                "  Move with up/down/left/right; wait advances one tick.\n  Step repeats your last direction (the browser can auto-step it).\n  Demo mode auto-plays; manual takes control back. Jumps use boots.\n  Cheese scares cats, shield calms dogs, and waiting calms owls.\n  H/help, Q/menu.\n",
             );
             continue;
         }
