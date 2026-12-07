@@ -21,7 +21,7 @@ q) quit
 ```
 
 The page is a single-screen appliance shell, not a project page: a compact app
-bar (brand, live status, PC, info, reboot and source), a large terminal surface, and a
+bar (brand, live status, PC, info, reboot, power and source), a large terminal surface, and a
 bottom action dock. The dock holds the guest-published action buttons and the
 small keyboard button that slides open the raw-line form. Secondary material
 (architecture, the eight games, hot-seat and debug notes, build sizes) lives in

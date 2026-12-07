@@ -151,6 +151,29 @@ body {
   white-space: nowrap;
 }
 
+/* Powered-down state: the status lamp goes quiet and the screen dims. */
+.powered-off .status-dot,
+.powered-off .live-dot {
+  background: #4d6659;
+  box-shadow: none;
+  animation: none;
+}
+
+.powered-off .status-pill,
+.powered-off .screen-live {
+  color: var(--muted);
+}
+
+.powered-off .terminal {
+  color: #728c7d;
+}
+
+.power-button.off {
+  color: var(--amber);
+  border-color: #5d4b2c;
+  background: #251f13;
+}
+
 .bar-actions {
   display: flex;
   align-items: center;

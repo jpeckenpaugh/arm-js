@@ -19,6 +19,7 @@ const input = document.getElementById("input");
 const submitButton = form.querySelector("button");
 const debugToggle = document.getElementById("debug-toggle");
 const rebootButton = document.getElementById("reboot-button");
+const powerButton = document.getElementById("power-button");
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -32,6 +33,7 @@ let slices = 0;
 let bootGeneration = 0;
 let booting = false;
 let rebooting = false;
+let poweredOff = false;
 
 let ansiPending = "";
 
@@ -402,6 +404,7 @@ function send(line) {
 async function boot() {
   if (booting) return;
   booting = true;
+  if (powerButton) powerButton.disabled = true;
   try {
     setStatus("fetching machine…");
     const [wasmResponse, elfResponse] = await Promise.all([
@@ -449,6 +452,7 @@ async function boot() {
     applyOutput(`\n# boot failed: ${error.message}\n`);
   } finally {
     booting = false;
+    if (powerButton) powerButton.disabled = poweredOff;
   }
 }
 
@@ -475,10 +479,7 @@ function resetClientState() {
   showDebug(false);
 }
 
-async function reboot() {
-  if (rebooting || booting) return;
-  rebooting = true;
-  if (rebootButton) rebootButton.disabled = true;
+async function haltMachine() {
   bootGeneration += 1;
   exited = true;
   resetClientState();
@@ -488,11 +489,51 @@ async function reboot() {
   }
   machine = null;
   memory = null;
+}
+
+async function reboot() {
+  if (rebooting || booting || poweredOff) return;
+  rebooting = true;
+  if (rebootButton) rebootButton.disabled = true;
+  await haltMachine();
   exited = false;
   setStatus("rebooting…");
   await boot();
   if (rebootButton) rebootButton.disabled = false;
   rebooting = false;
+}
+
+function updatePowerUi() {
+  document.body.classList.toggle("powered-off", poweredOff);
+  if (powerButton) {
+    powerButton.setAttribute(
+      "aria-label",
+      poweredOff ? "Power on appliance" : "Power off appliance",
+    );
+    powerButton.title = poweredOff ? "Power on appliance" : "Power off appliance";
+    powerButton.setAttribute("aria-pressed", poweredOff ? "true" : "false");
+    powerButton.classList.toggle("off", poweredOff);
+  }
+  if (rebootButton) rebootButton.disabled = poweredOff || booting || rebooting;
+}
+
+async function powerOff() {
+  if (poweredOff || booting || rebooting) return;
+  poweredOff = true;
+  await haltMachine();
+  terminal.textContent =
+    "\n  POWER OFF\n\n  The ARM appliance is powered down.\n  Press the power button to boot it again.\n";
+  setStatus("appliance off");
+  updatePowerUi();
+}
+
+async function powerOn() {
+  if (!poweredOff) return;
+  poweredOff = false;
+  updatePowerUi();
+  exited = false;
+  setStatus("booting…");
+  await boot();
 }
 
 function showDebug(show) {
@@ -521,6 +562,13 @@ debugToggle.addEventListener("click", () => {
 if (rebootButton) {
   rebootButton.addEventListener("click", () => {
     reboot();
+  });
+}
+
+if (powerButton) {
+  powerButton.addEventListener("click", () => {
+    if (poweredOff) powerOn();
+    else powerOff();
   });
 }
 

@@ -57,6 +57,19 @@
               <path d="M20 5v6h-6"></path>
             </svg>
           </button>
+          <button
+            type="button"
+            id="power-button"
+            class="icon-button"
+            aria-label="Power off appliance"
+            title="Power off appliance"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 3v8"></path>
+              <path d="M6.3 6.3a8 8 0 1 0 11.4 0"></path>
+            </svg>
+          </button>
           <a
             class="icon-button"
             href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
@@ -166,8 +179,9 @@
           only those buttons plus their single-key shortcuts are active. The
           keyboard icon reveals a raw-line input for names and unusual commands.
           The reboot button next to About reloads the ARM machine and returns the
-          guest to its menu without refreshing the page. The CPU runs in bounded
-          slices so the page stays responsive. Byte-Y-Mice
+          guest to its menu without refreshing the page. The power button fully
+          powers the appliance off/on, with an explicit off status. The CPU runs
+          in bounded slices so the page stays responsive. Byte-Y-Mice
           also publishes a hidden presentation frame action; the page uses it to
           flash the player, alternate creature case, shimmer power-ups, and run
           the caught / Try again beat.
@@ -203,6 +217,6 @@
         }
       })();
     </script>
-    <script type="module" src="./hypervisor.js?v=20261207j"></script>
+    <script type="module" src="./hypervisor.js?v=20261207k"></script>
   </body>
 </html>
