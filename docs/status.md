@@ -1,7 +1,7 @@
 # Status
 
 As of **2026-12-06**, local work is based on upstream `5afce12` and is
-committed on `master` (fork: `jpeckenpaugh/arm-js`). The 2026-12-06 session
+committed on `main` (fork: `jpeckenpaugh/arm-js`). The 2026-12-06 session
 resolved the long-standing `sleep`/timer blocker (KI-1): it was a userspace FPA
 coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 

@@ -31,7 +31,7 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 ## What is close to the ground (verified)
 
 - **Repo/fork:** `origin` = `git@github.com:jpeckenpaugh/arm-js.git`;
-  `upstream` = `git@github.com:ozaki-r/arm-js.git`; branch `master`.
+  `upstream` = `git@github.com:ozaki-r/arm-js.git`; branch `main`.
 - **Checkpoint:** tag `checkpoint-2026-12-06` marks the pre-handoff snapshot;
   this file is committed on top (see `git log -1`).
 - **Eval state:** `./eval.sh` → 21 unittest tests (20 pass, 1 skipped),

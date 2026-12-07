@@ -15,7 +15,7 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - UMPIRE JSONL/menu guest clients,
 - an automated eval suite and a root `Makefile` of reproducible scenarios.
 
-Base upstream: `5afce12`. Local work is committed on `master` and pushed to
+Base upstream: `5afce12`. Local work is committed on `main` and pushed to
 `origin` (`jpeckenpaugh/arm-js`). Work described here spans **2026-12-05** and
 **2026-12-06**.
 

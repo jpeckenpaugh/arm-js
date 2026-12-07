@@ -2,7 +2,7 @@
 
 **Owner:** Project Manager (agent)
 **Last updated:** 2026-12-06
-**Base:** upstream `5afce12` + committed local work on `master`
+**Base:** upstream `5afce12` + committed local work on `main`
 
 ## Objectives (ordered)
 
