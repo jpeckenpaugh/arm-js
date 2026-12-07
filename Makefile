@@ -26,13 +26,14 @@ SEED    ?= 42
 # Fast CPU subset enforced by `make check` / CI. Covers ALU/conditions,
 # shifts, multiply, division, and MOVT (see eval/payloads/manifest.json).
 CPU_GATE_IDS ?= 01,02,03,04,15
+GAME    ?= umpire
 
 .PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
         arm-run-check web web-check game-core-test referee-test referee-selftest referee-check \
-        game-app game-app-check
+        referee-demo game-app game-app-check
 
 help:
 	@printf '%s\n' \
@@ -69,6 +70,7 @@ help:
 	  '  make referee-test    referee-cli TCP + shared-folder transport tests' \
 	  '  make referee-selftest  in-process UMPIRE + Checkers two-client transcripts' \
 	  '  make referee-check   game-core tests + referee tests + both selftests' \
+	  '  make referee-demo    two real socket clients against one referee (GAME=)' \
 	  '  make game-app        build the ARM appliance menu (Docker)' \
 	  '  make game-app-check  scripted menu/game transcript on the wasm machine' \
 	  '  make web            build the wasm32 browser machine + site assets' \
@@ -218,6 +220,10 @@ referee-selftest:
 referee-check: game-core-test referee-test referee-selftest
 
 # ARM appliance: one text menu, no framebuffer, games compiled into the guest.
+referee-demo:
+	cargo build --quiet --manifest-path rust/referee-cli/Cargo.toml
+	$(PYTHON) scripts/referee-demo.py --game $(GAME)
+
 game-app:
 	sh misc/build-game-app.sh
 

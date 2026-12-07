@@ -78,6 +78,7 @@ make web-check
 
 # Two-player referee: one no_std authority, two text clients
 make referee-check
+make referee-demo
 
 # ARM appliance menu (UMPIRE 1P/2P + Checkers) and its wasm transcript
 make game-app

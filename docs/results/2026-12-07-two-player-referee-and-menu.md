@@ -80,6 +80,7 @@ Key values:
 
 ```sh
 make referee-check     # no Docker, no network
+make referee-demo      # two real socket clients, UMPIRE (GAME=checkers)
 make game-app          # Docker: build the ARM appliance menu
 make web-check         # headless wasm machine + menu transcript
 make web               # rebuild/copy browser assets
