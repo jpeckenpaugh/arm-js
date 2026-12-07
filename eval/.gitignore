@@ -3,3 +3,6 @@ last_failure.md
 last_coverage.json
 last_timer_probe.log
 last_ki8.log
+determinism_envelope.json
+
+armcore_diff.json

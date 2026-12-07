@@ -324,3 +324,27 @@ division.
 
 **Verification:** UMPIRE guest client (`misc/umpire-guest-demo.py`), payload
 `14-splitmix`, and the full eval.
+
+---
+
+## KI-12 — JS `MULS` never sets Z for a zero product — **open**
+
+**Severity:** low. Affects the JS oracle's flags for `MULS`/`MLAS` with a zero
+product; no current workload branches on it.
+
+**Symptom.** Found by the B16 differential micro-trace harness: the Rust
+`arm-core` sets Z correctly for `mul r0, r1, r2` when the product is zero, but
+the JS core leaves Z unchanged. The JS code compares a `Number64` object to
+`0`, which is always false, so the zero test never fires.
+
+**Impact.** The `arm-core` differential corpus deliberately uses non-zero
+products, so 12/12 stays green. Any future workload that relies on `MULS`
+setting Z will diverge between the Rust core and the JS oracle — and the JS
+side is the wrong one.
+
+**Repro.** `make arm-core-diff` plus a micro-program ending in
+`mul r0, r1, r2` with `r2 == 0` and `S=1`; compare CPSR.Z. Rust=1, JS=0.
+
+**Next step.** Fix the JS `Number64` zero comparison (and record a fork-delta
+entry with a covering test) before B17 widens the differential corpus. Until
+then, treat the JS oracle as authoritative for everything *except* `MULS` Z.

@@ -1,0 +1,44 @@
+/*!
+ * `arm-core` — a `no_std` A32 emulator core skeleton for arm-js.
+ *
+ * This crate is the first Rust slice of the arm-js CPU port (backlog B16).
+ * It is deliberately small and pure: no I/O, no allocation, no host clock, no
+ * globals, and `#![forbid(unsafe_code)]`.  Everything the CPU needs from the
+ * outside world crosses one of two traits:
+ *
+ * - [`bus::Bus`] for memory and memory-mapped devices;
+ * - [`host::Host`] for time and optional trace hooks.
+ *
+ * The step loop is:
+ *
+ * ```text
+ * fetch word at regs[15] -> decode -> check condition -> execute -> commit PC
+ * ```
+ *
+ * Failures (an unsupported encoding, a bad address) are returned as
+ * [`trap::Trap`] values.  The core never panics on guest input and never
+ * aborts the process.
+ *
+ * Scope
+ * -----
+ * B16 covers a tight A32 subset: conditions, `MOV`/`MOVW`/`MOVT`, `ADD`/
+ * `SUB`/`CMP`, `B`/`BL`, `LDR`/`STR` word immediate, and `MUL`.  Thumb, MMU,
+ * CP15, exceptions/vector delivery, load/store multiple, and devices are
+ * B17–B20.
+ */
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod bus;
+pub mod cpu;
+pub mod host;
+pub mod trap;
+
+#[cfg(test)]
+extern crate std;
+
+pub use bus::{Bus, Memory};
+pub use cpu::{Cond, Cpsr, Cpu, Op, StepInfo, LR, PC};
+pub use host::{Host, NullHost};
+pub use trap::Trap;

@@ -1,0 +1,13 @@
+[package]
+name = "arm-cli"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "std micro-program trace driver for arm-core"
+
+[[bin]]
+name = "arm-cli"
+path = "src/main.rs"
+
+[dependencies]
+arm-core = { path = "../arm-core" }

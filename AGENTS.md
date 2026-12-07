@@ -37,8 +37,19 @@ Base upstream: `5afce12`. Local work is committed on `main` and pushed to
 # List reproducible scenario targets
 make help
 
-# Green gate: fast checks + full boot eval
+# Green gate: fast checks + full boot eval + 5-payload CPU gate (needs Docker)
 make check
+
+# Local CI mirror: fork-delta + fast eval (no Docker)
+make ci-local
+
+# CPU corpus subset / mutation negative control
+make cpu-gate
+make mutation
+
+# Rust core skeleton vs the JS CPU oracle
+make arm-core-test
+make arm-core-diff
 
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js

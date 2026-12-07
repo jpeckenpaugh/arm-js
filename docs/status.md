@@ -28,6 +28,11 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |
 | SP804 timer clock | free-running from `System.now_ns()`; 1 MHz; `HEADLESS_DETERMINISTIC_TIME=1` mode |
+| Reproducible gate | `make ci-local`; `.github/workflows/ci.yml`; `rust-toolchain.toml`; image digest pin; `scripts/check_fork_delta.py` |
+| CPU corpus in the green gate | `make check` → 5/5 payload subset vs `qemu-arm` (`make cpu-gate`) |
+| Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
+| Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
+| Rust core skeleton | `make arm-core-test` (14 tests); `make arm-core-diff` → 12/12 micro-programs vs the JS CPU oracle |
 
 Latest durable snapshots:
 
@@ -42,6 +47,26 @@ Latest durable snapshots:
 - [`results/2026-12-06-reproducibility-makefile.md`](results/2026-12-06-reproducibility-makefile.md)
 - [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
+
+## Sprint 4 — Gated Core (2026-12-06)
+
+The straight-to-B16 plan was revised after the third-party review
+(`docs/reviews/`). Four turns first made the gate reproducible and
+breakage-sensitive, then landed the first Rust core artifact:
+
+- **B21** — CI workflow, `rust-toolchain.toml`, `.nvmrc`, payload image pinned
+  by digest, fork-delta inventory (`docs/fork-delta.md`,
+  `scripts/check_fork_delta.py`), `make ci-local`.
+- **B22** — payload subset enforced by `make check` (`make cpu-gate`), and a
+  mutation negative control (`make mutation`, 18/20 killed).
+- **B23** — determinism envelope (`make determinism-envelope`), injected-leak
+  negative control (`make determinism-negative`), full-boot deterministic
+  replay.
+- **B16** — `rust/arm-core` `no_std` skeleton (`Bus`/`Trap`/`Host`/`Cpu`),
+  `rust/arm-cli`, a JS-oracle harness, and `make arm-core-diff` (12/12).
+
+Full sprint record: [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md).
+SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
 
 ## Blocked / known defects
 
@@ -106,11 +131,18 @@ sake; the placeholder remains documented rather than hidden.
 
 ## Recommended next steps (ordered)
 
-1. **B16–B20** — Rust CPU/MMU/devices port, gated by the 15-payload qemu-arm
-   differential oracle; grow the corpus as instruction classes land.
-2. **B13** — async `HostFs` `Step`/`resume` wrapper.
-3. **B14/B15** — OPFS browser backend + save/restore.
-4. **UMPIRE** — keep as the Tier-0 authority/adapter reference; guest clients
+1. **B17–B20** — continue the Rust CPU port on the B16 skeleton; B17 adds the
+   wider data-processing/branch/load-store classes, then B18 MMU/CP15, B19
+   devices/boot, B20 performance. Gate each on the qemu-arm payload corpus
+   plus the JS micro-trace oracle.
+2. **B24** — host-seam hardening (`realpath` containment, bounded `ShareFs`
+   I/O, wasm malformed-input tests), from the review.
+3. **B25** — close rot vectors (generated guest-check list, time-boxed skip,
+   blob provenance).
+4. **B13–B15** — async `HostFs` + OPFS browser lane.
+5. **UMPIRE** — keep as the Tier-0 authority/adapter reference; guest clients
    already run in arm-js.
 
-See [`backlog.md`](backlog.md) for the 20-turn plan and gates.
+See [`backlog.md`](backlog.md) for the 20-turn plan and gates, and
+[`reviews/2026-12-06-arm-js-review-synthesis.md`](reviews/2026-12-06-arm-js-review-synthesis.md)
+for the third-party review that shaped this order.

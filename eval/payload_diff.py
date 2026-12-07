@@ -15,6 +15,7 @@ Usage:
     python3 eval/payload_diff.py --build        # build image + payloads, then diff
     python3 eval/payload_diff.py --no-build     # reuse build/ artifacts
     python3 eval/payload_diff.py                # auto: build if artifacts missing
+    python3 eval/payload_diff.py --only 01,02   # run a subset (ids/prefixes)
 
 The emulator session is restarted if a payload crashes the CPU (the harness
 prints ``[state] ... running=false``) or times out, and the remaining payloads
@@ -294,6 +295,37 @@ def load_manifest(path):
     return data
 
 
+def select_payloads(payloads, only):
+    """Filter payloads by comma-separated ids/prefixes ("01,02,15").
+
+    A token matches a payload when it equals the payload name or is a prefix
+    of it, so "01" selects "01-alu-cond". Unknown tokens are a setup error
+    (exit 2) rather than a silently smaller run.
+    """
+    if not only:
+        return payloads
+    tokens = [t.strip() for t in only.split(",") if t.strip()]
+    if not tokens:
+        raise SetupError("--only was given without any ids")
+    selected = []
+    seen = set()
+    unknown = []
+    for token in tokens:
+        matches = [p for p in payloads
+                   if p["name"] == token or p["name"].startswith(token)]
+        if not matches:
+            unknown.append(token)
+        for p in matches:
+            if p["name"] not in seen:
+                seen.add(p["name"])
+                selected.append(p)
+    if unknown:
+        raise SetupError(
+            "unknown payload id(s): %s; choose from: %s"
+            % (", ".join(unknown), ", ".join(p["name"] for p in payloads)))
+    return selected
+
+
 def build_image_and_payloads(image):
     script = PAYLOADS / "build.sh"
     print("==> building image + payloads (%s)" % script)
@@ -336,6 +368,9 @@ def main(argv=None):
                       help="reuse eval/payloads/build artifacts and the cached image")
     ap.add_argument("--image", default=DEFAULT_IMAGE,
                     help="builder/oracle image tag (default %s)" % DEFAULT_IMAGE)
+    ap.add_argument("--only", default=None,
+                    help="comma-separated payload ids/prefixes to run "
+                         "(e.g. 01,02,15); default: all payloads")
     ap.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
     ap.add_argument("--report", default=str(DEFAULT_REPORT),
                     help="JSON report path (default %s)" % DEFAULT_REPORT)
@@ -352,6 +387,7 @@ def main(argv=None):
     started = utcnow()
     manifest = load_manifest(args.manifest)
     payloads = manifest["payloads"]
+    payloads = select_payloads(payloads, args.only)
     names = [p["name"] for p in payloads]
 
     if not WASM.exists():
@@ -570,6 +606,8 @@ def main(argv=None):
         "ended_at": utcnow(),
         "image": args.image,
         "manifest": str(args.manifest),
+        "only": args.only,
+        "selected": names,
         "commit": artifact_info().get("commit"),
         "artifacts": artifact_info(),
         "summary": {

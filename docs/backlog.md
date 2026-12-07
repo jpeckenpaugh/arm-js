@@ -70,11 +70,16 @@
 | B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | ready (browser lane) |
 | B14 | 14 | 3 Browser/async | OPFS HostFs backend (Worker) | L | B13 | browser mounts `/v9fs`, reads/writes | queued |
 | B15 | 15 | 3 Browser/async | Save/restore on OPFS | M | B14 | save → reload → restore matches | queued |
-| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | ready (mainline) |
+| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | **done** (`make arm-core-diff` 12/12) |
 | B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | queued |
 | B18 | 18 | 4 Rust core | MMU/CP15 port | L | B17 | page-table/fault traces match JS | queued |
 | B19 | 19 | 4 Rust core | Devices + boot same image with Rust core | L | B18 | UART diff vs JS golden | queued |
 | B20 | 20 | 4 Rust core | Performance + differential release gate | M | B19 | thresholds + published report | queued |
+| B21 | 13 | 4 Gated Core | Reproducible gate: CI, pinned toolchains, image digest, fork-delta manifest | M | — | clean clone green; `make ci-local`; delta check | **done** |
+| B22 | 14 | 4 Gated Core | CPU corpus in the default gate + mutation negative control | M | B21 | ≥18/20 mutants killed; payload subset gated | **done** (18/20) |
+| B23 | 15 | 4 Gated Core | Determinism envelope + injected-leak negative control + full-boot replay | M | B03 | 3 runs identical; leak injected → red | **done** |
+| B24 | 17 | 5 Hardening | Host seam: `realpath` containment, bounded `ShareFs` I/O, wasm malformed-input tests | M | B08 | symlink escape rejected; RSS bounded | queued |
+| B25 | 18 | 5 Hardening | Close rot vectors: generated guest-check list, time-boxed skip, blob provenance | S | B12 | set equality; hashes recorded | queued |
 
 ## Sprint gates
 
@@ -115,6 +120,26 @@ OPFS; no `webkitStorageInfo` dependency.
 
 Gate: Rust core boots the stock image to `~ #`; UART/instruction traces match
 the JS golden within defined tolerances; performance report published.
+
+### Sprint 4 (executed 2026-12-06) — Gated Core (B21, B22, B23, B16)
+
+Revised from the straight-to-B16 plan after the 2026-12-06 third-party review
+(`docs/reviews/`). Four turns make the gate trustworthy, then land the first
+Rust core artifact:
+
+- **T1 / B21** — reproducible gate: CI workflow, `rust-toolchain.toml`, Node
+  pin, payload image pinned by digest, `docs/fork-delta.md` + checker,
+  `make ci-local`.
+- **T2 / B22** — CPU corpus enforced by default plus a mutation negative
+  control.
+- **T3 / B23** — determinism envelope, injected time-leak negative control,
+  full-boot deterministic replay.
+- **T4 / B16** — `rust/arm-core` skeleton and first differential micro-programs.
+
+Gate: `make ci-local` and `make check` green on a clean tree; CPU subset
+enforced; mutation kill rate ≥18/20; determinism envelope published; injected
+leak turns the check red; `arm-core` micro-traces match the JS oracle.
+SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
 
 ## Item specs
 

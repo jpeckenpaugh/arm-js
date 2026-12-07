@@ -1,0 +1,122 @@
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  schedule:
+    # Weekly Docker/external lane (Mondays 06:17 UTC).
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  ARMJS_BOOT_TIMEOUT: "180"
+  ARMJS_SCRIPT_TIMEOUT: "240"
+
+jobs:
+  fast:
+    name: fast gate (fork delta + eval --fast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Set up Rust (reads rust-toolchain.toml)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Show pinned toolchain
+        run: |
+          node --version
+          rustc --version
+          cargo --version
+          rustup show active-toolchain
+
+      - name: Fork-delta inventory
+        run: python3 scripts/check_fork_delta.py
+
+      - name: Fast eval
+        run: ./eval.sh --fast
+
+  boot:
+    name: boot gate (eval --boot)
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Set up Rust (builds the wasm 9P bridge if needed)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Boot + guest eval suite
+        timeout-minutes: 15
+        run: ./eval.sh --boot
+
+      - name: Determinism envelope
+        timeout-minutes: 10
+        run: make determinism-envelope
+
+      - name: Determinism negative control
+        timeout-minutes: 10
+        run: make determinism-negative
+
+      # CPU correctness in the gate: the qemu-arm payload subset. GitHub
+      # ubuntu runners have Docker; the corpus is built here because
+      # eval/payloads/build/ is gitignored. The locally built tag is used
+      # (a build has no RepoDigest to resolve by digest).
+      - name: Build payload corpus (Docker)
+        timeout-minutes: 20
+        run: make payload-build
+
+      - name: CPU payload gate (qemu-arm subset)
+        timeout-minutes: 10
+        run: make cpu-gate PAYLOAD_IMAGE=armjs-payload-builder:py312
+
+  external:
+    name: external lane (Docker payload diff + UMPIRE)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Verify Docker
+        run: docker version
+
+      - name: Payload corpus vs qemu-arm
+        run: make payloads PAYLOAD_IMAGE=armjs-payload-builder:py312
+
+      - name: UMPIRE guest clients
+        run: |
+          make umpire PAYLOAD_IMAGE=armjs-payload-builder:py312
+          make umpire-demo
+          make umpire-play

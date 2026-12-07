@@ -4,6 +4,16 @@
  * Copyright 2012, Ryota Ozaki
  * Dual licensed under the MIT or GPL Version 2 licenses.
  */
+
+/*
+ * Test-only fault injection for the determinism negative control.  When set,
+ * now_ns() adds a host-clock-derived term even in deterministic mode, so two
+ * instruction-budgeted boots diverge.  Read once at load; default off keeps
+ * the guest-visible time path byte-identical to the normal deterministic mode.
+ */
+var HEADLESS_INJECT_TIME_LEAK = (typeof process !== 'undefined' && process &&
+    process.env && process.env.HEADLESS_INJECT_TIME_LEAK === '1');
+
 function Device() {
     this.baseaddr = 0;
     this.read = new Array();
@@ -1369,9 +1379,23 @@ System.prototype.init_time_model = function() {
 };
 
 System.prototype.now_ns = function() {
-    if (this.deterministic_time)
-        return this.n_instructions * this.NS_PER_INSTRUCTION +
+    if (this.deterministic_time) {
+        var virtual_ns = this.n_instructions * this.NS_PER_INSTRUCTION +
             this.time_ns_offset;
+        // Negative-control switch: a real host-clock term on a guest-visible
+        // path.  Must stay off for normal runs.
+        if (HEADLESS_INJECT_TIME_LEAK) {
+            if (typeof process !== 'undefined' && process &&
+                process.hrtime && process.hrtime.bigint)
+                virtual_ns += Number(process.hrtime.bigint() % 1000000000n);
+            else if (typeof performance !== 'undefined' && performance &&
+                     performance.now)
+                virtual_ns += (performance.now() * 1e6) % 1000000000;
+            else
+                virtual_ns += (Date.now() * 1000) % 1000000000;
+        }
+        return virtual_ns;
+    }
     if (this._host_clock === 'hrtime')
         return Number(process.hrtime.bigint() - this._host_time_base_ns);
     if (this._host_clock === 'performance')

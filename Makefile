@@ -2,7 +2,8 @@
 #
 # Common entry points:
 #   make help            list targets
-#   make check           fast checks + full boot eval (green gate)
+#   make ci-local        fork-delta check + fast eval (mirrors CI)
+#   make check           fast checks + full boot eval + CPU payload gate
 #   make scenarios       deterministic + timer + KI-8 boot checks
 #   make external        Docker-dependent payload corpus + guest clients
 #
@@ -13,24 +14,43 @@ PYTHON  ?= python3
 NODE    ?= node
 DOCKER  ?= docker
 IMAGE   ?= armjs-payload-builder:py312
+# The payload builder is pinned by digest (see docs/fork-delta.md). The tag
+# above remains usable for local rebuilds; this is the reproducible reference.
+# Resolve the cached tag's digest with: make image-digest
+PAYLOAD_IMAGE_DIGEST ?= sha256:94694772c85baaf5e63db7a7e55c8695aadd56072e33022efc8f70e584f31312
+PAYLOAD_IMAGE ?= armjs-payload-builder@$(PAYLOAD_IMAGE_DIGEST)
 SHARE   ?= ./share
 STOP    ?= 2000000
+STOPS   ?= 100000,300000,1000000,2000000
 SEED    ?= 42
+# Fast CPU subset enforced by `make check` / CI. Covers ALU/conditions,
+# shifts, multiply, division, and MOVT (see eval/payloads/manifest.json).
+CPU_GATE_IDS ?= 01,02,03,04,15
 
-.PHONY: help all check fast eval boot run9p payloads payload-build payload-diff \
-        umpire umpire-demo umpire-play determinism timer-probe ki8 scenarios \
-        external clean-logs
+.PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
+        mutation run9p payloads payload-build payload-diff umpire umpire-demo \
+        umpire-play determinism determinism-envelope determinism-negative \
+        timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff
 
 help:
 	@printf '%s\n' \
 	  'arm-js reproducible scenarios:' \
-	  '  make check           fast checks + full boot eval' \
-	  '  make fast            ./eval.sh --fast' \
-	  '  make eval            ./eval.sh' \
-	  '  make boot            ./eval.sh --boot' \
+	  '  make ci-local        fork-delta + fast eval (CI mirror; CI_LOCAL_BOOT=1 adds boot)' \
+	  '  make fork-delta      verify js/ patches and their covering artifacts' \
+	  '  make image-digest    print the pinned payload image digest' \
+	  '  make check           fast checks + full boot eval + CPU gate (Docker)' \
+	  '  make fast            ./eval.sh --fast (Docker-free)' \
+	  '  make eval            ./eval.sh (Docker-free)' \
+	  '  make boot            ./eval.sh --boot (Docker-free)' \
+	  '  make cpu-gate        payload subset vs qemu-arm (Docker; in check)' \
+	  '  make arm-core-test   cargo test rust/arm-core (fast; in ci-local/check)' \
+	  '  make arm-core-diff   Rust core micro-traces vs the JS CPU oracle' \
+	  '  make mutation        mutation negative control (slow, diagnostic)' \
 	  '  make run9p           boot with $(SHARE) exported as /v9fs' \
 	  '  make scenarios       determinism + timer + KI-8 checks' \
 	  '  make determinism     two deterministic traces must match (STOP=)' \
+	  '  make determinism-envelope  sweep STOPS and write eval/determinism_envelope.json' \
+	  '  make determinism-negative  injected time leak must turn the check red' \
 	  '  make timer-probe     SP804/uptime probe inside the guest' \
 	  '  make ki8             multi-MiB /v9fs read/tail regression' \
 	  '  make payload-build   build the qemu-arm payload corpus (Docker)' \
@@ -44,9 +64,26 @@ help:
 
 all: check
 
-check: fast eval
+check: arm-core-test fast eval cpu-gate
 
-fast:
+# Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
+ci-local: fork-delta arm-core-test
+	./eval.sh --fast
+	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
+		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
+		./eval.sh --boot; \
+	else \
+		echo "==> ci-local: boot eval skipped (set CI_LOCAL_BOOT=1 to run)" >&2; \
+	fi
+
+fork-delta:
+	$(PYTHON) scripts/check_fork_delta.py
+
+image-digest:
+	@printf '%s\n' "pinned:  $(PAYLOAD_IMAGE)"
+	@$(DOCKER) image inspect $(IMAGE) --format '{{index .RepoDigests 0}}'
+
+fast: arm-core-test
 	./eval.sh --fast
 
 eval:
@@ -55,13 +92,47 @@ eval:
 boot:
 	./eval.sh --boot
 
+# CPU correctness in the default gate: a small, fast payload subset against
+# the qemu-arm oracle. Needs Docker and prebuilt eval/payloads/build artifacts
+# (`make payload-build` on a clean clone). `fast`/`eval`/`boot` stay Docker-free.
+cpu-gate:
+	@printf '%s\n' "==> cpu-gate: payload subset $(CPU_GATE_IDS) vs qemu-arm"
+	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE) \
+	    --only $(CPU_GATE_IDS)
+
+# Mutation negative control: seeds 20 semantic JS-core mutations, requires
+# >=18/20 killed by the deterministic 300k-instruction trace. Not in `check`
+# (slower; diagnostic), run it after instruction/bitops changes.
+mutation:
+	$(PYTHON) scripts/mutation_test.py
+
+# Rust core unit tests (no_std crate; std only for the test harness).
+arm-core-test:
+	cargo test --manifest-path rust/arm-core/Cargo.toml
+
+# Differential micro-program traces: rust/arm-core vs the JS CPU oracle.
+# Writes eval/armcore_diff.json and exits nonzero on any divergence.
+arm-core-diff:
+	$(PYTHON) scripts/armcore_diff.py
+
 run9p:
 	./run-9p.sh --share $(SHARE)
 
-scenarios: determinism timer-probe ki8
+scenarios: determinism determinism-negative timer-probe ki8
 
 determinism:
 	$(PYTHON) misc/deterministic-check.py --stop $(STOP)
+
+# Measured envelope: every stop in STOPS is run twice and compared byte-for-byte.
+# Kept out of `scenarios` so the cheap gate does not depend on the full sweep;
+# CI runs this target in the boot job.
+determinism-envelope:
+	$(PYTHON) misc/determinism-envelope.py --stops $(STOPS)
+
+# Negative control: inject a host-clock leak on the guest-visible time path and
+# require the determinism check to fail, then require a clean pass.
+determinism-negative:
+	$(PYTHON) misc/determinism-negative-control.py
 
 timer-probe:
 	$(PYTHON) misc/timer-probe.py
@@ -73,12 +144,12 @@ payload-build:
 	ARMJS_PAYLOAD_IMAGE=$(IMAGE) sh eval/payloads/build.sh
 
 payload-diff:
-	$(PYTHON) eval/payload_diff.py --no-build --image $(IMAGE)
+	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE)
 
 payloads: payload-build payload-diff
 
 umpire:
-	ARMJS_PAYLOAD_IMAGE=$(IMAGE) sh misc/build-umpire-guest.sh
+	ARMJS_PAYLOAD_IMAGE=$(PAYLOAD_IMAGE) sh misc/build-umpire-guest.sh
 
 umpire-demo:
 	$(PYTHON) misc/umpire-guest-demo.py
@@ -91,4 +162,4 @@ external: payloads umpire umpire-demo umpire-play
 clean-logs:
 	rm -f eval/last_boot.log eval/last_failure.md eval/last_coverage.json \
 	      eval/last_timer_probe.log eval/last_ki8.log \
-	      eval/payloads/last_diff.json
+	      eval/payloads/last_diff.json eval/armcore_diff.json

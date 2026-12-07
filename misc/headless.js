@@ -33,6 +33,8 @@
  *     HEADLESS_COVERAGE_OUT=F   write an instruction coverage report (JSON
  *                               for *.json, otherwise Markdown)
  *     HEADLESS_PC_TRACE=LO:HI   log PC/registers for a hex PC range (debug)
+ *     ARMJS_JS_DIR=DIR          load js/*.js from DIR instead of ./js; asset
+ *                               paths (image/initrd/dtb/wasm) still use ROOT
  *
  * Quit: Ctrl-] (everything else, including Ctrl-C, is forwarded to the guest).
  * When the guest powers off or panics (e.g. `exit` kills PID 1), the harness
@@ -46,6 +48,9 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
+const ALT_JS_DIR = process.env.ARMJS_JS_DIR
+    ? path.resolve(process.env.ARMJS_JS_DIR)
+    : null;
 
 // --- args -----------------------------------------------------------------
 function arg(name, def) {
@@ -114,7 +119,12 @@ const core = [
     'js/vexpress.js',
 ];
 for (const f of core) {
-    vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+    // Default: exactly ROOT/<f> (js/...). With ARMJS_JS_DIR, the same
+    // basename is loaded from the alternate directory; ROOT still supplies
+    // the image/initrd/dtb/wasm assets.
+    const file = ALT_JS_DIR ? path.join(ALT_JS_DIR, path.basename(f))
+        : path.join(ROOT, f);
+    vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: f });
 }
 
 // --- wire it up -----------------------------------------------------------
