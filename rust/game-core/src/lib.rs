@@ -57,6 +57,7 @@ pub mod referee;
 pub mod registry;
 mod text;
 pub mod textcore;
+pub mod textcore_art;
 pub mod textcore_sm;
 pub mod theseus;
 pub mod theseus_sm;

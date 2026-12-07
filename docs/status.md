@@ -27,7 +27,7 @@ clocksource.
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P; TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
 | Theseus (1P maze) | `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
-| Lokarta (1P RPG) | `textcore` vendored, 1 MiB bump allocator, dynamic action sets; 99 core tests |
+| Lokarta (1P RPG) | `textcore` vendored, 1 MiB bump allocator, sidecar ASCII art, numbered action menu/player view, dynamic action sets; 174 core tests |
 | Chess (1P/2P) | vendored `chess_sm`, piece-first move selection, AI step for 1P, promotion suffixes, 121 core tests at port |
 | Minesweeper (1P) | vendored `mine-sm`, cursor board, safe first reveal, flags, masked view; 134 core tests at port |
 | Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
@@ -70,6 +70,7 @@ Latest durable snapshots:
 - [`results/2026-12-07-lokarta-port.md`](results/2026-12-07-lokarta-port.md)
 - [`results/2026-12-07-remaining-cores-menu.md`](results/2026-12-07-remaining-cores-menu.md)
 - [`results/2026-12-07-byte-y-mice.md`](results/2026-12-07-byte-y-mice.md)
+- [`results/2026-12-07-lokarta-render.md`](results/2026-12-07-lokarta-render.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)

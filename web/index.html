@@ -6,7 +6,7 @@
     <title>arm-rs game appliance</title>
     <meta
       name="description"
-      content="A text game menu — UMPIRE 1P/2P and Checkers 2P — running as a real ARM binary on the Rust A32 core compiled to wasm32."
+      content="A text game appliance — UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice — running as a real ARM binary on the Rust A32 core compiled to wasm32."
     />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -16,8 +16,9 @@
         <h1>arm-rs <span>game appliance</span></h1>
         <p>
           A real ARMv7 text appliance running on the Rust A32 core, compiled to
-          <code>wasm32</code>. It boots into a menu with UMPIRE (1P vs AI or 2P
-          hot-seat) and Checkers (2P hot-seat). The JavaScript layer is only a
+          <code>wasm32</code>. It boots into a game menu with eight games,
+          including UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper,
+          Colour Cube, and Byte-Y-Mice. The JavaScript layer is only a
           hypervisor: it loads the ELF, moves stdin/stdout, and schedules the
           CPU. The menu and the game rules live in the guest.
         </p>

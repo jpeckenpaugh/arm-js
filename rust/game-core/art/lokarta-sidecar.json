@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "hooks": {
+    "screen:title": {
+      "kind": "logo",
+      "art": "logo.lokarta"
+    },
+    "screen:choose_adventurer": {
+      "kind": "players",
+      "arts": [
+        "player.guy",
+        "player.gal"
+      ]
+    },
+    "screen:town": {
+      "kind": "single",
+      "art": "scene.house",
+      "repeat": 3
+    },
+    "screen:forest": {
+      "kind": "single",
+      "art": "scene.tree_large",
+      "repeat": 5
+    },
+    "screen:battle": {
+      "kind": "battle",
+      "art": "enemy.baby_crow",
+      "arts": [
+        "enemy.baby_crow",
+        "enemy.hawk"
+      ]
+    },
+    "screen:dialog": {
+      "kind": "single",
+      "art": "npc.mushy"
+    }
+  },
+  "arts": {
+    "logo.lokarta": {
+      "label": "Lokarta",
+      "align": 0,
+      "blocking_space": "#",
+      "color_mask": [
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@"
+      ],
+      "lines": [
+        "    __          __              __       ",
+        "   /#/   ____  /#/______ ______/#/_____ _",
+        "  /#/   /#__#\\/#//_/#__#`/#___/#__/#__#`/",
+        " /#/___/#/_/#/#,< /#/_/#/#/  /#/_/#/_/#/ ",
+        "/_____/\\____/_/|_|\\__,_/_/   \\__/\\__,_/  "
+      ]
+    },
+    "player.guy": {
+      "label": "Guy",
+      "color_mask": [
+        "  iViVi",
+        " Vie!eiV",
+        " iV!r!Vi",
+        " ttKKKtt",
+        "t!!!T!!!t",
+        "tTt!T!tTt",
+        " KKqqqKK",
+        "  bBbBb",
+        "  bBbBb",
+        " ZzzZzzZ"
+      ],
+      "lines": [
+        "  /)))\\",
+        " ()' '))",
+        " (( - ()",
+        " ,-\\./-.",
+        "|   :   |",
+        "|_| : |_|",
+        " \\'==='/",
+        "  |.|.|",
+        "  |_|_|",
+        " (__/__) "
+      ]
+    },
+    "player.gal": {
+      "label": "Gal",
+      "color_mask": [
+        "  uUuUuU",
+        " uUe!eUu",
+        "UuCcRcCUu",
+        "uFfFfFfFu",
+        "fFf!!!fFf",
+        " cCfffCc",
+        " ICc!CcI",
+        "IiIiIiIiI",
+        "  zJzJz",
+        " JjjJjjJ"
+      ],
+      "lines": [
+        "  ///\\\\",
+        " //. .|\\",
+        "//\\_-_/\\\\",
+        "\\/`'-'`\\/",
+        "/_|   |_\\",
+        " \\\\___//",
+        " /\\) (/\\",
+        "/_______\\",
+        "  |_|_|",
+        " (__/__)"
+      ]
+    },
+    "enemy.baby_crow": {
+      "label": "Baby Crow",
+      "source": "docs/data/opponents.json: base_opponents.baby_crow",
+      "color_map": [
+        "  sss      ss     sss",
+        "ss!!ss   ssbyy   ss!!ss",
+        "ss!!!!ssss!!!ssss!!!!ss",
+        " sssssssss!!!sssssssss",
+        "         sssss",
+        "         y   y"
+      ],
+      "lines": [
+        "  _\\|      __     |/_",
+        "_-  \\_   _/\"->   _/  -_",
+        "-_    `-'(   )`-'    _-",
+        " `=.__.=-(   )-=.__.='",
+        "         |/-\\|",
+        "         Y   Y"
+      ]
+    },
+    "enemy.hawk": {
+      "label": "Hawk",
+      "source": "docs/data/opponents.json: base_opponents.hawk",
+      "color_map": [
+        "111          11",
+        "111111      1!11",
+        " 111111  111!111",
+        "  111!111 1!!1111",
+        "    1!111!!1111",
+        "    1!!11!!!1111",
+        "   1b11111!!1111",
+        "   yy   11!1!1111",
+        "         YY!!11111",
+        "        yyy"
+      ],
+      "lines": [
+        "/\\\\          /\\",
+        "\\\\\\'\\,      / //",
+        " \\\\\\//_  __/ //'",
+        "  \\_- \\/' /  //<'",
+        "    \\ ///  <//'",
+        "    /  >>   \\\\\\`",
+        "   /,)-^>>  _\\`\\",
+        "   (/   \\\\ / \\\\/\\",
+        "         //  /\\__\\",
+        "        ((`"
+      ]
+    },
+    "scene.house": {
+      "label": "House",
+      "source": "docs/data/objects.json: house",
+      "lines": [
+        "     [==]",
+        "  /===================\\",
+        " / # # # # # # # # # # \\",
+        "/_#_#_#_#_#_#_#_#_#_#_#_\\",
+        "|   __    _____    __   |",
+        "|  [##]  |     |  [##]  |",
+        "|  [__]  |     |  [__]  |",
+        "|        |o    |        |",
+        "|        |     |        |",
+        "|________=======________|"
+      ]
+    },
+    "scene.tree_large": {
+      "label": "Tree",
+      "source": "docs/data/objects.json: tree_large",
+      "lines": [
+        "      /\\",
+        "     /##\\",
+        "    /####\\",
+        "   /######\\",
+        "  /########\\",
+        " /##########\\",
+        "/############\\",
+        "~~~~~/||\\~~~~~"
+      ]
+    },
+    "npc.mushy": {
+      "label": "Mushy",
+      "source": "docs/data/opponents.json: base_opponents.mushroom_baby",
+      "color_map": [
+        "  qq",
+        "qqssqq",
+        "qsggsq",
+        "  ss"
+      ],
+      "lines": [
+        "  __",
+        ".'__'.",
+        "'(..)'",
+        "  )("
+      ]
+    }
+  }
+}

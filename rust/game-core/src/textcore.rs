@@ -38,7 +38,7 @@ use crate::action::{ActionId, ActionSet, ActionSpec, ControlKind};
 use crate::contract::{Contract, GamePhase, Reject, TurnMode, Visibility};
 use crate::event::EventSink;
 use crate::game::Game;
-use crate::textcore_sm::{Game as CoreGame, Input, Output};
+use crate::textcore_sm::{Action, Game as CoreGame, Input, Output};
 
 /// Canonical declared shape. Append-only within version 1.
 const MANIFEST: &str = "\
@@ -138,6 +138,68 @@ impl TextcoreGame {
         &self.game
     }
 
+    /// Compose the player-facing screen: sidecar art, a 60-column header, a
+    /// status HUD once play has started, the body, the last six log lines, and
+    /// the numbered action menu. The hash is not shown here; the guest's Help
+    /// screen is the debug escape hatch. No allocation is performed.
+    fn write_view(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        const RULE: &str = "============================================================";
+
+        if let Some(result) =
+            crate::textcore_art::render_for_screen(&self.last.screen, &self.last.text, out)
+        {
+            result?;
+            writeln!(out)?;
+        }
+
+        writeln!(out, "{RULE}")?;
+        writeln!(
+            out,
+            "  {}",
+            screen_title(&self.last.screen, &self.last.title)
+        )?;
+        if let Some(context) = screen_context(&self.last.screen) {
+            writeln!(out, "  {context}")?;
+        }
+        writeln!(out, "{RULE}")?;
+
+        if show_hud(&self.last.screen) {
+            let state = &self.last.state;
+            writeln!(
+                out,
+                "  {}  ·  HP {}/{}  ·  MP {}/{}  ·  Gold {}",
+                state.player_name, state.hp, state.max_hp, state.mp, state.max_mp, state.gold
+            )?;
+        }
+
+        writeln!(out)?;
+        // The title screen's core text is a legacy development banner
+        // ("textcore v2 slice", "Title -> New Game -> Town/Forest -> Battle").
+        // The sidecar logo and friendly header replace it.
+        if self.last.screen != "title" {
+            write_body(out, &self.last.text)?;
+        }
+
+        if !self.last.log.is_empty() {
+            writeln!(out)?;
+            writeln!(out, "-- Log --")?;
+            let start = self.last.log.len().saturating_sub(6);
+            for line in &self.last.log[start..] {
+                writeln!(out, "- {line}")?;
+            }
+        }
+
+        if !self.last.actions.is_empty() {
+            writeln!(out)?;
+            writeln!(out, "Actions:")?;
+            for (index, action) in self.last.actions.iter().enumerate() {
+                writeln!(out, "  {}) {}", index + 1, action_label(action))?;
+            }
+        }
+
+        Ok(())
+    }
+
     fn fold(state: u64, bytes: &[u8]) -> u64 {
         let mut hash = state;
         for &byte in bytes {
@@ -173,6 +235,58 @@ fn push_unique(set: &mut ActionSet, id: ActionId, token: &str, label: &str) {
     if !has_token(set, token) {
         let _ = set.push(id, token, label);
     }
+}
+
+/// Player-facing header title. Creation screens get a friendly name; gameplay
+/// screens keep the core's own title (speaker name for dialog).
+fn screen_title<'a>(screen: &str, fallback: &'a str) -> &'a str {
+    match screen {
+        "title" => "Lokarta: Crow's Curse",
+        "choose_adventurer" => "Choose Your Adventurer",
+        "name_select" => "Choose a Name",
+        "name_input" => "Custom Name",
+        "fortune_select" => "Choose a Fortune",
+        "confirm" => "Begin Adventure",
+        _ => fallback,
+    }
+}
+
+/// Optional second header line. Title and character-creation screens get a
+/// quiet subtitle so the header is never just a bare rule.
+fn screen_context(screen: &str) -> Option<&'static str> {
+    match screen {
+        "title" => Some("A deterministic crow-curse adventure"),
+        "choose_adventurer" | "name_select" | "name_input" | "fortune_select" | "confirm" => {
+            Some("Character creation")
+        }
+        _ => None,
+    }
+}
+
+/// Show the player HUD only once a character exists and play has started.
+fn show_hud(screen: &str) -> bool {
+    matches!(
+        screen,
+        "town" | "forest" | "shop" | "battle" | "dialog" | "victory" | "game_over"
+    )
+}
+
+/// Presentation-only override for the few action descriptions that carry
+/// implementation detail ("text/JSON cmd=start").
+fn action_label(action: &Action) -> &str {
+    match action.id.as_str() {
+        "start_seed" => "Restart with a seed",
+        "name_custom" => "Enter a custom name",
+        _ => action.desc.as_str(),
+    }
+}
+
+/// Write the body with line endings normalised and trailing blanks trimmed.
+fn write_body(out: &mut impl fmt::Write, text: &str) -> fmt::Result {
+    for line in text.lines() {
+        writeln!(out, "{}", line.trim_end())?;
+    }
+    Ok(())
 }
 
 impl Game for TextcoreGame {
@@ -246,31 +360,7 @@ impl Game for TextcoreGame {
         if seat != 0 {
             return;
         }
-        let result = (|| -> fmt::Result {
-            writeln!(out, "{}", self.last.title)?;
-            let state = &self.last.state;
-            writeln!(
-                out,
-                "PLAYER {}  HP {}/{}  MP {}/{}  GOLD {}  LOC {}",
-                state.player_name,
-                state.hp,
-                state.max_hp,
-                state.mp,
-                state.max_mp,
-                state.gold,
-                state.location
-            )?;
-            writeln!(out)?;
-            writeln!(out, "{}", self.last.text)?;
-            if !self.last.log.is_empty() {
-                writeln!(out, "-- Log --")?;
-                for line in &self.last.log {
-                    writeln!(out, "{}", line)?;
-                }
-            }
-            writeln!(out, "HASH {:016x}", self.hash)
-        })();
-        let _ = result;
+        let _ = self.write_view(out);
     }
 
     fn actions(&self, seat: u8, out: &mut ActionSet) {
@@ -380,16 +470,31 @@ mod tests {
         assert_eq!(game.core().phase, crate::textcore_sm::Phase::Battle);
     }
 
+    /// Jump the core to a phase and re-render `last` for view tests.
+    fn render_at(game: &mut TextcoreGame, phase: crate::textcore_sm::Phase) {
+        game.game.phase = phase;
+        game.last = game.game.start_output();
+    }
+
     #[test]
     fn title_view_and_actions() {
         let game = active();
         let view = view(&game);
-        assert!(view.contains("LOKARTA: CROW'S CURSE"), "{view}");
-        assert!(
-            view.contains("PLAYER Arin  HP 20/20  MP 4/4  GOLD 20  LOC Title"),
-            "{view}"
-        );
-        assert!(view.contains("HASH "), "{view}");
+        // The friendly header plus the sidecar logo, not the old debug dump.
+        assert!(view.contains("Lokarta: Crow's Curse"), "{view}");
+        assert!(view.contains("/#/"), "{view}");
+        assert!(view.contains("/_____/"), "{view}");
+        assert!(!view.contains("PLAYER"), "{view}");
+        assert!(!view.contains("HASH"), "{view}");
+        assert!(!view.contains("LOC "), "{view}");
+        assert!(!view.contains("textcore v2 slice"), "{view}");
+        assert!(!view.contains("Title -> New Game"), "{view}");
+
+        // Numbered player-facing menu; the raw action id is not shown.
+        assert!(view.contains("Actions:"), "{view}");
+        assert!(view.contains("1) Start / New Game"), "{view}");
+        assert!(view.contains("2) Restart with a seed"), "{view}");
+        assert!(!view.contains("start_seed"), "{view}");
 
         assert_eq!(
             actions(&game, 0),
@@ -469,7 +574,11 @@ mod tests {
         assert_eq!(submit(&mut game, 0, "confirm").0, Ok(()));
         assert_eq!(game.core().phase, crate::textcore_sm::Phase::FortuneSelect);
         assert_eq!(game.core().player.name, "Bard");
-        assert!(view(&game).contains("PLAYER Bard"), "{}", view(&game));
+        assert!(
+            view(&game).contains("Choose a fortune for Bard"),
+            "{}",
+            view(&game)
+        );
     }
 
     #[test]
@@ -490,6 +599,83 @@ mod tests {
         // Help/menu are unique even when the core offers many actions.
         assert_eq!(list.iter().filter(|(_, token, _)| token == "h").count(), 1);
         assert_eq!(list.iter().filter(|(_, token, _)| token == "q").count(), 1);
+    }
+
+    #[test]
+    fn choose_adventurer_shows_players_side_by_side() {
+        let mut game = active();
+        assert_eq!(submit(&mut game, 0, "confirm").0, Ok(()));
+        let view = view(&game);
+        let first = view.lines().next().expect("art label row");
+        assert!(first.starts_with("[Guy]"), "{view}");
+        assert!(first.contains("[Gal]"), "{view}");
+        assert!(view.contains("Character creation"), "{view}");
+        assert!(view.contains("1) Choose Guy"), "{view}");
+        assert!(view.contains("2) Choose Gal"), "{view}");
+        assert!(view.contains("3) Back to title"), "{view}");
+        assert!(!view.contains("choose_guy"), "{view}");
+        assert!(!view.contains("PLAYER"), "{view}");
+    }
+
+    #[test]
+    fn town_forest_and_dialog_show_their_art() {
+        let mut game = active();
+
+        render_at(&mut game, crate::textcore_sm::Phase::Town);
+        let town = view(&game);
+        assert_eq!(town.matches("[House]").count(), 3, "{town}");
+        assert!(
+            town.contains("Arin  ·  HP 20/20  ·  MP 4/4  ·  Gold 20"),
+            "{town}"
+        );
+        assert!(!town.contains("LOC "), "{town}");
+
+        render_at(&mut game, crate::textcore_sm::Phase::Forest);
+        let forest = view(&game);
+        assert_eq!(forest.matches("[Tree]").count(), 5, "{forest}");
+
+        render_at(&mut game, crate::textcore_sm::Phase::Dialog);
+        let dialog = view(&game);
+        assert!(dialog.contains("[Mushy]"), "{dialog}");
+        assert!(
+            dialog.contains("One day as you are walking home"),
+            "{dialog}"
+        );
+        assert!(dialog.contains("  Story"), "{dialog}");
+    }
+
+    #[test]
+    fn battle_picks_crow_repeats_and_hawk() {
+        let mut game = active();
+        to_battle(&mut game);
+        let crow = view(&game);
+        assert!(crow.contains("[Baby Crow]"), "{crow}");
+        assert!(crow.contains("Stage 1: Baby Crow"), "{crow}");
+        assert!(!crow.contains("[Hawk]"), "{crow}");
+
+        {
+            let battle = game.game.battle.as_mut().expect("battle");
+            battle.stage = 3;
+            battle.enemies = vec![crate::textcore_sm::Enemy::hawk()];
+        }
+        game.last = game.game.start_output();
+        let hawk = view(&game);
+        assert_eq!(hawk.matches("[Hawk]").count(), 1, "{hawk}");
+        assert!(hawk.contains("Stage 3: Hawk Boss"), "{hawk}");
+        assert!(!hawk.contains("[Baby Crow]"), "{hawk}");
+    }
+
+    #[test]
+    fn log_shows_only_the_last_six_entries() {
+        let mut game = active();
+        render_at(&mut game, crate::textcore_sm::Phase::Town);
+        game.last.log = (1..=9).map(|n| format!("event {n}")).collect();
+        let view = view(&game);
+        assert!(view.contains("-- Log --"), "{view}");
+        assert!(view.contains("- event 9"), "{view}");
+        assert!(view.contains("- event 4"), "{view}");
+        assert!(!view.contains("- event 3"), "{view}");
+        assert_eq!(view.matches("- event ").count(), 6, "{view}");
     }
 
     #[test]

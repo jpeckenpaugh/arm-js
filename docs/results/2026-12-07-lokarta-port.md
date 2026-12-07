@@ -1,6 +1,8 @@
 # Lokarta / textcore port — 2026-12-07
 
-**Status:** ported and playable in the ARM appliance as menu option 5.
+**Status:** ported and playable in the ARM appliance as menu option 4.
+The presentation follow-up is in
+[`2026-12-07-lokarta-render.md`](2026-12-07-lokarta-render.md).
 
 ## Source
 
@@ -65,7 +67,7 @@ fortune_1|Penniless (0 GP);fortune_2|Well-Off (100 GP);fortune_3|Wealthy (200 GP
 
 ## Caveats
 
-- ASCII art is host-only; the ARM appliance is text.
+- ASCII art is now embedded from the sidecar; see the render follow-up.
 - Bump allocator does not free; reset on entering Lokarta. Long sessions may
   need a real allocator or fixed-buffer core.
 - `start <seed>` is not wired into the adapter; the appliance uses seed 42.

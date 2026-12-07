@@ -1815,11 +1815,23 @@ fn run_theseus() {
 // Lokarta: Crow's Curse 1P (game-core / vendored textcore)
 // ---------------------------------------------------------------------------
 
-fn print_lokarta_intro() {
-    print_frame("Lokarta — Crow's Curse");
-    write_text(
-        "  A deterministic textcore solo RPG. Choose an adventurer, a name, and a\n  fortune, then follow the story into town, forest, and battle.\n  Type an action id or its number key. In the custom-name screen, type any\n  name and press Enter (the raw line is sent to the core as text).\n  H Help   Q Menu\n",
-    );
+/// `true` when the action set offers `token` (case-insensitive).
+fn actions_have_token(set: &ActionSet, token: &str) -> bool {
+    set.iter()
+        .any(|action| action.token().eq_ignore_ascii_case(token))
+}
+
+fn is_lokarta_help(line: &[u8]) -> bool {
+    let text = core::str::from_utf8(line).unwrap_or("").trim();
+    text.eq_ignore_ascii_case("help") || text.eq_ignore_ascii_case("h") || text == "?"
+}
+
+/// The debug escape hatch: the view never prints the hash, so Help does.
+fn print_lokarta_help(hash: u64) {
+    print(format_args!(
+        "  Lokarta — Crow's Curse\n  Choose a number from the Actions menu. Enter accepts the first choice.\n  On the custom-name screen, type a name and press Enter.\n  H help  ·  Q menu  ·  N new match after the run ends.\n  Hash 0x{:016x}\n\n  Press Enter to return.\n",
+        hash
+    ));
 }
 
 fn run_lokarta() {
@@ -1834,7 +1846,6 @@ fn run_lokarta() {
     let mut view_buf = [0u8; 8192];
     let mut event_buf = [0u8; 256];
     let mut announced = false;
-    let mut first = true;
     let mut notice: Option<&'static str> = None;
 
     loop {
@@ -1845,11 +1856,8 @@ fn run_lokarta() {
 
         clear_screen();
         emit_actions(&set);
-        if first {
-            print_lokarta_intro();
-            first = false;
-        }
 
+        // The view owns the title, art, HUD, body, log, and numbered actions.
         {
             let mut sink = EventSink::new(&mut view_buf);
             game.view(0, &mut sink);
@@ -1862,16 +1870,10 @@ fn run_lokarta() {
                     Some(0) => "Victory",
                     _ => "Defeat",
                 };
-                print(format_args!(
-                    "\n  Run over — {}.  Hash 0x{:016x}\n",
-                    result,
-                    game.hash()
-                ));
+                print(format_args!("\n  Run over — {}.\n", result));
                 announced = true;
             }
-            write_text("  ");
-            write_action_hints(&set);
-            write_text(" > ");
+            write_text("  > ");
             let Some(len) = read_line(&mut line) else {
                 return;
             };
@@ -1886,7 +1888,6 @@ fn run_lokarta() {
                 // game's strings are still reachable.
                 game.reset(42);
                 announced = false;
-                first = true;
                 notice = None;
                 continue;
             }
@@ -1897,29 +1898,40 @@ fn run_lokarta() {
         if let Some(text) = notice.take() {
             write_text(text);
         }
-        write_text("  Action ");
-        write_action_hints(&set);
-        write_text(" > ");
+        write_text("  > ");
 
         let Some(len) = read_line(&mut line) else {
             return;
         };
-        let Some(command) = first_token(&line[..len]) else {
-            continue;
-        };
-        if command == b'q' || command == b'Q' {
-            return;
-        }
-        if is_help(&line[..len]) {
-            notice = Some(
-                "  Lokarta is text-driven: each screen lists its valid action ids.\n  Type one (e.g. confirm, choose_guy, name_3, fortune_1) or its\n  number key. The custom-name screen accepts any typed line as text.\n  H/help, Q/menu. After victory or defeat: N/new, Q/menu.\n",
-            );
-            continue;
+        let text = core::str::from_utf8(&line[..len]).unwrap_or("").trim();
+
+        // Empty Enter takes the sensible default: confirm typed text on the
+        // custom-name screen, otherwise the first PlayMove action.
+        let mut input: &[u8] = &line[..len];
+        if text.is_empty() {
+            if actions_have_token(&set, "text") {
+                input = b"enter";
+            } else if actions_contain(&set, ActionId::PlayMove) {
+                input = b"1";
+            } else {
+                continue;
+            }
+        } else {
+            if text.eq_ignore_ascii_case("q") {
+                return;
+            }
+            if is_lokarta_help(&line[..len]) {
+                print_lokarta_help(game.hash());
+                let Some(_) = read_line(&mut line) else {
+                    return;
+                };
+                continue;
+            }
         }
 
         let (result, event_len) = {
             let mut sink = EventSink::new(&mut event_buf);
-            let result = game.submit(0, &line[..len], &mut sink);
+            let result = game.submit(0, input, &mut sink);
             (result, sink.len())
         };
         match result {
@@ -1933,7 +1945,7 @@ fn run_lokarta() {
             }
             Err(_) => {
                 notice = Some(
-                    "  That input wasn't accepted here. Use a listed action id, a\n  number key, H/help, or Q/menu.\n",
+                    "  That input wasn't accepted here. Pick a number from the menu,\n  press Enter for the first choice, H/help, or Q/menu.\n",
                 );
             }
         }
