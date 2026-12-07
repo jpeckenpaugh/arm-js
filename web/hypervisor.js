@@ -26,12 +26,53 @@ let exited = false;
 let queue = [];
 let slices = 0;
 
-function append(text) {
+let ansiPending = "";
+
+function appendChunk(text) {
   terminal.textContent += text;
   if (terminal.textContent.length > MAX_TERMINAL) {
     terminal.textContent = terminal.textContent.slice(-MAX_TERMINAL);
   }
   terminal.scrollTop = terminal.scrollHeight;
+}
+
+// Interpret the tiny ANSI subset the guest needs: clear (`ESC[2J`, `ESC[3J`)
+// and cursor-home (`ESC[H`). Other CSI sequences are dropped. Incomplete
+// escapes are held across chunks.
+function applyOutput(text) {
+  text = ansiPending + text;
+  ansiPending = "";
+  let index = 0;
+  while (index < text.length) {
+    const escape = text.indexOf("\x1b", index);
+    if (escape === -1) {
+      appendChunk(text.slice(index));
+      break;
+    }
+    if (escape > index) appendChunk(text.slice(index, escape));
+    if (escape + 1 >= text.length) {
+      ansiPending = text.slice(escape);
+      break;
+    }
+    if (text[escape + 1] !== "[") {
+      index = escape + 2;
+      continue;
+    }
+    let end = escape + 2;
+    while (end < text.length && /[0-9;?]/.test(text[end])) end += 1;
+    if (end >= text.length) {
+      ansiPending = text.slice(escape);
+      break;
+    }
+    const final = text[end];
+    const params = text.slice(escape + 2, end);
+    if (final === "J" && (params === "2" || params === "3" || params === "")) {
+      terminal.textContent = "";
+      terminal.scrollTop = 0;
+    }
+    // `H` (home) and other CSI sequences need no action in a plain <pre>.
+    index = end + 1;
+  }
 }
 
 function setStatus(text) {
@@ -45,7 +86,7 @@ function bytes(ptr, len) {
 function drainOutput() {
   const len = machine.arm_out_len();
   if (len === 0) return;
-  append(decoder.decode(bytes(machine.arm_out_ptr(), len)));
+  applyOutput(decoder.decode(bytes(machine.arm_out_ptr(), len)));
   machine.arm_out_clear();
 }
 
@@ -170,7 +211,7 @@ async function boot() {
 
     metaEl.textContent = `wasm ${wasmBytes.byteLength}B · elf ${elf.length}B`;
     setStatus("loaded");
-    append(
+    applyOutput(
       "# arm-rs game appliance — real ARM binary on the Rust A32 core (wasm32)\n" +
         "# The hypervisor only moves bytes; the guest menu and rules live in the ARM binary.\n\n",
     );
@@ -179,7 +220,7 @@ async function boot() {
     pump();
   } catch (error) {
     setStatus(`boot failed: ${error.message}`);
-    append(`\n# boot failed: ${error.message}\n`);
+    applyOutput(`\n# boot failed: ${error.message}\n`);
   }
 }
 

@@ -130,13 +130,14 @@ async function main() {
     }
     if (status === 2) {
       const code = e.arm_exit_code();
-      process.stdout.write(output);
+      const clean = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+      process.stdout.write(clean);
       process.stderr.write(
         `\n[game-app] exit ${code}, pc 0x${e.arm_pc().toString(16)}\n`,
       );
       if (code !== EXPECT.exit) process.exit(1);
       for (const text of EXPECT.strings) {
-        if (!output.includes(text)) {
+        if (!clean.includes(text)) {
           process.stderr.write(`[game-app] expected output missing: ${text}\n`);
           process.exit(1);
         }

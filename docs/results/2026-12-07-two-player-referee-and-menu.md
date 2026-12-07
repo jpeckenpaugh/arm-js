@@ -73,6 +73,9 @@ rules, and key legend **once per game**, then a compact status line per turn
   turn owner, `moves`/`hint` to reprint it, `help` for the legend, and
   friendly invalid-selection messages;
 - still accepts `c3 d4` coordinates or `20 16` indices for power users/scripts;
+- clears the display between renders (`ESC[2J ESC[H`), so each menu/game
+  screen is fresh; the browser hypervisor interprets the clear and the headless
+  checks strip the control bytes;
 - shows `Capture!`, `Kinged!`, and jump-continuation feedback.
 
 The menu remains the first screen; the browser still loads
