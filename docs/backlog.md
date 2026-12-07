@@ -51,7 +51,7 @@
 - Fast eval < 5 s; full eval < 2 min (current full eval ~80 s).
 - Docs updated as above.
 
-## Backlog (20 turns)
+## Backlog (20 turns + post-review additions)
 
 | ID | Turn | Sprint | Item | Size | Depends | Primary validation | Status |
 |---|---|---|---|---|---|---|---|
@@ -70,8 +70,8 @@
 | B13 | 13 | 3 Browser/async | Async `HostFs` `Step`/`resume` wrapper | M | B08 | mock async host tests; sync path unchanged | ready (browser lane) |
 | B14 | 14 | 3 Browser/async | OPFS HostFs backend (Worker) | L | B13 | browser mounts `/v9fs`, reads/writes | queued |
 | B15 | 15 | 3 Browser/async | Save/restore on OPFS | M | B14 | save → reload → restore matches | queued |
-| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | **done** (`make arm-core-diff` 12/12) |
-| B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | queued |
+| B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | **done** (`make arm-core-diff` 12/12 at B16; 22/22 after B17a) |
+| B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | in progress (B17a subset done, B27) |
 | B18 | 18 | 4 Rust core | MMU/CP15 port | L | B17 | page-table/fault traces match JS | queued |
 | B19 | 19 | 4 Rust core | Devices + boot same image with Rust core | L | B18 | UART diff vs JS golden | queued |
 | B20 | 20 | 4 Rust core | Performance + differential release gate | M | B19 | thresholds + published report | queued |

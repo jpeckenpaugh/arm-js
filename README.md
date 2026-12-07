@@ -50,6 +50,13 @@ Upstream links:
   `HEADLESS_DETERMINISTIC_TIME=1`.
 - **UMPIRE guest clients:** freestanding ARM JSONL and menu clients running
   `umpire-core` in the guest (`misc/umpire-*.c`, `rust/umpire-guest/`).
+- **Rust CPU core (in progress):** `rust/arm-core` (`no_std`) executes the
+  freestanding UMPIRE menu client bare-metal via `rust/arm-run` — no Linux,
+  MMU, or devices yet (`make umpire-core`, `make umpire-core-check`).
+- **Reproducible gate:** GitHub Actions CI, pinned Rust/Node toolchains and a
+  payload-image digest, a fork-delta inventory, CPU mutation and determinism
+  negative controls (`make ci-local`, `make mutation`,
+  `make determinism-envelope`).
 - **Research and handoff docs:** the frontier map, time/entropy notes, the
   Python→Rust output-parity method, and the proposed ARMv6/3.10 initiative
   (`docs/`).
@@ -62,8 +69,10 @@ Upstream links:
 | Rust 9P engine + wasm bridge | Works; 2 KiB/10 KiB/1 MiB guest writes verified |
 | Host `/v9fs` share | Works in the headless harness |
 | Automated eval | Works; last recorded: 21 unittest tests (20 pass, 1 skipped), 46/46 guest checks |
-| CPU differential corpus | Works; 15/15 payloads match `qemu-arm` |
-| Deterministic guest time | Works (`HEADLESS_DETERMINISTIC_TIME=1`) |
+| CPU differential corpus | Works; 15/15 payloads match `qemu-arm` (5 in `make check`, all 15 in CI) |
+| Deterministic guest time | Works (`HEADLESS_DETERMINISTIC_TIME=1`); measured envelope + leak control |
+| Rust CPU core | Runs UMPIRE bare-metal (`make umpire-core`); Linux boot is B19 |
+| Reproducible gate | CI on push; `make ci-local`; 18/20 mutation kill |
 | UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |
 | Legacy browser demo | Historical; browser 9P/save-restore depend on the removed Chrome File System API |
 | ARMv6 + Linux 3.10 Rust initiative | Proposal only; M0 oracle gate not passed |
@@ -78,9 +87,11 @@ not claims of truth.
 
 ```sh
 make help                    # list targets
-make check                   # fast checks + full boot eval
-make scenarios               # determinism + SP804 + KI-8 boot checks
-make external                # Docker: payload corpus + UMPIRE clients
+make ci-local                # fork-delta + fast eval (no Docker)
+make check                   # fast + boot + 5-payload CPU gate (needs Docker)
+make scenarios               # determinism (incl. leak control) + SP804 + KI-8
+make umpire-core             # play UMPIRE bare-metal on the Rust CPU
+make external                # Docker: payloads + UMPIRE clients + bare-metal diff
 ```
 
 ### Headless terminal

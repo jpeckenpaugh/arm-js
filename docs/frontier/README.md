@@ -30,7 +30,7 @@ reduced copy of the original.
 
 | Artifact | What it is | Time model | Entropy model | Observation | Durable lesson |
 |---|---|---|---|---|---|
-| **arm-js / this repo** | ARMv7 emulator + Rust 9P + eval | free-running SP804 from `System.now_ns()`; optional deterministic mode | none/external not yet modeled | UART, eval, traces | time is explicit; B05/KI-1 resolved; keep deadlines in virtual cycles |
+| **arm-js / this repo** | ARMv7 emulator + Rust 9P + Rust CPU skeleton + eval | free-running SP804 from `System.now_ns()`; optional deterministic mode | none/external not yet modeled | UART, eval, traces, JS/Rust lockstep, qemu-arm | time is explicit; CPU is a separate differential axis; bare-metal UMPIRE is the first real app on the Rust core |
 | [`wasm-fb` time model](../research/2026-12-06-wasm-fb-time-model.md) | deterministic `no_std` appliance | host-injected `app_set_time`; trajectory virtual time | host `Date` vs pinned trajectory | framebuffer/ABI; state fields | time is input; avoid `pumpClock` wall-clock for guest time |
 | [`lodolite`](../research/2026-12-06-tiny-rs-dimensional-reduction.md) | virtual NPU, cycle-accurate | `step()` = one virtual cycle; no wall clock inside | fixed-seed test fixtures | counters, state, waves | time as tick count; wall clock only for benchmarks |
 | [`tiny-rs`](../research/2026-12-06-tiny-rs-dimensional-reduction.md) | TINY 2.1 model organism | none/static; greedy | DOS `rand()` for creativity; Rust argmax | terminal output, state, confidence, layers | model-organism reduction; differential oracle |

@@ -3,6 +3,13 @@
 Fast, machine-readable evaluation. Entry point is `./eval.sh`; everything here
 is stdlib-only Python 3 plus Node.
 
+> **Beyond Sprint 0.** This file documents the original eval/forensics/trace
+> tooling. Later sprints added the reproducible gate (`make ci-local`), the
+> CPU/mutation/determinism gates, `arm-core` differentials, and bare-metal
+> UMPIRE. See `docs/eval.md` and `make help` for the current command set.
+> `make check` now needs Docker for the 5-payload CPU gate; `make ci-local` is
+> the Docker-free mirror.
+
 ## CLI
 
 ```sh

@@ -10,6 +10,18 @@
 > `docs/results/2026-12-06-b05-free-running-clock.md`,
 > `docs/results/2026-12-06-reproducibility-makefile.md`, and `docs/status.md`.
 
+> **Update (2026-12-06, Sprint 4 / 4.5 / B17a): the gate is reproducible and
+> the Rust CPU runs a real application.** The third-party review drove a
+> "gated core" sprint: CI on every push, pinned toolchain/Node/image digest, a
+> fork-delta inventory, the CPU corpus in the gate, a mutation negative
+> control, and a measured determinism envelope. The JS oracle bug KI-12
+> (`MULS`/`MLAS` Z) is fixed. `rust/arm-core` now executes the freestanding
+> UMPIRE menu client bare-metal (no Linux/MMU/devices):
+> `make umpire-core`. See `docs/results/2026-12-06-sprint4.md`,
+> `docs/results/2026-12-06-sprint4-5.md`,
+> `docs/results/2026-12-06-b17a-umpire-core.md`, and
+> `docs/sprints/2026-12-06-rust-boot-sow.md`.
+
 This is the “last day on the job” manual. The chat is disposable; this file and
 `docs/` are the durable memory. If you only have ten minutes, read this and
 `docs/frontier/README.md`.
@@ -19,10 +31,11 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 1. **Ground truth lives in the repo, not in the conversation.** Run the tests,
    read `docs/status.md`, `docs/backlog.md`, `docs/known-issues.md`, and
    `git log`. Research notes are probes, not claims.
-2. **B05/KI-1 is resolved; the next work is B13/B16.** The timer is now a
-   free-running/deterministic model. Use `make scenarios` for the boot checks
-   and `make external` for the Docker CPU/UMPIRE scenarios. Do not start a
-   second emulator as a detour.
+2. **B05/KI-1 is resolved; the next work is B17–B20 on the B16 skeleton.**
+   `arm-core` already runs UMPIRE bare-metal (`make umpire-core`); the Linux
+   boot is B19. Use `make check` (needs Docker), `make ci-local` (Docker-free),
+   `make scenarios`, and `make external`. Do not start a second emulator as a
+   detour.
 3. **The ARMv6/3.10 initiative is a proposal, not a project.** The M0 oracle
    gate comes first; QEMU likely has no PB1176. Read
    `docs/initiatives/2026-12-06-armv6-linux310-rust.md` and
@@ -36,7 +49,13 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   this file is committed on top (see `git log -1`).
 - **Eval state:** `./eval.sh` → 21 unittest tests (20 pass, 1 skipped),
   15 Rust tests (11 protocol + 4 fuzz), 15 wasm 9P checks, 46/46 guest checks.
-- **Fast check:** `./eval.sh --fast`.
+- **Green gate:** `make check` = fast + boot + 5-payload CPU gate (**needs
+  Docker**). `make ci-local` is the Docker-free mirror; `make payload-gate`
+  runs all 15 payloads and is required on push in CI.
+- **Rust core:** `make arm-core-test` (28 tests), `make arm-core-diff`
+  (22/22 vs the JS oracle), `make arm-run-check` (loader seam),
+  `make umpire-core` / `make umpire-core-check` (bare-metal UMPIRE vs
+  qemu-arm).
 - **Working fixes:**
   - virtio descriptor-chain fix: 2 KiB, 10 KiB, and 1 MiB guest writes are
     byte-correct (`js/virtio.js`);
@@ -47,7 +66,14 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - SP804 `TIMCLK` corrected to 1 MHz (`js/vexpress.js`);
   - free-running SP804 clock + deterministic time mode; host-timed debug
     snapshots disabled in deterministic mode (byte-identical traces);
-  - root `Makefile`: `make check` / `make scenarios` / `make external`;
+  - root `Makefile`: `make check` (Docker) / `make ci-local` / `make scenarios`
+    / `make external` / `make mutation` / `make determinism-envelope`;
+  - CI (`.github/workflows/ci.yml`) runs fast + boot + required payload gate +
+    determinism + bare-metal UMPIRE on push;
+  - fork-delta inventory (`docs/fork-delta.md`) maps every `js/` patch to a
+    covering test; `make fork-delta`;
+  - `rust/arm-core` executes the UMPIRE menu client bare-metal with a flat ELF
+    loader and a three-syscall shim;
   - CP1/FPA→UND, `LDRT` writeback, guest MMU/`udf` aborts, `MOVT`, DSP halfword
     multiply, `PKH`, and `Number64` borrow fixes (CPU core);
   - UMPIRE guest clients: freestanding ARM binaries running `umpire-core`
@@ -100,8 +126,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 2. Read `HANDOFF.md`, `docs/frontier/README.md`, `docs/status.md`,
    `docs/backlog.md`, `docs/known-issues.md`.
 3. Run `./eval.sh --fast`; run `./eval.sh` if changing behavior.
-4. If touching the emulator: B05 is resolved; start with B13 (async/OPFS) or
-   B16–B20 (Rust core).
+4. If touching the emulator: B05 is resolved and B16/B17a are done; continue
+   B17 (full instruction coverage) then B18/B19/B20. The browser/OPFS lane
+   (B13–B15) is separate and lower priority.
 5. If touching ARMv6: do **M0 only** — establish a reference PB1176/3.10 armel
    boot or explicitly re-scope. Do not write the Rust core before M0 passes.
 
@@ -134,24 +161,29 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 | Why did we choose this? | `docs/decisions/` |
 | What happened on a date? | `docs/journal/`, `docs/results/` |
 | How do I reproduce a scenario? | `Makefile` (`make help`) |
+| What did the reviewers say? | `docs/reviews/` |
+| What is the current sprint plan? | `docs/sprints/` |
 | What is the ARMv6 proposal? | `docs/initiatives/`, `docs/research/*armv6*` |
 | What is the Python→Rust parity method? | `docs/research/2026-12-06-output-parity-python-rust.md` |
 | What is the UMPIRE RPS status? | `vendor/umpire-livive-net/README.md`, `docs/initiatives/2026-12-06-umpire-rps.md` |
 
 ## What is actually next
 
-1. **B16–B20** — Rust core on vexpress first, using the 15-payload `qemu-arm`
-   oracle as the gate; grow the corpus as instruction classes land. ARMv6 only
-   after the core is factored and M0 is proven.
-2. **B13** — async `HostFs` or OPFS/Worker; browser parity.
-3. **B14/B15** — OPFS browser backend + save/restore.
-4. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
-   28/28 conformance, ABI v2 journal); useful as the Tier-0
-   authority/adapter/conformance reference. The arm-js guest clients are in
-   `docs/results/2026-12-06-umpire-guest-client.md`.
+1. **B17** — full A32 instruction coverage on `arm-core`, with the lockstep
+   JS differential and 1M randomized encodings. B17a already runs UMPIRE
+   bare-metal, which exercises the classes the Linux boot needs.
+2. **B18** — MMU/CP15/exceptions; then **B19** devices + first Rust boot to
+   `~ #`; **B20** parity + performance gate. Plan:
+   `docs/sprints/2026-12-06-rust-boot-sow.md`.
+3. **B24/B25** — host-seam hardening and rot-vector cleanup (review follow-up).
+4. **B13–B15** — async `HostFs` + OPFS browser lane (separate, lower priority).
+5. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
+   28/28 conformance, ABI v2 journal). The arm-js guest clients run in the
+   Linux guest; the menu client also runs bare-metal on `arm-core`.
 
-Reproduce: `make check` (green gate), `make scenarios` (determinism/timer/KI-8),
-`make external` (payload corpus + guest clients).
+Reproduce: `make ci-local` (Docker-free), `make check` (green gate, needs
+Docker), `make scenarios` (determinism/timer/KI-8), `make umpire-core`
+(bare-metal UMPIRE), `make external` (payload corpus + guest clients).
 
 The ground is smaller than it looks, but it is real: a pushed fork, a green eval
 suite, a fixed 9P write path, and a deterministic timer. Keep those. Everything

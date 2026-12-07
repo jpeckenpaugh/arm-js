@@ -32,7 +32,7 @@ coprocessor trap plus a missing `LDRT` writeback, not a frozen clocksource.
 | CPU corpus in the green gate | `make check` → 5/5 subset; CI/push → `make payload-gate` 15/15 vs `qemu-arm` |
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
-| Rust core skeleton | `make arm-core-test` (14 tests); `make arm-core-diff` → 15/15 micro-programs vs the JS CPU oracle |
+| Rust core skeleton | `make arm-core-test` (28 tests); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
 | Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 
@@ -48,6 +48,9 @@ Latest durable snapshots:
 - [`results/2026-12-06-umpire-guest-client.md`](results/2026-12-06-umpire-guest-client.md)
 - [`results/2026-12-06-reproducibility-makefile.md`](results/2026-12-06-reproducibility-makefile.md)
 - [`results/2026-12-06-frontier-and-initiative.md`](results/2026-12-06-frontier-and-initiative.md)
+- [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md)
+- [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md)
+- [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)
@@ -65,7 +68,8 @@ breakage-sensitive, then landed the first Rust core artifact:
   negative control (`make determinism-negative`), full-boot deterministic
   replay.
 - **B16** — `rust/arm-core` `no_std` skeleton (`Bus`/`Trap`/`Host`/`Cpu`),
-  `rust/arm-cli`, a JS-oracle harness, and `make arm-core-diff` (12/12).
+  `rust/arm-cli`, a JS-oracle harness, and `make arm-core-diff` (12/12 at
+  B16; 22/22 after B17a).
 
 Full sprint record: [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md).
 SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
@@ -143,7 +147,8 @@ sake; the placeholder remains documented rather than hidden.
 
 ## Deferred
 
-- Full Rust CPU/MMU/device port (only 9P is ported).
+- Full Rust CPU/MMU/device port: the skeleton and bare-metal UMPIRE are
+  done (B16/B17a); instruction coverage, MMU, and devices remain B17–B20.
 - Async `HostFs` (`Step::Call` / `resume`) or browser Worker + OPFS backend.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.
@@ -151,6 +156,10 @@ sake; the placeholder remains documented rather than hidden.
 
 ## Completed since handoff
 
+- Reproducible gate: CI, pinned toolchains/image digest, fork-delta inventory,
+  CPU corpus in `make check`, mutation + determinism negative controls.
+- Rust CPU core: `arm-core` skeleton, JS micro-oracle differential (22/22), and
+  bare-metal UMPIRE (8/8 vs qemu-arm, hash `0x48f2082f6ae60e09`).
 - Free-running SP804 clock + deterministic time mode; the 250 ms debug snapshot
   is disabled in deterministic mode so traces are byte-identical.
 - 15-payload `qemu-arm` differential corpus; CPU core bugs fixed (shifts,

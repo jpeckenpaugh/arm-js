@@ -3,8 +3,10 @@
 ## Goal
 
 Run the existing arm-js guest (Linux 3.10.29 + busybox) headlessly, expose a
-host directory to it over 9P, and replace the JavaScript 9P server with a Rust
-`no_std` engine compiled to wasm — without porting the CPU yet.
+host directory over 9P, and port the JavaScript components to Rust behind
+differential gates. The 9P server is already Rust; the CPU/MMU/device port is
+in progress. `rust/arm-core` runs the freestanding UMPIRE client bare-metal,
+while the full Linux boot remains B17–B19.
 
 ## Layers
 
@@ -89,6 +91,25 @@ Design choices:
   `DMDIR | mode`, files get `mode`. Host scripts/binaries can execute from
   `/v9fs`.
 
+## Rust core path
+
+`rust/arm-core` is the first slice of the CPU port. It is `no_std`,
+`#![forbid(unsafe_code)]`, and pure: `Bus` for memory, `Host` for time, `Cpu`
+for architectural state, and `step()` returning `Trap` on unsupported input.
+It currently covers the A32 subset exercised by the UMPIRE client plus the B16
+micro-programs, and compares against the JS core per step.
+
+`rust/arm-run` is the std harness. It has two modes:
+
+- `--check` / default: load the real boot blobs (image, initrd, DTB) and
+  validate them; deliberately refuse to fake a Linux boot until B19.
+- `--baremetal FILE [--input FILE]`: parse an ELF32 `PT_LOAD` image, zero BSS,
+  set `SP`, and run it with a three-syscall shim (`read`/`write`/`exit_group`).
+  This is how `share/umpire-play` runs on the Rust CPU (`make umpire-core`).
+
+The Linux boot target is `rust/arm-run` + `arm-devs` (PL011, GIC, SP804,
+sysregs) after B17/B18. See `docs/sprints/2026-12-06-rust-boot-sow.md`.
+
 ## Virtio detail that matters
 
 Linux's 9p virtio client uses zero-copy scatter/gather in both directions:
@@ -139,7 +160,11 @@ comparing stdout and exit status; it writes `last_diff.json` and exits non-zero
 on a mismatch. 15 payloads cover ALU/conditions, shifts, multiply/divide,
 load/store, unaligned access, strings, recursion, structs/loops, bitfields,
 shift boundaries, register ROR, user faults, splitmix64, and MOVW/MOVT. See
-ADR 0008. The corpus is the acceptance gate for B16–B20.
+ADR 0008. A 5-payload subset runs in `make check` (`make cpu-gate`); all 15
+run in `make payload-gate`, which is required on push in CI. `arm-core` also
+has a per-step JS micro-oracle differential (`make arm-core-diff`) and a
+bare-metal qemu-arm differential for the UMPIRE client
+(`make umpire-core-check`).
 
 ## Guest clients
 
@@ -147,7 +172,9 @@ ADR 0008. The corpus is the acceptance gate for B16–B20.
 `vendor/umpire-livive-net/core`) linked into two freestanding ARM adapters:
 `misc/umpire-guest.c` (canonical JSONL) and `misc/umpire-play.c` (menu). The
 authority owns rules; the C clients only map keys/lines to intents and render
-events/state. `misc/build-umpire-guest.sh` builds both.
+events/state. `misc/build-umpire-guest.sh` builds both. Both run in the Linux
+guest; `umpire-play` also runs bare-metal on `arm-core`
+(`make umpire-core`, `make umpire-core-check`).
 
 ## Fault policy
 
@@ -157,8 +184,15 @@ events/state. `misc/build-umpire-guest.sh` builds both.
   process gets SIGSEGV/SIGILL instead of stopping the emulator.
 - Host-fatal emulator limits: supersections, large pages, `SCTLR.A` alignment
   paths without DFSR status, and genuinely unimplemented instructions.
+- In `arm-core`, unsupported encodings return `Trap::Undefined` (never panic),
+  and `SVC` returns `Trap::Syscall` to the host so a bare-metal runner can
+  service `read`/`write`/`exit_group` without a mode switch.
 
 ## Boot / teardown flow
+
+The JS boot path below is current. The Rust boot path is `rust/arm-run` +
+`arm-devs` at B19; today `arm-run` loads and validates the same blobs and runs
+bare-metal ELF images, but refuses to fake a Linux boot.
 
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at
    `0x100`, sets `r2 = 0x100`, and starts the loop.
@@ -176,6 +210,13 @@ them with `subTest`, checks host/share synchronization, and writes the serial
 log to `eval/last_boot.log` (gitignored). The fast phase also runs the Rust 9P
 tests, the wasm selftest, and the virtio used-ring unit test.
 
-The root `Makefile` wraps the reproducible scenarios: `make check` (fast +
-boot), `make scenarios` (deterministic/timer/KI-8), and `make external` (Docker
-payload corpus + UMPIRE guest clients).
+The root `Makefile` wraps the reproducible scenarios: `make ci-local`
+(fork-delta + fast eval, Docker-free), `make check` (fast + boot + 5-payload
+CPU gate; **needs Docker**), `make scenarios` (determinism + timer + KI-8),
+`make mutation` (mutation negative control), `make determinism-envelope`,
+`make arm-core-test`/`arm-core-diff`, `make umpire-core`/`umpire-core-check`,
+and `make external` (Docker payload corpus + UMPIRE guest clients).
+
+`.github/workflows/ci.yml` runs the fast gate, the boot gate (including the
+required 15-payload lane, determinism envelope/control, and bare-metal UMPIRE),
+and a scheduled/`workflow_dispatch` external lane.

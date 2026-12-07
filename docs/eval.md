@@ -3,11 +3,23 @@
 ## Commands
 
 ```sh
-make check                # fast checks + full boot eval
-make fast                 # fast checks only
-make eval                 # full run
-make scenarios            # deterministic + timer + KI-8 boot checks
-make external             # Docker: payload corpus + UMPIRE clients
+make ci-local             # fork-delta + fast eval (Docker-free CI mirror)
+make check                # fast + boot + 5-payload CPU gate (NEEDS Docker)
+make fast                 # arm-core tests + ./eval.sh --fast (Docker-free)
+make eval                 # full boot/guest run (Docker-free)
+make scenarios            # determinism (incl. leak control) + timer + KI-8
+make external             # Docker: payloads + UMPIRE clients + bare-metal UMPIRE
+
+make cpu-gate             # 5-payload subset vs qemu-arm (in make check)
+make payload-gate         # all 15 payloads vs qemu-arm (required on push)
+make mutation             # 20-mutant negative control (expect >=18/20)
+make determinism-envelope # measured determinism table
+make determinism-negative # injected time leak must turn the check red
+make arm-core-test        # Rust core unit tests
+make arm-core-diff        # Rust core micro-programs vs the JS oracle
+make arm-run-check        # loader seam: DTB magic + image/initrd ranges
+make umpire-core          # play UMPIRE bare-metal on the Rust CPU
+make umpire-core-check    # bare-metal transcripts vs qemu-arm
 
 ./eval.sh                 # cargo + wasm checks, then one boot/guest session
 ./eval.sh --fast          # cargo + wasm + virtio used-ring checks only
@@ -38,6 +50,9 @@ HEADLESS_STOP_COUNTER=N    # stop after N instructions and emit metrics
 coverage tooling in detail.
 
 ## What runs
+
+`make fast` runs the Rust `arm-core` tests first, then `./eval.sh --fast`
+(below). `./eval.sh --fast` alone does not run `arm-core`.
 
 1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — 11 protocol + 4 fuzz
    tests.

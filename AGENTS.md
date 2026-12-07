@@ -13,7 +13,10 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a CPU differential corpus (static ARM payloads vs `qemu-arm`),
 - a deterministic guest-time mode and a free-running SP804 clock,
 - UMPIRE JSONL/menu guest clients,
-- an automated eval suite and a root `Makefile` of reproducible scenarios.
+- a Rust CPU core (`rust/arm-core`) that runs UMPIRE bare-metal, with a JS
+  differential oracle and a Linux-boot plan (B17–B20),
+- an automated eval suite, a root `Makefile` of reproducible scenarios, and
+  GitHub Actions CI with pinned toolchains and mutation/determinism controls.
 
 Base upstream: `5afce12`. Local work is committed on `main` and pushed to
 `origin` (`jpeckenpaugh/arm-js`). Work described here spans **2026-12-05** and
@@ -30,6 +33,9 @@ Base upstream: `5afce12`. Local work is committed on `main` and pushed to
 6. `docs/known-issues.md` — known defects and exact repros.
 7. `docs/architecture.md` — components and data flow.
 8. `docs/eval.md` — how the test suite works.
+9. `docs/reviews/2026-12-06-arm-js-review-synthesis.md` — third-party review
+   that shaped the current gate-first order.
+10. `docs/sprints/2026-12-06-rust-boot-sow.md` — the B17–B20 parity plan.
 
 ## Quick commands
 
@@ -50,6 +56,12 @@ make mutation
 # Rust core skeleton vs the JS CPU oracle
 make arm-core-test
 make arm-core-diff
+
+# Full 15-payload gate (required on push in CI)
+make payload-gate
+
+# Rust boot loader seam (refuses to fake a boot until B19)
+make arm-run-check
 
 # Play UMPIRE on the Rust CPU (bare-metal) and diff vs qemu-arm
 make umpire-core
@@ -87,6 +99,10 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
 - `--9p DIR` (or `HEADLESS_9P=DIR`) is required for `/v9fs`. Plain
   `node misc/headless.js` deliberately leaves virtio-9p disabled, so
   `9pnet_virtio: no channels available` is expected there.
+- `make check` now needs Docker (5-payload CPU gate). Use `make fast`,
+  `make eval`, or `make ci-local` for Docker-free checks.
+- The JS core is not "unchanged": intentional patches are enumerated in
+  `docs/fork-delta.md` and guarded by `make fork-delta`.
 - The guest busybox `ash` has **no `$((...))` arithmetic**. Guest scripts must
   use applets and `[ ]` numeric tests.
 - B05/`sleep` is resolved (FPA/NWFPE plus `LDRT` writeback). `sleep 1` returns
@@ -124,8 +140,15 @@ misc/umpire-guest.c      freestanding ARM JSONL client (canonical events)
 misc/umpire-play.c       freestanding ARM menu client
 misc/*-demo.py           guest client demos
 misc/*-check.py          deterministic / timer / KI-8 scenario drivers
+scripts/check_fork_delta.py  js/ patch -> covering-artifact inventory
+scripts/mutation_test.py     CPU mutation negative control
+scripts/armcore_diff.py      Rust core micro-programs vs the JS oracle
+scripts/umpire_core_diff.py  bare-metal UMPIRE vs qemu-arm
 rust/arm9p/              no_std 9P2000.u protocol engine (11 protocol tests)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
+rust/arm-core/           no_std A32 CPU/Bus/Trap/Host skeleton
+rust/arm-cli/            micro-program trace driver
+rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner
 eval/test_boot.py        unittest boot/eval suite
@@ -134,8 +157,12 @@ eval/payloads/           static ARM corpus + Docker toolchain
 eval/payload_diff.py     qemu-arm differential runner
 Makefile                 reproducible scenario targets (make help)
 run-9p.sh                boot with ./share exported as /v9fs
+.github/workflows/ci.yml fast + boot + external CI lanes
 vendor/                  research submodules (umpire, llw, wasm-fb, ...)
 docs/                    durable architecture/status/issues/decisions/results
+  reviews/               third-party review set + synthesis
+  sprints/               sprint SOWs (Gated Core, Rust boot)
+  decisions/             ADRs 0001–0014
 ```
 
 ## Change protocol
