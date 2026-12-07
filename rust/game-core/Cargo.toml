@@ -1,0 +1,12 @@
+[package]
+name = "game-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "no_std two-player referee core for arm-js"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+umpire-core = { path = "../../vendor/umpire-livive-net/core" }

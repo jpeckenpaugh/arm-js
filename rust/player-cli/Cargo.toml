@@ -1,0 +1,12 @@
+[package]
+name = "player-cli"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "line-oriented TCP player for the arm-rs referee"
+
+[[bin]]
+name = "player-cli"
+path = "src/main.rs"
+
+[dependencies]

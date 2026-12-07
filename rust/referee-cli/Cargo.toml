@@ -1,0 +1,16 @@
+[package]
+name = "referee-cli"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "line-oriented TCP referee for arm-rs two-player games"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "referee-cli"
+path = "src/main.rs"
+
+[dependencies]
+game-core = { path = "../game-core" }
