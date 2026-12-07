@@ -8,9 +8,9 @@
 //   node scripts/game-app-check.mjs [--wasm PATH] [--elf PATH] [--input TEXT]
 //
 // Default transcript: UMPIRE 1P (seed 42, R/P/S/R/P) -> menu -> Checkers 2P
-// (legal opening 20 16 / 8 12) -> menu -> Theseus 1P (bump N, step E) -> menu
-// -> quit. Exits 0 only if the guest ran to exit_group(0), printed all three
-// game names, and reached the UMPIRE hash.
+// (legal opening 20 16 / 8 12) -> menu -> Theseus 1P (autopilot on, step,
+// take control, manual east) -> menu -> quit. Exits 0 only if the guest ran to
+// exit_group(0), printed all three game names, and reached the UMPIRE hash.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -31,8 +31,10 @@ const DEFAULT_INPUT = [
   "8 12",
   "q", // back to menu
   "4", // Theseus 1P
-  "n", // bump the north wall
-  "e", // step east
+  "auto", // hand over to the mouse's relay-memory autopilot
+  "step", // advance one autopilot decision
+  "manual", // take control back (manual N/E/S/W return)
+  "e", // manual step east
   "q", // back to menu
   "q", // quit
 ].join("\n") + "\n";

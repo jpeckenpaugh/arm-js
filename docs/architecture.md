@@ -202,7 +202,8 @@ browser render the same set. The guest emits it as a hidden OSC manifest, so the
 browser shows only valid buttons; free text is a debug escape hatch.
 
 Theseus is the first Tier-A port under this protocol: a 1P 5×5 maze with four
-direction actions, a text board, and the same contract/action/OSC path.
+direction actions, a text board, manual ↔ Autopilot/Step/Take-control switching,
+and the same contract/action/OSC path. The view includes the relay memory.
 
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text

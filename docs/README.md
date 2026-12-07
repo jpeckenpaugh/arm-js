@@ -38,6 +38,7 @@ and constraints, then use this index.
 | [`results/2026-12-07-action-contract-ui.md`](results/2026-12-07-action-contract-ui.md) | Action contracts + state-conditioned browser buttons |
 | [`sprints/2026-12-07-two-player-referee-and-menu-sow.md`](sprints/2026-12-07-two-player-referee-and-menu-sow.md) | Sprint SOW: two-player referee and appliance menu |
 | [`results/2026-12-07-theseus-port.md`](results/2026-12-07-theseus-port.md) | Theseus 1P maze port (GAP/1 reference) |
+| [`results/2026-12-07-theseus-autopilot.md`](results/2026-12-07-theseus-autopilot.md) | Theseus autopilot + relay-memory view |
 | [`protocols/gap-1.md`](protocols/gap-1.md) | Game Authority Protocol v1 |
 | [`sprints/game-port-template.md`](sprints/game-port-template.md) | Reusable port SOW/checklist |
 | [`sprints/2026-12-07-action-contract-ui.md`](sprints/2026-12-07-action-contract-ui.md) | Sprint SOW: action contracts and dynamic UI |

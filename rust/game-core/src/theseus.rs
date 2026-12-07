@@ -13,11 +13,18 @@
 //! hardware.
 //!
 //! Intents are a direction token — `N`/`north`, `E`/`east`, `S`/`south`,
-//! `W`/`west`, case-insensitive — optionally prefixed with `MOVE`.
+//! `W`/`west`, case-insensitive — optionally prefixed with `MOVE`, plus the
+//! mode intents `auto`/`autopilot`/`a`, `manual`/`m`, and `step`.
 //!
-//! Hash: FNV-1a 64 over `SEED <hex>\n`, then one canonical
-//! `MOVE <dir> <MOVED|BUMP|SOLVED> <from>-><to>\n` line per accepted intent, and
-//! (if the goal was reached) one `SOLVED <moves> <state-key>\n` terminal line.
+//! Autopilot drives the machine's own historical explore/goal strategy one
+//! decision at a time ([`Theseus::autopilot_step`]); the adapter adds no policy.
+//! Switching modes preserves the relay memory and the mouse position.
+//!
+//! Hash: FNV-1a 64 over `SEED <hex>\n`, then one canonical line per accepted
+//! intent: `AUTO ON\n` / `AUTO OFF\n` for mode changes, `TIMEOUT <mode>\n` for
+//! a goal-mode timeout, and `MOVE <dir> <MOVED|BUMP|SOLVED> <from>-><to>\n` for
+//! movement. If the goal was reached, one `SOLVED <moves> <state-key>\n`
+//! terminal line follows.
 //! The terminal line reports the machine's own `run_moves`/`state_key` before
 //! the terminal line itself is folded, so replaying the same intents with the
 //! same seed reproduces the hash.
@@ -38,7 +45,7 @@ use crate::contract::{Contract, GamePhase, Reject, TurnMode, Visibility};
 use crate::event::EventSink;
 use crate::game::Game;
 use crate::theseus_sm::{
-    Action as TheseusAction, Cell, Direction, Maze, Mode, Status, Theseus, GRID,
+    Action as TheseusAction, Cell, Direction, Maze, Mode, Status, StepResult, Theseus, GRID,
 };
 
 /// The default `TheseusSimProcessing` maze, 11 ASCII lines.
@@ -75,6 +82,27 @@ pub const ACTIONS: &[ActionSpec] = &[
         name: "play_move",
         label: "Move",
         key: "n/e/s/w",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Autopilot,
+        name: "autopilot",
+        label: "Autopilot",
+        key: "a",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::AutoStep,
+        name: "auto_step",
+        label: "Step",
+        key: "space",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Manual,
+        name: "manual",
+        label: "Take control",
+        key: "m",
         control: ControlKind::Button,
     },
     ActionSpec {
@@ -135,6 +163,16 @@ pub struct TheseusGame {
     last: Option<LastStep>,
     phase: GamePhase,
     moves: u32,
+    autopilot: bool,
+}
+
+/// One parsed intent: a manual direction or a mode/strategy command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    Move(Direction),
+    Autopilot,
+    Manual,
+    Step,
 }
 
 /// Cell at a row-major index in `0..25`.
@@ -170,6 +208,7 @@ impl TheseusGame {
             last: None,
             phase: GamePhase::Waiting,
             moves: 0,
+            autopilot: false,
         }
     }
 
@@ -213,8 +252,8 @@ impl TheseusGame {
         hash
     }
 
-    fn mode_token(&self) -> &'static str {
-        match self.state.mode() {
+    fn mode_token(mode: Mode) -> &'static str {
+        match mode {
             Mode::Explore => "explore",
             Mode::Goal => "goal",
         }
@@ -279,85 +318,91 @@ impl TheseusGame {
         Ok(())
     }
 
-    /// Parse a direction intent, accepting `n/north` … and an optional `MOVE`
-    /// prefix.
-    fn parse_direction(line: &[u8]) -> Result<Direction, Reject> {
+    /// Parse a direction token — `n/north` … — with no extra tokens.
+    fn direction_token(token: &str) -> Option<Direction> {
+        if token.eq_ignore_ascii_case("n") || token.eq_ignore_ascii_case("north") {
+            Some(Direction::North)
+        } else if token.eq_ignore_ascii_case("e") || token.eq_ignore_ascii_case("east") {
+            Some(Direction::East)
+        } else if token.eq_ignore_ascii_case("s") || token.eq_ignore_ascii_case("south") {
+            Some(Direction::South)
+        } else if token.eq_ignore_ascii_case("w") || token.eq_ignore_ascii_case("west") {
+            Some(Direction::West)
+        } else {
+            None
+        }
+    }
+
+    /// Parse one intent line: a direction (optionally `MOVE`-prefixed) or one
+    /// of the mode/strategy commands.
+    fn parse_command(line: &[u8]) -> Result<Command, Reject> {
         let text = core::str::from_utf8(line).map_err(|_| Reject::BadLine)?;
         let mut tokens = text.split_ascii_whitespace();
         let first = match tokens.next() {
             Some(token) => token,
             None => return Err(Reject::BadLine),
         };
-        let token = if first.eq_ignore_ascii_case("MOVE") {
-            tokens.next().ok_or(Reject::Invalid)?
-        } else {
-            first
-        };
+
+        if first.eq_ignore_ascii_case("MOVE") {
+            let token = tokens.next().ok_or(Reject::Invalid)?;
+            if tokens.next().is_some() {
+                return Err(Reject::Invalid);
+            }
+            return Self::direction_token(token).map(Command::Move).ok_or(Reject::Invalid);
+        }
+
         if tokens.next().is_some() {
             return Err(Reject::Invalid);
         }
-        if token.eq_ignore_ascii_case("n") || token.eq_ignore_ascii_case("north") {
-            Ok(Direction::North)
-        } else if token.eq_ignore_ascii_case("e") || token.eq_ignore_ascii_case("east") {
-            Ok(Direction::East)
-        } else if token.eq_ignore_ascii_case("s") || token.eq_ignore_ascii_case("south") {
-            Ok(Direction::South)
-        } else if token.eq_ignore_ascii_case("w") || token.eq_ignore_ascii_case("west") {
-            Ok(Direction::West)
+        if let Some(direction) = Self::direction_token(first) {
+            return Ok(Command::Move(direction));
+        }
+        if first.eq_ignore_ascii_case("auto")
+            || first.eq_ignore_ascii_case("autopilot")
+            || first.eq_ignore_ascii_case("a")
+        {
+            Ok(Command::Autopilot)
+        } else if first.eq_ignore_ascii_case("manual") || first.eq_ignore_ascii_case("m") {
+            Ok(Command::Manual)
+        } else if first.eq_ignore_ascii_case("step") {
+            Ok(Command::Step)
         } else {
             Err(Reject::Invalid)
         }
     }
-}
 
-impl Default for TheseusGame {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Game for TheseusGame {
-    fn contract(&self) -> &'static Contract {
-        &CONTRACT
-    }
-
-    fn reset(&mut self, seed: u64) {
-        self.state = Theseus::new(self.initial, self.start, self.goal);
-        self.seed = seed;
-        self.last = None;
-        self.phase = GamePhase::Active;
-        self.moves = 0;
-
-        let mut buf = [0u8; 32];
-        let len = {
-            let mut sink = EventSink::new(&mut buf);
-            let _ = write!(sink, "SEED {:016x}\n", seed);
-            sink.len()
-        };
-        self.hash = Self::fold(Fnv1a64::OFFSET_BASIS, &buf[..len]);
-    }
-
-    fn can_submit(&self, seat: u8) -> bool {
-        seat == 0 && self.phase == GamePhase::Active
-    }
-
-    fn submit(&mut self, seat: u8, line: &[u8], out: &mut EventSink<'_>) -> Result<(), Reject> {
-        if seat != 0 {
-            return Err(Reject::WrongSeat);
-        }
-        match self.phase {
-            GamePhase::Waiting => return Err(Reject::NotReady),
-            GamePhase::Over => return Err(Reject::Over),
-            GamePhase::Active => {}
-        }
-
-        let direction = Self::parse_direction(line)?;
-        let saved = self.clone();
-        let result = self.state.apply(TheseusAction::Move(direction));
-
+    /// Project one machine `StepResult` into canonical output, hash, and view
+    /// state. Shared by manual moves and autopilot steps, so both produce the
+    /// same lines for the same transition. On overflow the caller's `saved`
+    /// game is restored.
+    fn project_result(
+        &mut self,
+        saved: Self,
+        result: StepResult,
+        out: &mut EventSink<'_>,
+    ) -> Result<(), Reject> {
         if !result.valid {
             *self = saved;
             return Err(Reject::Over);
+        }
+
+        if result.timed_out {
+            let mut buf = [0u8; 64];
+            let len = {
+                let mut sink = EventSink::new(&mut buf);
+                if write!(sink, "TIMEOUT {}\n", Self::mode_token(result.mode)).is_err() {
+                    *self = saved;
+                    return Err(Reject::Overflow);
+                }
+                sink.len()
+            };
+            let line = core::str::from_utf8(&buf[..len]).unwrap_or("");
+            if out.write_str(line).is_err() {
+                *self = saved;
+                return Err(Reject::Overflow);
+            }
+            self.hash = Self::fold(self.hash, line.as_bytes());
+            return Ok(());
         }
 
         let outcome = if result.reached_goal {
@@ -429,6 +474,93 @@ impl Game for TheseusGame {
         Ok(())
     }
 
+    /// Fold a mode-change line into the match hash and copy it to `out`.
+    fn record_mode(
+        &mut self,
+        saved: Self,
+        enabled: bool,
+        out: &mut EventSink<'_>,
+    ) -> Result<(), Reject> {
+        self.autopilot = enabled;
+        let line = if enabled { "AUTO ON\n" } else { "AUTO OFF\n" };
+        if out.write_str(line).is_err() {
+            *self = saved;
+            return Err(Reject::Overflow);
+        }
+        self.hash = Self::fold(self.hash, line.as_bytes());
+        Ok(())
+    }
+}
+
+impl Default for TheseusGame {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Game for TheseusGame {
+    fn contract(&self) -> &'static Contract {
+        &CONTRACT
+    }
+
+    fn reset(&mut self, seed: u64) {
+        self.state = Theseus::new(self.initial, self.start, self.goal);
+        self.seed = seed;
+        self.last = None;
+        self.phase = GamePhase::Active;
+        self.moves = 0;
+        self.autopilot = false;
+
+        let mut buf = [0u8; 32];
+        let len = {
+            let mut sink = EventSink::new(&mut buf);
+            let _ = write!(sink, "SEED {:016x}\n", seed);
+            sink.len()
+        };
+        self.hash = Self::fold(Fnv1a64::OFFSET_BASIS, &buf[..len]);
+    }
+
+    fn can_submit(&self, seat: u8) -> bool {
+        seat == 0 && self.phase == GamePhase::Active
+    }
+
+    fn submit(&mut self, seat: u8, line: &[u8], out: &mut EventSink<'_>) -> Result<(), Reject> {
+        if seat != 0 {
+            return Err(Reject::WrongSeat);
+        }
+        match self.phase {
+            GamePhase::Waiting => return Err(Reject::NotReady),
+            GamePhase::Over => return Err(Reject::Over),
+            GamePhase::Active => {}
+        }
+
+        let command = Self::parse_command(line)?;
+        let saved = self.clone();
+        match command {
+            Command::Autopilot => self.record_mode(saved, true, out),
+            Command::Manual => self.record_mode(saved, false, out),
+            Command::Step => {
+                if !self.autopilot {
+                    return Err(Reject::Invalid);
+                }
+                match self.state.autopilot_step() {
+                    Some(result) => self.project_result(saved, result, out),
+                    None => {
+                        *self = saved;
+                        Err(Reject::Over)
+                    }
+                }
+            }
+            Command::Move(direction) => {
+                if self.autopilot {
+                    return Err(Reject::Invalid);
+                }
+                let result = self.state.apply(TheseusAction::Move(direction));
+                self.project_result(saved, result, out)
+            }
+        }
+    }
+
     fn view(&self, _seat: u8, out: &mut EventSink<'_>) {
         let result = (|| -> fmt::Result {
             self.write_board(out)?;
@@ -442,10 +574,26 @@ impl Game for TheseusGame {
             writeln!(
                 out,
                 "MODE {}  STATUS {}  MOVES {}",
-                self.mode_token(),
+                Self::mode_token(self.state.mode()),
                 self.status_token(),
                 self.state.run_moves()
             )?;
+            writeln!(
+                out,
+                "AUTO {}",
+                if self.autopilot { "autopilot" } else { "manual" }
+            )?;
+            writeln!(out, "MEM")?;
+            let memory = self.state.memory();
+            for row in 0..GRID {
+                for col in 0..GRID {
+                    if col > 0 {
+                        write!(out, " ")?;
+                    }
+                    write!(out, "{}", memory[row * GRID + col])?;
+                }
+                writeln!(out)?;
+            }
             writeln!(out, "HASH {:016x}", self.hash)
         })();
         let _ = result;
@@ -462,10 +610,16 @@ impl Game for TheseusGame {
                 out.push(ActionId::Menu, "q", "Menu");
             }
             GamePhase::Active => {
-                out.push(ActionId::PlayMove, "n", "North");
-                out.push(ActionId::PlayMove, "e", "East");
-                out.push(ActionId::PlayMove, "s", "South");
-                out.push(ActionId::PlayMove, "w", "West");
+                if self.autopilot {
+                    out.push(ActionId::AutoStep, "step", "Step");
+                    out.push(ActionId::Manual, "manual", "Take control");
+                } else {
+                    out.push(ActionId::PlayMove, "n", "North");
+                    out.push(ActionId::PlayMove, "e", "East");
+                    out.push(ActionId::PlayMove, "s", "South");
+                    out.push(ActionId::PlayMove, "w", "West");
+                    out.push(ActionId::Autopilot, "auto", "Autopilot");
+                }
                 out.push(ActionId::ShowHelp, "h", "Help");
                 out.push(ActionId::Menu, "q", "Menu");
             }
@@ -638,6 +792,7 @@ mod tests {
                 (ActionId::PlayMove, "e".to_string(), "East".to_string()),
                 (ActionId::PlayMove, "s".to_string(), "South".to_string()),
                 (ActionId::PlayMove, "w".to_string(), "West".to_string()),
+                (ActionId::Autopilot, "auto".to_string(), "Autopilot".to_string()),
                 (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
                 (ActionId::Menu, "q".to_string(), "Menu".to_string()),
             ]
@@ -702,6 +857,9 @@ mod tests {
         }
         for id in [
             ActionId::PlayMove,
+            ActionId::Autopilot,
+            ActionId::AutoStep,
+            ActionId::Manual,
             ActionId::ShowHelp,
             ActionId::Menu,
             ActionId::NewMatch,
@@ -742,5 +900,178 @@ mod tests {
         assert!(game.snapshot(&mut buf).is_none());
         let mut target = active();
         assert!(!target.restore(b"THESEUS 1\n"));
+    }
+
+    #[test]
+    fn autopilot_toggle_changes_the_action_set_and_hashes() {
+        let mut game = active();
+        let manual_actions = actions(&game, 0);
+        let manual_hash = game.hash();
+
+        let (result, text) = submit(&mut game, 0, "auto");
+        assert_eq!(result, Ok(()));
+        assert_eq!(text, "AUTO ON\n");
+        assert_ne!(game.hash(), manual_hash);
+        assert_eq!(
+            actions(&game, 0),
+            vec![
+                (ActionId::AutoStep, "step".to_string(), "Step".to_string()),
+                (
+                    ActionId::Manual,
+                    "manual".to_string(),
+                    "Take control".to_string()
+                ),
+                (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+
+        // Manual directions are not offered and are rejected while autopilot
+        // drives; the match is unchanged.
+        let before = game.clone();
+        for line in ["n", "e", "s", "w", "MOVE north"] {
+            assert_eq!(submit(&mut game, 0, line).0, Err(Reject::Invalid), "{line}");
+            assert_eq!(game, before);
+        }
+
+        let (result, text) = submit(&mut game, 0, "m");
+        assert_eq!(result, Ok(()));
+        assert_eq!(text, "AUTO OFF\n");
+        assert_eq!(actions(&game, 0), manual_actions);
+        assert_ne!(game.hash(), before.hash());
+    }
+
+    #[test]
+    fn reset_returns_to_manual_and_a_fresh_maze() {
+        let mut game = active();
+        assert_eq!(submit(&mut game, 0, "a").0, Ok(()));
+        assert_eq!(actions(&game, 0)[0].0, ActionId::AutoStep);
+        let goal = game.goal();
+        game.reset(7);
+        assert_eq!(actions(&game, 0)[4].0, ActionId::Autopilot);
+        assert_eq!(game.state().position(), game.start());
+        assert_eq!(game.state().goal(), goal);
+    }
+
+    #[test]
+    fn step_requires_autopilot() {
+        let mut game = active();
+        let before = game.clone();
+        assert_eq!(submit(&mut game, 0, "step").0, Err(Reject::Invalid));
+        assert_eq!(game, before);
+    }
+
+    #[test]
+    fn autopilot_steps_reach_the_goal_and_end_the_run() {
+        let mut game = TheseusGame::new();
+        game.reset(7);
+        assert_eq!(submit(&mut game, 0, "auto").0, Ok(()));
+
+        let mut transcript = String::new();
+        let mut steps = 0;
+        while game.phase() == GamePhase::Active {
+            steps += 1;
+            assert!(steps <= 100_000, "autopilot did not converge");
+            let (result, text) = submit(&mut game, 0, "step");
+            assert_eq!(result, Ok(()), "step {steps}: {text}");
+            transcript.push_str(&text);
+        }
+
+        assert!(steps > 8, "expected a real exploration run, got {steps}");
+        assert_eq!(game.phase(), GamePhase::Over);
+        assert_eq!(game.winner(), Some(0));
+        assert!(transcript.contains("SOLVED "), "{transcript}");
+        // Step after the goal is over.
+        assert_eq!(submit(&mut game, 0, "step").0, Err(Reject::Over));
+        assert_eq!(
+            actions(&game, 0),
+            vec![
+                (ActionId::NewMatch, "new".to_string(), "New match".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn view_shows_autopilot_and_the_relay_memory() {
+        let mut game = active();
+        let manual_view = view(&game);
+        assert!(manual_view.contains("AUTO manual\n"), "{manual_view}");
+        assert!(
+            manual_view.contains("MEM\nE E E E E\nE E E E E\n"),
+            "{manual_view}"
+        );
+
+        let before_memory = *game.state().memory();
+        assert_eq!(submit(&mut game, 0, "auto").0, Ok(()));
+        let auto_view = view(&game);
+        assert!(auto_view.contains("AUTO autopilot\n"), "{auto_view}");
+
+        // A few strategy decisions overwrite relay cells; the grid reflects it.
+        let mut memory_changed = false;
+        for _ in 0..8 {
+            if game.phase() != GamePhase::Active {
+                break;
+            }
+            assert_eq!(submit(&mut game, 0, "step").0, Ok(()));
+            if *game.state().memory() != before_memory {
+                memory_changed = true;
+                break;
+            }
+        }
+        assert!(memory_changed, "autopilot did not update the relay memory");
+        let stepped_view = view(&game);
+        assert!(stepped_view.contains("MEM\n"), "{stepped_view}");
+    }
+
+    #[test]
+    fn timeout_projects_to_a_canonical_line_and_hash() {
+        let mut game = active();
+        let before = game.hash();
+        let saved = game.clone();
+        let result = StepResult {
+            valid: true,
+            moved: false,
+            bumped: false,
+            reached_goal: false,
+            timed_out: true,
+            from: game.state().position(),
+            to: game.state().position(),
+            direction: game.state().heading(),
+            mode: Mode::Explore,
+            status: Status::Running,
+        };
+        let mut buf = [0u8; 128];
+        let mut sink = EventSink::new(&mut buf);
+        assert_eq!(game.project_result(saved, result, &mut sink), Ok(()));
+        assert_eq!(sink.as_str(), "TIMEOUT explore\n");
+        assert_ne!(game.hash(), before);
+        assert_eq!(game.phase(), GamePhase::Active);
+    }
+
+    #[test]
+    fn autopilot_transcript_hashes_deterministically() {
+        let run = || {
+            let mut game = TheseusGame::with_maze(Maze::open());
+            game.reset(99);
+            let mut transcript = String::new();
+            for token in ["auto", "step", "step", "manual", "e", "auto", "step"] {
+                let (result, text) = submit(&mut game, 0, token);
+                assert_eq!(result, Ok(()), "{token}: {text}");
+                transcript.push_str(&text);
+            }
+            (game, transcript)
+        };
+        let (a, text_a) = run();
+        let (b, text_b) = run();
+        assert_eq!(text_a, text_b);
+        assert_eq!(a.hash(), b.hash());
+        assert!(text_a.contains("AUTO ON\n"));
+        assert!(text_a.contains("AUTO OFF\n"));
+        assert!(text_a.contains("MOVE "));
+
+        let mut other = b;
+        other.reset(100);
+        assert_ne!(other.hash(), a.hash());
     }
 }

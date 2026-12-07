@@ -30,6 +30,9 @@ pub enum ActionId {
     Menu = 5,
     Quit = 6,
     SelectGame = 7,
+    Autopilot = 8,
+    AutoStep = 9,
+    Manual = 10,
 }
 
 impl ActionId {
@@ -279,6 +282,9 @@ mod tests {
             ActionId::Menu,
             ActionId::Quit,
             ActionId::SelectGame,
+            ActionId::Autopilot,
+            ActionId::AutoStep,
+            ActionId::Manual,
         ];
         for (index, id) in ids.iter().enumerate() {
             assert_eq!(id.as_u32(), index as u32);

@@ -936,7 +936,7 @@ fn run_checkers_2p() {
 fn print_theseus_intro() {
     print_frame("Theseus — maze mouse");
     write_text(
-        "  Guide Shannon's mouse (@) to the goal (G) at (4,4).\n  Bumping a wall is safe: the mouse stays put and the relay memory turns.\n  Keys: [N]orth  [E]ast  [S]outh  [W]est  [H]elp  [Q] Menu\n",
+        "  Guide Shannon's mouse (@) to the goal (G) at (4,4).\n  Bumping a wall is safe: the mouse stays put and the relay memory turns.\n  Manual keys: N/E/S/W. Autopilot [A] hands over to the mouse's own\n  explore/goal strategy; [Space] Step advances one decision; M takes control\n  back so N/E/S/W return. The MEM grid shows the relay memory per cell.\n  H Help   Q Menu\n",
     );
 }
 
@@ -1004,7 +1004,7 @@ fn run_theseus() {
         if let Some(text) = notice.take() {
             write_text(text);
         }
-        write_text("  Move ");
+        write_text("  Action ");
         write_action_hints(&set);
         write_text(" > ");
 
@@ -1019,21 +1019,29 @@ fn run_theseus() {
         }
         if is_help(&line[..len]) {
             notice = Some(
-                "  Guide @ to G at (4,4). A bump is a valid move: you stay put.\n  Keys: N/north, E/east, S/south, W/west, H/help, Q/menu.\n",
+                "  Guide @ to G at (4,4). A bump is a valid move: you stay put.\n  Manual mode: N/north, E/east, S/south, W/west.\n  Autopilot: A/auto to hand over, Space/Step to advance one decision,\n  M/manual to take control back. The MEM grid is the relay memory.\n  H/help, Q/menu. Solved: N/new, Q/menu.\n",
             );
             continue;
         }
 
-        let result = {
+        let (result, event_len) = {
             let mut sink = EventSink::new(&mut event_buf);
-            game.submit(0, &line[..len], &mut sink)
+            let result = game.submit(0, &line[..len], &mut sink);
+            (result, sink.len())
         };
         match result {
             Ok(()) => {
                 notice = None;
+                if event_len > 0 {
+                    let events = core::str::from_utf8(&event_buf[..event_len]).unwrap_or("");
+                    write_text("\n  ");
+                    write_text(events);
+                }
             }
             Err(_) => {
-                notice = Some("  That isn't a direction. Use N, E, S, W, H, or Q.\n");
+                notice = Some(
+                    "  That isn't a valid action. Manual: N, E, S, W, A (autopilot).\n  Autopilot: Step, M (take control). H help, Q menu.\n",
+                );
             }
         }
     }

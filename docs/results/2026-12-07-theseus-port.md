@@ -15,7 +15,8 @@
 
 - `TheseusGame` adapter in `rust/game-core/src/theseus.rs`.
 - Contract: game `theseus`, variant `solo`, 1 seat, alternating, open,
-  5×5 board. Fingerprint **`0x931322517614babf`**.
+  5×5 board. Initial fingerprint `0x931322517614babf`; the autopilot follow-up
+  extended the action table to `0x137826ed39e5a08f`.
 - Actions:
   - active: `n|North`, `e|East`, `s|South`, `w|West`, `h|Help`, `q|Menu`;
   - solved: `new|New match`, `q|Menu`.
