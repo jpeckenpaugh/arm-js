@@ -17,6 +17,12 @@
 //! - [`umpire`] — the first game: simultaneous two-player Rock/Paper/Scissors.
 //! - [`checkers`] — alternating two-player English Draughts over the vendored
 //!   [`checkers_sm`] rules engine.
+//! - [`chess`] — alternating two-player Chess over the vendored [`chess_sm`]
+//!   rules engine, with a piece-first action projection and a 1P AI step.
+//! - [`minesweeper`] — single-player Minesweeper with a cursor UI over the
+//!   vendored [`mine_sm`] engine.
+//! - [`color_cube`] — single-player Colour Cube over the vendored
+//!   [`color_cube_core`] 3×3×3 engine.
 //! - [`theseus`] — single-player Theseus maze over the vendored [`theseus_sm`]
 //!   machine.
 //! - [`textcore`] — single-player Lokarta: Crow's Curse over the vendored
@@ -36,9 +42,14 @@ extern crate alloc;
 pub mod action;
 pub mod checkers;
 pub mod checkers_sm;
+pub mod chess;
+pub mod chess_sm;
+pub mod color_cube;
 pub mod contract;
 pub mod event;
 pub mod game;
+pub mod mine_sm;
+pub mod minesweeper;
 pub mod referee;
 pub mod registry;
 mod text;
@@ -53,9 +64,12 @@ pub use action::{
     ACTION_TOKEN_CAP,
 };
 pub use checkers::{CheckersGame, CONTRACT as CHECKERS_CONTRACT};
+pub use chess::{ChessGame, CONTRACT as CHESS_CONTRACT};
+pub use color_cube::{ColorCubeGame, CONTRACT as COLOR_CUBE_CONTRACT};
 pub use contract::{Contract, GamePhase, Reject, TurnMode, Visibility, CONTRACT_ABI, SERVER_ABI};
 pub use event::{EventBatch, EventSink, MatchLog};
 pub use game::Game;
+pub use minesweeper::{MinesweeperGame, CONTRACT as MINESWEEPER_CONTRACT};
 pub use referee::{Config, Referee, RefereePhase, SeatState};
 pub use registry::{GameKind, RefereeKind};
 pub use textcore::{TextcoreGame, CONTRACT as LOKARTA_CONTRACT};

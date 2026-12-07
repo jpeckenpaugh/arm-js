@@ -9,4 +9,5 @@ description = "no_std two-player referee core for arm-js"
 path = "src/lib.rs"
 
 [dependencies]
+color-cube-core = { path = "../color-cube-core" }
 umpire-core = { path = "../../vendor/umpire-livive-net/core" }

@@ -1,0 +1,9 @@
+[package]
+name = "color-cube-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Vendored no_std 3x3 colour-cube state machine from cc-livive-net (MIT OR Apache-2.0)"
+
+[lib]
+path = "src/lib.rs"

@@ -3,7 +3,7 @@ name = "game-guest"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR GPL-2.0-only"
-description = "freestanding ARM text game menu: UMPIRE 1P/2P and Checkers 2P"
+description = "freestanding ARM text game appliance: game/mode menu and seven no_std games"
 publish = false
 
 # Standalone crate: do not join any parent workspace.

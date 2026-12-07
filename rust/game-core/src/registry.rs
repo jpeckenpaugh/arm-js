@@ -6,9 +6,12 @@
 
 use crate::action::ActionSet;
 use crate::checkers::CheckersGame;
+use crate::chess::ChessGame;
+use crate::color_cube::ColorCubeGame;
 use crate::contract::{Contract, GamePhase, Reject};
 use crate::event::{EventBatch, EventSink};
 use crate::game::Game;
+use crate::minesweeper::MinesweeperGame;
 use crate::referee::{Config, Referee, RefereePhase, SeatState};
 use crate::textcore::TextcoreGame;
 use crate::theseus::TheseusGame;
@@ -19,8 +22,11 @@ use crate::umpire::UmpireGame;
 pub enum GameKind {
     Umpire(UmpireGame),
     Checkers(CheckersGame),
+    Chess(ChessGame),
     Theseus(TheseusGame),
     Lokarta(TextcoreGame),
+    Minesweeper(MinesweeperGame),
+    ColorCube(ColorCubeGame),
 }
 
 impl GameKind {
@@ -30,8 +36,11 @@ impl GameKind {
         match name {
             "umpire" => Some(GameKind::Umpire(UmpireGame::new())),
             "checkers" => Some(GameKind::Checkers(CheckersGame::new())),
+            "chess" => Some(GameKind::Chess(ChessGame::new())),
             "theseus" => Some(GameKind::Theseus(TheseusGame::new())),
             "lokarta" => Some(GameKind::Lokarta(TextcoreGame::new())),
+            "minesweeper" => Some(GameKind::Minesweeper(MinesweeperGame::new())),
+            "colour-cube" => Some(GameKind::ColorCube(ColorCubeGame::new())),
             _ => None,
         }
     }
@@ -40,8 +49,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.contract(),
             GameKind::Checkers(game) => game.contract(),
+            GameKind::Chess(game) => game.contract(),
             GameKind::Theseus(game) => game.contract(),
             GameKind::Lokarta(game) => game.contract(),
+            GameKind::Minesweeper(game) => game.contract(),
+            GameKind::ColorCube(game) => game.contract(),
         }
     }
 
@@ -49,8 +61,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.reset(seed),
             GameKind::Checkers(game) => game.reset(seed),
+            GameKind::Chess(game) => game.reset(seed),
             GameKind::Theseus(game) => game.reset(seed),
             GameKind::Lokarta(game) => game.reset(seed),
+            GameKind::Minesweeper(game) => game.reset(seed),
+            GameKind::ColorCube(game) => game.reset(seed),
         }
     }
 
@@ -58,8 +73,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.can_submit(seat),
             GameKind::Checkers(game) => game.can_submit(seat),
+            GameKind::Chess(game) => game.can_submit(seat),
             GameKind::Theseus(game) => game.can_submit(seat),
             GameKind::Lokarta(game) => game.can_submit(seat),
+            GameKind::Minesweeper(game) => game.can_submit(seat),
+            GameKind::ColorCube(game) => game.can_submit(seat),
         }
     }
 
@@ -67,8 +85,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.submit(seat, line, out),
             GameKind::Checkers(game) => game.submit(seat, line, out),
+            GameKind::Chess(game) => game.submit(seat, line, out),
             GameKind::Theseus(game) => game.submit(seat, line, out),
             GameKind::Lokarta(game) => game.submit(seat, line, out),
+            GameKind::Minesweeper(game) => game.submit(seat, line, out),
+            GameKind::ColorCube(game) => game.submit(seat, line, out),
         }
     }
 
@@ -76,8 +97,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.view(seat, out),
             GameKind::Checkers(game) => game.view(seat, out),
+            GameKind::Chess(game) => game.view(seat, out),
             GameKind::Theseus(game) => game.view(seat, out),
             GameKind::Lokarta(game) => game.view(seat, out),
+            GameKind::Minesweeper(game) => game.view(seat, out),
+            GameKind::ColorCube(game) => game.view(seat, out),
         }
     }
 
@@ -86,8 +110,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.actions(seat, out),
             GameKind::Checkers(game) => game.actions(seat, out),
+            GameKind::Chess(game) => game.actions(seat, out),
             GameKind::Theseus(game) => game.actions(seat, out),
             GameKind::Lokarta(game) => game.actions(seat, out),
+            GameKind::Minesweeper(game) => game.actions(seat, out),
+            GameKind::ColorCube(game) => game.actions(seat, out),
         }
     }
 
@@ -95,8 +122,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.hash(),
             GameKind::Checkers(game) => game.hash(),
+            GameKind::Chess(game) => game.hash(),
             GameKind::Theseus(game) => game.hash(),
             GameKind::Lokarta(game) => game.hash(),
+            GameKind::Minesweeper(game) => game.hash(),
+            GameKind::ColorCube(game) => game.hash(),
         }
     }
 
@@ -104,8 +134,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.phase(),
             GameKind::Checkers(game) => game.phase(),
+            GameKind::Chess(game) => game.phase(),
             GameKind::Theseus(game) => game.phase(),
             GameKind::Lokarta(game) => game.phase(),
+            GameKind::Minesweeper(game) => game.phase(),
+            GameKind::ColorCube(game) => game.phase(),
         }
     }
 
@@ -113,8 +146,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.winner(),
             GameKind::Checkers(game) => game.winner(),
+            GameKind::Chess(game) => game.winner(),
             GameKind::Theseus(game) => game.winner(),
             GameKind::Lokarta(game) => game.winner(),
+            GameKind::Minesweeper(game) => game.winner(),
+            GameKind::ColorCube(game) => game.winner(),
         }
     }
 
@@ -122,8 +158,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.snapshot(out),
             GameKind::Checkers(game) => game.snapshot(out),
+            GameKind::Chess(game) => game.snapshot(out),
             GameKind::Theseus(game) => game.snapshot(out),
             GameKind::Lokarta(game) => game.snapshot(out),
+            GameKind::Minesweeper(game) => game.snapshot(out),
+            GameKind::ColorCube(game) => game.snapshot(out),
         }
     }
 
@@ -131,8 +170,11 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.restore(bytes),
             GameKind::Checkers(game) => game.restore(bytes),
+            GameKind::Chess(game) => game.restore(bytes),
             GameKind::Theseus(game) => game.restore(bytes),
             GameKind::Lokarta(game) => game.restore(bytes),
+            GameKind::Minesweeper(game) => game.restore(bytes),
+            GameKind::ColorCube(game) => game.restore(bytes),
         }
     }
 }
@@ -142,8 +184,11 @@ impl GameKind {
 pub enum RefereeKind {
     Umpire(Referee<UmpireGame>),
     Checkers(Referee<CheckersGame>),
+    Chess(Referee<ChessGame>),
     Theseus(Referee<TheseusGame>),
     Lokarta(Referee<TextcoreGame>),
+    Minesweeper(Referee<MinesweeperGame>),
+    ColorCube(Referee<ColorCubeGame>),
 }
 
 impl RefereeKind {
@@ -156,6 +201,7 @@ impl RefereeKind {
                 config,
                 CheckersGame::new(),
             ))),
+            "chess" => Some(RefereeKind::Chess(Referee::new(config, ChessGame::new()))),
             "theseus" => Some(RefereeKind::Theseus(Referee::new(
                 config,
                 TheseusGame::new(),
@@ -163,6 +209,14 @@ impl RefereeKind {
             "lokarta" => Some(RefereeKind::Lokarta(Referee::new(
                 config,
                 TextcoreGame::new(),
+            ))),
+            "minesweeper" => Some(RefereeKind::Minesweeper(Referee::new(
+                config,
+                MinesweeperGame::new(),
+            ))),
+            "colour-cube" => Some(RefereeKind::ColorCube(Referee::new(
+                config,
+                ColorCubeGame::new(),
             ))),
             _ => None,
         }
@@ -172,8 +226,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.contract(),
             RefereeKind::Checkers(referee) => referee.contract(),
+            RefereeKind::Chess(referee) => referee.contract(),
             RefereeKind::Theseus(referee) => referee.contract(),
             RefereeKind::Lokarta(referee) => referee.contract(),
+            RefereeKind::Minesweeper(referee) => referee.contract(),
+            RefereeKind::ColorCube(referee) => referee.contract(),
         }
     }
 
@@ -181,8 +238,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Checkers(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::Chess(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Theseus(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Lokarta(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::Minesweeper(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::ColorCube(referee) => referee.join(seat, contract_fp, name),
         }
     }
 
@@ -190,8 +250,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.rename(seat, name),
             RefereeKind::Checkers(referee) => referee.rename(seat, name),
+            RefereeKind::Chess(referee) => referee.rename(seat, name),
             RefereeKind::Theseus(referee) => referee.rename(seat, name),
             RefereeKind::Lokarta(referee) => referee.rename(seat, name),
+            RefereeKind::Minesweeper(referee) => referee.rename(seat, name),
+            RefereeKind::ColorCube(referee) => referee.rename(seat, name),
         }
     }
 
@@ -199,8 +262,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.submit(seat, line),
             RefereeKind::Checkers(referee) => referee.submit(seat, line),
+            RefereeKind::Chess(referee) => referee.submit(seat, line),
             RefereeKind::Theseus(referee) => referee.submit(seat, line),
             RefereeKind::Lokarta(referee) => referee.submit(seat, line),
+            RefereeKind::Minesweeper(referee) => referee.submit(seat, line),
+            RefereeKind::ColorCube(referee) => referee.submit(seat, line),
         }
     }
 
@@ -208,8 +274,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.view(seat),
             RefereeKind::Checkers(referee) => referee.view(seat),
+            RefereeKind::Chess(referee) => referee.view(seat),
             RefereeKind::Theseus(referee) => referee.view(seat),
             RefereeKind::Lokarta(referee) => referee.view(seat),
+            RefereeKind::Minesweeper(referee) => referee.view(seat),
+            RefereeKind::ColorCube(referee) => referee.view(seat),
         }
     }
 
@@ -217,8 +286,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.hash(),
             RefereeKind::Checkers(referee) => referee.hash(),
+            RefereeKind::Chess(referee) => referee.hash(),
             RefereeKind::Theseus(referee) => referee.hash(),
             RefereeKind::Lokarta(referee) => referee.hash(),
+            RefereeKind::Minesweeper(referee) => referee.hash(),
+            RefereeKind::ColorCube(referee) => referee.hash(),
         }
     }
 
@@ -226,8 +298,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.log_hash(),
             RefereeKind::Checkers(referee) => referee.log_hash(),
+            RefereeKind::Chess(referee) => referee.log_hash(),
             RefereeKind::Theseus(referee) => referee.log_hash(),
             RefereeKind::Lokarta(referee) => referee.log_hash(),
+            RefereeKind::Minesweeper(referee) => referee.log_hash(),
+            RefereeKind::ColorCube(referee) => referee.log_hash(),
         }
     }
 
@@ -235,8 +310,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.winner(),
             RefereeKind::Checkers(referee) => referee.winner(),
+            RefereeKind::Chess(referee) => referee.winner(),
             RefereeKind::Theseus(referee) => referee.winner(),
             RefereeKind::Lokarta(referee) => referee.winner(),
+            RefereeKind::Minesweeper(referee) => referee.winner(),
+            RefereeKind::ColorCube(referee) => referee.winner(),
         }
     }
 
@@ -244,8 +322,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.phase(),
             RefereeKind::Checkers(referee) => referee.phase(),
+            RefereeKind::Chess(referee) => referee.phase(),
             RefereeKind::Theseus(referee) => referee.phase(),
             RefereeKind::Lokarta(referee) => referee.phase(),
+            RefereeKind::Minesweeper(referee) => referee.phase(),
+            RefereeKind::ColorCube(referee) => referee.phase(),
         }
     }
 
@@ -253,8 +334,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.transcript(),
             RefereeKind::Checkers(referee) => referee.transcript(),
+            RefereeKind::Chess(referee) => referee.transcript(),
             RefereeKind::Theseus(referee) => referee.transcript(),
             RefereeKind::Lokarta(referee) => referee.transcript(),
+            RefereeKind::Minesweeper(referee) => referee.transcript(),
+            RefereeKind::ColorCube(referee) => referee.transcript(),
         }
     }
 
@@ -262,8 +346,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.seat(seat),
             RefereeKind::Checkers(referee) => referee.seat(seat),
+            RefereeKind::Chess(referee) => referee.seat(seat),
             RefereeKind::Theseus(referee) => referee.seat(seat),
             RefereeKind::Lokarta(referee) => referee.seat(seat),
+            RefereeKind::Minesweeper(referee) => referee.seat(seat),
+            RefereeKind::ColorCube(referee) => referee.seat(seat),
         }
     }
 
@@ -271,8 +358,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.seat_count(),
             RefereeKind::Checkers(referee) => referee.seat_count(),
+            RefereeKind::Chess(referee) => referee.seat_count(),
             RefereeKind::Theseus(referee) => referee.seat_count(),
             RefereeKind::Lokarta(referee) => referee.seat_count(),
+            RefereeKind::Minesweeper(referee) => referee.seat_count(),
+            RefereeKind::ColorCube(referee) => referee.seat_count(),
         }
     }
 
@@ -280,8 +370,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.config(),
             RefereeKind::Checkers(referee) => referee.config(),
+            RefereeKind::Chess(referee) => referee.config(),
             RefereeKind::Theseus(referee) => referee.config(),
             RefereeKind::Lokarta(referee) => referee.config(),
+            RefereeKind::Minesweeper(referee) => referee.config(),
+            RefereeKind::ColorCube(referee) => referee.config(),
         }
     }
 
@@ -289,8 +382,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.snapshot(out),
             RefereeKind::Checkers(referee) => referee.snapshot(out),
+            RefereeKind::Chess(referee) => referee.snapshot(out),
             RefereeKind::Theseus(referee) => referee.snapshot(out),
             RefereeKind::Lokarta(referee) => referee.snapshot(out),
+            RefereeKind::Minesweeper(referee) => referee.snapshot(out),
+            RefereeKind::ColorCube(referee) => referee.snapshot(out),
         }
     }
 
@@ -298,8 +394,11 @@ impl RefereeKind {
         match self {
             RefereeKind::Umpire(referee) => referee.restore(bytes),
             RefereeKind::Checkers(referee) => referee.restore(bytes),
+            RefereeKind::Chess(referee) => referee.restore(bytes),
             RefereeKind::Theseus(referee) => referee.restore(bytes),
             RefereeKind::Lokarta(referee) => referee.restore(bytes),
+            RefereeKind::Minesweeper(referee) => referee.restore(bytes),
+            RefereeKind::ColorCube(referee) => referee.restore(bytes),
         }
     }
 }
@@ -312,13 +411,19 @@ mod tests {
     fn selects_by_name_and_rejects_unknown() {
         assert!(GameKind::new("umpire").is_some());
         assert!(GameKind::new("checkers").is_some());
+        assert!(GameKind::new("chess").is_some());
         assert!(GameKind::new("theseus").is_some());
         assert!(GameKind::new("lokarta").is_some());
+        assert!(GameKind::new("minesweeper").is_some());
+        assert!(GameKind::new("colour-cube").is_some());
         assert!(GameKind::new("nope").is_none());
         assert!(RefereeKind::new("umpire", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("checkers", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("chess", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("theseus", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("lokarta", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("minesweeper", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("colour-cube", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("nope", Config::new(1, 2)).is_none());
 
         let mut game = GameKind::new("theseus").unwrap();
@@ -365,6 +470,29 @@ mod tests {
     }
 
     #[test]
+    fn game_kind_hosts_minesweeper() {
+        let mut game = GameKind::new("minesweeper").unwrap();
+        assert_eq!(game.contract().game, "minesweeper");
+        assert_eq!(game.contract().variant, "solo");
+        assert_eq!(game.contract().seats, 1);
+        assert_eq!(game.phase(), GamePhase::Waiting);
+        game.reset(42);
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+
+        let mut referee = RefereeKind::new("minesweeper", Config::new(8, 42)).unwrap();
+        let fp = referee.contract().fingerprint();
+        assert_eq!(referee.contract().game, "minesweeper");
+        assert_eq!(referee.seat_count(), 1);
+        assert_eq!(referee.phase(), RefereePhase::Lobby);
+        referee.join(0, fp, "p1").unwrap();
+        assert_eq!(referee.phase(), RefereePhase::Active);
+        let events = referee.submit(0, b"right").unwrap();
+        assert_eq!(events.as_str(), "CURSOR 0 1\n");
+    }
+
+    #[test]
     fn referee_kind_runs_a_round() {
         let mut referee = RefereeKind::new("umpire", Config::new(3, 9)).unwrap();
         let fp = referee.contract().fingerprint();
@@ -376,6 +504,33 @@ mod tests {
         assert!(events.as_str().starts_with("ROUND 1 R S"));
         assert!(referee.transcript().contains("ROUND 1 R S"));
         assert_eq!(referee.seat_count(), 2);
+    }
+
+    #[test]
+    fn game_kind_hosts_chess_and_referee_plays_opening() {
+        let mut game = GameKind::new("chess").unwrap();
+        assert_eq!(game.contract().game, "chess");
+        assert_eq!(game.contract().variant, "pvp");
+        assert_eq!(game.contract().seats, 2);
+        assert_eq!(game.phase(), GamePhase::Waiting);
+        game.reset(42);
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+
+        let mut referee = RefereeKind::new("chess", Config::new(7, 42)).unwrap();
+        let fp = referee.contract().fingerprint();
+        assert_eq!(referee.contract().game, "chess");
+        referee.join(0, fp, "white").unwrap();
+        referee.join(1, fp, "black").unwrap();
+        assert_eq!(referee.phase(), RefereePhase::Active);
+        let events = referee.submit(0, b"e2").unwrap();
+        assert_eq!(events.as_str(), "SELECT e2\n");
+        let events = referee.submit(0, b"e4").unwrap();
+        assert_eq!(events.as_str(), "MOVE e2e4\n");
+        assert!(referee.transcript().contains("MOVE e2e4"));
+        let events = referee.submit(1, b"e7").unwrap();
+        assert_eq!(events.as_str(), "SELECT e7\n");
     }
 
     #[test]
@@ -392,5 +547,32 @@ mod tests {
         assert_eq!(events.as_str(), "MOVE 1 8 12 S - -\n");
         assert!(referee.transcript().contains("MOVE 0 20 16 S - -"));
         assert!(referee.transcript().contains("MOVE 1 8 12 S - -"));
+    }
+
+    #[test]
+    fn game_kind_hosts_colour_cube() {
+        let mut game = GameKind::new("colour-cube").unwrap();
+        assert_eq!(game.contract().game, "colour-cube");
+        assert_eq!(game.contract().variant, "solo");
+        assert_eq!(game.contract().seats, 1);
+        assert_eq!(game.phase(), GamePhase::Waiting);
+        game.reset(42);
+        assert_eq!(game.phase(), GamePhase::Active);
+        assert!(game.can_submit(0));
+        assert!(!game.can_submit(1));
+        let mut buf = [0u8; 32];
+        let mut sink = EventSink::new(&mut buf);
+        assert_eq!(game.submit(0, b"U", &mut sink), Ok(()));
+        assert_eq!(sink.as_str(), "MOVE U\n");
+
+        let mut referee = RefereeKind::new("colour-cube", Config::new(9, 42)).unwrap();
+        let fp = referee.contract().fingerprint();
+        assert_eq!(referee.contract().game, "colour-cube");
+        assert_eq!(referee.seat_count(), 1);
+        assert_eq!(referee.phase(), RefereePhase::Lobby);
+        referee.join(0, fp, "cube").unwrap();
+        assert_eq!(referee.phase(), RefereePhase::Active);
+        let events = referee.submit(0, b"R2").unwrap();
+        assert_eq!(events.as_str(), "MOVE R2\n");
     }
 }

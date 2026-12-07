@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the freestanding ARM game appliance (menu + UMPIRE + Checkers).
+# Build the freestanding ARM game appliance (game/mode menu + seven games).
 #
 #   sh misc/build-game-app.sh
 #

@@ -1,24 +1,26 @@
 //! Freestanding ARM text menu for the arm-rs game appliance.
 //!
 //! This is the `no_std` guest side of WP5. It is a thin terminal adapter over
-//! `game-core` (UMPIRE 2P, Checkers 2P, Theseus 1P) and `umpire-core` (UMPIRE
-//! 1P vs the deterministic AI). It owns no rules: every move is validated and
-//! resolved by the libraries. The adapter only turns their events and snapshots
-//! into human-facing game-client prose.
+//! `game-core` (UMPIRE 2P, Checkers 2P, Theseus, Lokarta, Chess, Minesweeper,
+//! Colour Cube) and `umpire-core` (UMPIRE 1P vs the deterministic AI). It owns
+//! no rules: every move is validated and resolved by the libraries. The adapter
+//! only turns their events and snapshots into human-facing game-client prose.
 //!
 //! I/O is three raw Linux syscalls supplied by `misc/game-app.c`:
 //! `guest_read(fd=0)`, `guest_write(fd=1)`, and `guest_exit`. Input is
 //! line-oriented so it works on the guest's canonical serial console and the
 //! wasm32 machine's line queue.
 //!
-//! The menu:
+//! The top-level menu selects a game, then a play mode:
 //!
 //! ```text
-//! 1) Rock, Paper, Scissors (UMPIRE) — 1 player vs computer
-//! 2) Rock, Paper, Scissors (UMPIRE) — 2 players, same keyboard
-//! 3) Checkers — 2 players, same keyboard
-//! 4) Theseus — maze mouse
-//! 5) Lokarta — Crow's Curse
+//! 1) Rock, Paper, Scissors   -> 1P vs computer / 2P hot-seat
+//! 2) Checkers                -> 2P hot-seat
+//! 3) Theseus                 -> 1P autopilot puzzle
+//! 4) Lokarta                 -> 1P story
+//! 5) Chess                   -> 1P vs computer / 2P hot-seat
+//! 6) Minesweeper             -> 1P classic
+//! 7) Colour Cube             -> 1P puzzle
 //! Q) Quit
 //! ```
 //!
@@ -39,8 +41,8 @@ use game_core::checkers_sm::{
     RED_MAN,
 };
 use game_core::{
-    ActionId, ActionInstance, ActionSet, CheckersGame, EventSink, Game, GamePhase, TextcoreGame,
-    TheseusGame, UmpireGame,
+    ActionId, ActionInstance, ActionSet, CheckersGame, ChessGame, ColorCubeGame, EventSink, Game,
+    GamePhase, MinesweeperGame, TextcoreGame, TheseusGame, UmpireGame,
 };
 use umpire_core::{Authority, Event, Intent, Move, Outcome, Phase};
 
@@ -232,8 +234,11 @@ fn write_hint(action: &ActionInstance) {
         }
         None => {
             write_text(token);
-            write_text("] ");
-            write_text(label);
+            write_text("]");
+            if !label.eq_ignore_ascii_case(token) {
+                write_text(" ");
+                write_text(label);
+            }
         }
     }
 }
@@ -500,18 +505,65 @@ fn run_umpire_2p() {
 // Menu
 // ---------------------------------------------------------------------------
 
-fn menu_actions() -> ActionSet {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GameChoice {
+    Rps,
+    Checkers,
+    Theseus,
+    Lokarta,
+    Chess,
+    Minesweeper,
+    ColourCube,
+}
+
+const RPS_MODES: &[(&str, &str)] = &[("1", "1P vs computer"), ("2", "2P hot-seat")];
+const CHESS_MODES: &[(&str, &str)] = &[("1", "1P vs computer"), ("2", "2P hot-seat")];
+const CHECKERS_MODES: &[(&str, &str)] = &[("1", "2P hot-seat")];
+const THESEUS_MODES: &[(&str, &str)] = &[("1", "1P autopilot puzzle")];
+const LOKARTA_MODES: &[(&str, &str)] = &[("1", "1P story")];
+const MINESWEEPER_MODES: &[(&str, &str)] = &[("1", "1P classic")];
+const COLOUR_CUBE_MODES: &[(&str, &str)] = &[("1", "1P puzzle")];
+
+impl GameChoice {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Rps => "Rock, Paper, Scissors",
+            Self::Checkers => "Checkers",
+            Self::Theseus => "Theseus — maze mouse",
+            Self::Lokarta => "Lokarta — Crow's Curse",
+            Self::Chess => "Chess",
+            Self::Minesweeper => "Minesweeper",
+            Self::ColourCube => "Colour Cube",
+        }
+    }
+
+    fn modes(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Rps => RPS_MODES,
+            Self::Checkers => CHECKERS_MODES,
+            Self::Theseus => THESEUS_MODES,
+            Self::Lokarta => LOKARTA_MODES,
+            Self::Chess => CHESS_MODES,
+            Self::Minesweeper => MINESWEEPER_MODES,
+            Self::ColourCube => COLOUR_CUBE_MODES,
+        }
+    }
+}
+
+fn game_menu_actions() -> ActionSet {
     let mut set = ActionSet::new();
-    push_action(&mut set, ActionId::SelectGame, "1", "Rock, Paper, Scissors — 1P");
-    push_action(&mut set, ActionId::SelectGame, "2", "Rock, Paper, Scissors — 2P");
-    push_action(&mut set, ActionId::SelectGame, "3", "Checkers — 2P");
-    push_action(&mut set, ActionId::SelectGame, "4", "Theseus — maze mouse");
-    push_action(&mut set, ActionId::SelectGame, "5", "Lokarta — Crow's Curse");
+    push_action(&mut set, ActionId::SelectGame, "1", "Rock, Paper, Scissors");
+    push_action(&mut set, ActionId::SelectGame, "2", "Checkers");
+    push_action(&mut set, ActionId::SelectGame, "3", "Theseus");
+    push_action(&mut set, ActionId::SelectGame, "4", "Lokarta");
+    push_action(&mut set, ActionId::SelectGame, "5", "Chess");
+    push_action(&mut set, ActionId::SelectGame, "6", "Minesweeper");
+    push_action(&mut set, ActionId::SelectGame, "7", "Colour Cube");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
 
-fn print_menu(set: &ActionSet) {
+fn print_game_menu(set: &ActionSet) {
     print(format_args!("\n{}\n  ARM GAME APPLIANCE\n{}\n", SEP, SEP));
     for action in set.iter() {
         match single_char(action.token()) {
@@ -523,7 +575,87 @@ fn print_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-5 or Q): ");
+    write_text("\n  Choose a game (1-7 or Q): ");
+}
+
+fn mode_actions(choice: GameChoice) -> ActionSet {
+    let mut set = ActionSet::new();
+    for (token, label) in choice.modes() {
+        push_action(&mut set, ActionId::SelectGame, token, label);
+    }
+    push_action(&mut set, ActionId::Menu, "q", "Back");
+    set
+}
+
+fn print_mode_menu(choice: GameChoice, set: &ActionSet) {
+    print_frame(choice.title());
+    write_text("  Choose a play mode.\n\n");
+    for action in set.iter() {
+        match single_char(action.token()) {
+            Some(ch) => print(format_args!(
+                "  {}) {}\n",
+                ch.to_ascii_uppercase(),
+                action.label()
+            )),
+            None => print(format_args!("  {}) {}\n", action.token(), action.label())),
+        }
+    }
+    match choice.modes().len() {
+        0 | 1 => write_text("\n  Choose 1 or Q: "),
+        count => print(format_args!("\n  Choose 1-{} or Q: ", count)),
+    }
+}
+
+fn choose_mode(choice: GameChoice) -> Option<u8> {
+    let mut line = [0u8; LINE_CAP + 1];
+    loop {
+        let set = mode_actions(choice);
+        clear_screen();
+        emit_actions(&set);
+        print_mode_menu(choice, &set);
+        let len = read_line(&mut line)?;
+        let command = match first_token(&line[..len]) {
+            Some(command) => command,
+            None => continue,
+        };
+        if command == b'q' || command == b'Q' {
+            return None;
+        }
+        if (b'1'..=b'9').contains(&command) {
+            let number = usize::from(command - b'0');
+            if number >= 1 && number <= choice.modes().len() {
+                return Some(number as u8);
+            }
+        }
+        write_text("\n  Please choose a listed mode, or Q to go back.\n");
+    }
+}
+
+fn run_game_choice(choice: GameChoice) {
+    let Some(mode) = choose_mode(choice) else {
+        return;
+    };
+    match choice {
+        GameChoice::Rps => {
+            if mode == 1 {
+                run_umpire_1p();
+            } else {
+                run_umpire_2p();
+            }
+        }
+        GameChoice::Checkers => run_checkers_2p(),
+        GameChoice::Theseus => run_theseus(),
+        GameChoice::Lokarta => run_lokarta(),
+        GameChoice::Chess => {
+            if mode == 1 {
+                run_chess_1p();
+            } else {
+                run_chess_2p();
+            }
+        }
+        GameChoice::Minesweeper => run_minesweeper(),
+        GameChoice::ColourCube => run_colour_cube(),
+    }
 }
 
 /// `#[no_mangle] game_app_main` — the C `_start` calls this and exits with the
@@ -532,21 +664,23 @@ fn print_menu(set: &ActionSet) {
 pub extern "C" fn game_app_main() -> i32 {
     let mut line = [0u8; LINE_CAP + 1];
     loop {
-        let set = menu_actions();
+        let set = game_menu_actions();
         clear_screen();
         emit_actions(&set);
-        print_menu(&set);
+        print_game_menu(&set);
         let Some(len) = read_line(&mut line) else {
             return 0;
         };
         match first_token(&line[..len]) {
-            Some(b'1') => run_umpire_1p(),
-            Some(b'2') => run_umpire_2p(),
-            Some(b'3') => run_checkers_2p(),
-            Some(b'4') => run_theseus(),
-            Some(b'5') => run_lokarta(),
+            Some(b'1') => run_game_choice(GameChoice::Rps),
+            Some(b'2') => run_game_choice(GameChoice::Checkers),
+            Some(b'3') => run_game_choice(GameChoice::Theseus),
+            Some(b'4') => run_game_choice(GameChoice::Lokarta),
+            Some(b'5') => run_game_choice(GameChoice::Chess),
+            Some(b'6') => run_game_choice(GameChoice::Minesweeper),
+            Some(b'7') => run_game_choice(GameChoice::ColourCube),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1, 2, 3, 4, 5, or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1-7 or Q.\n"),
             None => {}
         }
     }
@@ -998,6 +1132,427 @@ fn run_checkers_2p() {
                 notice = Some(
                     "  That move isn't legal. Choose a numbered move, 'moves', 'help', or 'q'.\n",
                 );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Chess 1P vs AI / 2P hot-seat (game-core)
+// ---------------------------------------------------------------------------
+
+fn print_chess_intro(solo: bool) {
+    if solo {
+        print_frame("Chess — You vs Computer");
+        write_text(
+            "  You play White; the computer answers as Black.\n  Pick a piece square, then a destination square.\n  Promotion defaults to queen; use e7e8q/e7e8r/e7e8b/e7e8n for others.\n  'back' clears a selected piece.  H Help   Q Menu\n",
+        );
+    } else {
+        print_frame("Chess — 2 players");
+        write_text(
+            "  Seat 1 = White (bottom) · Seat 2 = Black (top) · White moves first.\n  Pick a piece square, then a destination square.\n  Promotion defaults to queen; use e7e8q/e7e8r/e7e8b/e7e8n for others.\n  'back' clears a selected piece.  H Help   Q Menu\n",
+        );
+    }
+}
+
+fn chess_turn_text(game: &ChessGame, solo: bool) {
+    if solo {
+        write_text("  You are White.  ");
+    } else if game.can_submit(0) {
+        write_text("  Seat 1 (White) to move.  ");
+    } else {
+        write_text("  Seat 2 (Black) to move.  ");
+    }
+    if game.selected().is_some() {
+        write_text("Piece selected: choose a destination or 'back'.");
+    } else {
+        write_text("Choose a piece.");
+    }
+    write_text("\n");
+}
+
+fn run_chess_1p() {
+    run_chess(true);
+}
+
+fn run_chess_2p() {
+    run_chess(false);
+}
+
+fn run_chess(solo: bool) {
+    let mut game = ChessGame::new();
+    game.reset(42);
+
+    let mut line = [0u8; LINE_CAP + 1];
+    let mut view_buf = [0u8; 4096];
+    let mut event_buf = [0u8; 256];
+    let mut announced = false;
+    let mut first = true;
+    let mut notice: Option<&'static str> = None;
+
+    loop {
+        let over = game.phase() == GamePhase::Over;
+        let seat = if over || solo {
+            0u8
+        } else if game.can_submit(0) {
+            0u8
+        } else {
+            1u8
+        };
+
+        let mut set = ActionSet::new();
+        game.actions(if over { 0 } else { seat }, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_chess_intro(solo);
+            first = false;
+        }
+
+        {
+            let mut sink = EventSink::new(&mut view_buf);
+            game.view(if over { 0 } else { seat }, &mut sink);
+            write_text(sink.as_str());
+        }
+
+        if over {
+            if !announced {
+                let result = match (solo, game.winner()) {
+                    (true, Some(0)) => "You win",
+                    (true, Some(1)) => "Computer wins",
+                    (false, Some(0)) => "White (Seat 1) wins",
+                    (false, Some(1)) => "Black (Seat 2) wins",
+                    _ => "Draw",
+                };
+                print(format_args!(
+                    "\n  Chess over — {}.  Hash 0x{:016x}\n",
+                    result,
+                    game.hash()
+                ));
+                announced = true;
+            }
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
+            let Some(len) = read_line(&mut line) else {
+                return;
+            };
+            let Some(command) = first_token(&line[..len]) else {
+                continue;
+            };
+            if command == b'q' || command == b'Q' {
+                return;
+            }
+            if command == b'n' || command == b'N' {
+                game.reset(42);
+                announced = false;
+                first = true;
+                notice = None;
+                continue;
+            }
+            write_text("\n  Please enter N (new match) or Q (menu).\n");
+            continue;
+        }
+
+        chess_turn_text(&game, solo);
+        if let Some(text) = notice.take() {
+            write_text(text);
+        }
+        write_text("  Action ");
+        write_action_hints(&set);
+        write_text(" > ");
+
+        let Some(len) = read_line(&mut line) else {
+            return;
+        };
+        let Some(command) = first_token(&line[..len]) else {
+            continue;
+        };
+        if command == b'q' || command == b'Q' {
+            return;
+        }
+        if is_help(&line[..len]) {
+            notice = Some(
+                "  Pick a highlighted from-square, then a destination square.\n  Example: e2, then e4 (or type e2e4). 'back' clears a selection.\n  Promotion defaults to queen; use e7e8q, e7e8r, e7e8b, or e7e8n.\n  H/help, Q/menu. Over: N/new, Q/menu.\n",
+            );
+            continue;
+        }
+
+        let (result, event_len) = {
+            let mut sink = EventSink::new(&mut event_buf);
+            let result = game.submit(seat, &line[..len], &mut sink);
+            (result, sink.len())
+        };
+        match result {
+            Ok(()) => {
+                notice = None;
+                if event_len > 0 {
+                    let events = core::str::from_utf8(&event_buf[..event_len]).unwrap_or("");
+                    write_text("\n  ");
+                    write_text(events);
+                }
+                if solo && game.phase() == GamePhase::Active && !game.can_submit(0) {
+                    let mut ai_buf = [0u8; 128];
+                    let ai_len = {
+                        let mut sink = EventSink::new(&mut ai_buf);
+                        let moved = game.ai_step(2, &mut sink);
+                        if !moved {
+                            notice = Some("  The computer has no legal reply.\n");
+                        }
+                        sink.len()
+                    };
+                    if ai_len > 0 {
+                        let events = core::str::from_utf8(&ai_buf[..ai_len]).unwrap_or("");
+                        write_text("\n  ");
+                        write_text(events);
+                    }
+                }
+            }
+            Err(_) => {
+                notice = Some(
+                    "  That move isn't legal. Pick a highlighted from-square, then a destination.\n",
+                );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Minesweeper 1P (game-core)
+// ---------------------------------------------------------------------------
+
+fn print_minesweeper_intro() {
+    print_frame("Minesweeper — 1 player");
+    write_text(
+        "  8x8 board, 10 mines. Move the cursor with Up/Down/Left/Right,\n  then Reveal or Flag the bracketed cell. The first reveal is safe.\n  H Help   Q Menu\n",
+    );
+}
+
+fn run_minesweeper() {
+    let mut game = MinesweeperGame::new();
+    game.reset(42);
+
+    let mut line = [0u8; LINE_CAP + 1];
+    let mut view_buf = [0u8; 2048];
+    let mut event_buf = [0u8; 256];
+    let mut announced = false;
+    let mut first = true;
+    let mut notice: Option<&'static str> = None;
+
+    loop {
+        let over = game.phase() == GamePhase::Over;
+
+        let mut set = ActionSet::new();
+        game.actions(0, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_minesweeper_intro();
+            first = false;
+        }
+
+        {
+            let mut sink = EventSink::new(&mut view_buf);
+            game.view(0, &mut sink);
+            write_text(sink.as_str());
+        }
+
+        if over {
+            if !announced {
+                let result = if game.winner().is_some() {
+                    "Board cleared"
+                } else {
+                    "Mine detonated"
+                };
+                print(format_args!(
+                    "\n  Minesweeper over — {}.  Hash 0x{:016x}\n",
+                    result,
+                    game.hash()
+                ));
+                announced = true;
+            }
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
+            let Some(len) = read_line(&mut line) else {
+                return;
+            };
+            let Some(command) = first_token(&line[..len]) else {
+                continue;
+            };
+            let text = core::str::from_utf8(&line[..len]).unwrap_or("").trim();
+            if command == b'q' || command == b'Q' {
+                return;
+            }
+            if command == b'n' || command == b'N' || text.eq_ignore_ascii_case("new") {
+                game.reset(42);
+                announced = false;
+                first = true;
+                notice = None;
+                continue;
+            }
+            write_text("\n  Please enter N (new board) or Q (menu).\n");
+            continue;
+        }
+
+        if let Some(text) = notice.take() {
+            write_text(text);
+        }
+        write_text("  Action ");
+        write_action_hints(&set);
+        write_text(" > ");
+
+        let Some(len) = read_line(&mut line) else {
+            return;
+        };
+        let Some(command) = first_token(&line[..len]) else {
+            continue;
+        };
+        if command == b'q' || command == b'Q' {
+            return;
+        }
+        if is_help(&line[..len]) {
+            notice = Some(
+                "  Move the cursor with Up/Down/Left/Right (u/d/l/r).\n  Reveal (enter) or Flag (f) the bracketed cell.\n  The first reveal is always safe. H/help, Q/menu.\n",
+            );
+            continue;
+        }
+
+        let (result, event_len) = {
+            let mut sink = EventSink::new(&mut event_buf);
+            let result = game.submit(0, &line[..len], &mut sink);
+            (result, sink.len())
+        };
+        match result {
+            Ok(()) => {
+                notice = None;
+                if event_len > 0 {
+                    let events = core::str::from_utf8(&event_buf[..event_len]).unwrap_or("");
+                    write_text("\n  ");
+                    write_text(events);
+                }
+            }
+            Err(_) => {
+                notice = Some("  That action isn't valid here. Use Up/Down/Left/Right, Reveal, or Flag.\n");
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Colour Cube 1P (game-core / vendored color-cube)
+// ---------------------------------------------------------------------------
+
+fn print_colour_cube_intro() {
+    print_frame("Colour Cube — 1 player");
+    write_text(
+        "  A seeded 25-turn scramble of a 3x3 cube. Apply face turns U/R/F/D/L/B;\n  each has a clockwise, half-turn (2), and counter-clockwise (') form.\n  Solve every face to one colour.  H Help   Q Menu\n",
+    );
+}
+
+fn run_colour_cube() {
+    let mut game = ColorCubeGame::new();
+    game.reset(42);
+
+    let mut line = [0u8; LINE_CAP + 1];
+    let mut view_buf = [0u8; 4096];
+    let mut event_buf = [0u8; 256];
+    let mut announced = false;
+    let mut first = true;
+    let mut notice: Option<&'static str> = None;
+
+    loop {
+        let over = game.phase() == GamePhase::Over;
+
+        let mut set = ActionSet::new();
+        game.actions(0, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_colour_cube_intro();
+            first = false;
+        }
+
+        {
+            let mut sink = EventSink::new(&mut view_buf);
+            game.view(0, &mut sink);
+            write_text(sink.as_str());
+        }
+
+        if over {
+            if !announced {
+                print(format_args!(
+                    "\n  Solved!  Hash 0x{:016x}\n",
+                    game.hash()
+                ));
+                announced = true;
+            }
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
+            let Some(len) = read_line(&mut line) else {
+                return;
+            };
+            let Some(command) = first_token(&line[..len]) else {
+                continue;
+            };
+            let text = core::str::from_utf8(&line[..len]).unwrap_or("").trim();
+            if command == b'q' || command == b'Q' {
+                return;
+            }
+            if command == b'n' || command == b'N' || text.eq_ignore_ascii_case("new") {
+                game.reset(42);
+                announced = false;
+                first = true;
+                notice = None;
+                continue;
+            }
+            write_text("\n  Please enter N (new scramble) or Q (menu).\n");
+            continue;
+        }
+
+        if let Some(text) = notice.take() {
+            write_text(text);
+        }
+        write_text("  Action ");
+        write_action_hints(&set);
+        write_text(" > ");
+
+        let Some(len) = read_line(&mut line) else {
+            return;
+        };
+        let Some(command) = first_token(&line[..len]) else {
+            continue;
+        };
+        if command == b'q' || command == b'Q' {
+            return;
+        }
+        if is_help(&line[..len]) {
+            notice = Some(
+                "  Face turns: U/R/F/D/L/B, plus 2 for a half-turn and ' for\n  counter-clockwise (for example R2 or U'). H/help, Q/menu.\n",
+            );
+            continue;
+        }
+
+        let (result, event_len) = {
+            let mut sink = EventSink::new(&mut event_buf);
+            let result = game.submit(0, &line[..len], &mut sink);
+            (result, sink.len())
+        };
+        match result {
+            Ok(()) => {
+                notice = None;
+                if event_len > 0 {
+                    let events = core::str::from_utf8(&event_buf[..event_len]).unwrap_or("");
+                    write_text("\n  ");
+                    write_text(events);
+                }
+            }
+            Err(_) => {
+                notice = Some("  That isn't a face turn. Use U/R/F/D/L/B, 2, or '.\n");
             }
         }
     }

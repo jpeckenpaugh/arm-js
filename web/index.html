@@ -65,17 +65,21 @@
         <h2>What you are seeing</h2>
         <p>
           The guest is the freestanding <code>game-appliance</code> ARM binary:
-          <code>game-core</code> (UMPIRE 2P and Checkers 2P) plus
-          <code>umpire-core</code> (UMPIRE 1P vs AI), statically linked with a
-          raw-syscall C adapter. <code>arm-core</code> executes its A32
-          instructions; <code>arm-wasm</code> supplies flat RAM, the ELF
-          loader, and <code>read</code>/<code>write</code>/<code>exit_group</code>.
+          <code>game-core</code> (UMPIRE 2P, Checkers, Theseus, Lokarta, Chess,
+          Minesweeper, Colour Cube) plus <code>umpire-core</code> (UMPIRE 1P vs
+          AI), statically linked with a raw-syscall C adapter.
+          <code>arm-core</code> executes its A32 instructions;
+          <code>arm-wasm</code> supplies flat RAM, the ELF loader, and
+          <code>read</code>/<code>write</code>/<code>exit_group</code>.
         </p>
         <dl>
           <dt>Menu</dt>
           <dd>
-            <code>1</code> UMPIRE 1P, <code>2</code> UMPIRE 2P hot-seat,
-            <code>3</code> Checkers 2P hot-seat, <code>q</code> quit.
+            Select a game, then a play mode: <code>1</code> Rock, Paper,
+            Scissors (1P/2P), <code>2</code> Checkers (2P), <code>3</code>
+            Theseus, <code>4</code> Lokarta, <code>5</code> Chess (1P/2P),
+            <code>6</code> Minesweeper, <code>7</code> Colour Cube,
+            <code>q</code> quit.
           </dd>
           <dt>UMPIRE 1P</dt>
           <dd>
@@ -105,6 +109,6 @@
       <span id="meta"></span>
     </footer>
 
-    <script type="module" src="./hypervisor.js?v=20261207a"></script>
+    <script type="module" src="./hypervisor.js?v=20261207b"></script>
   </body>
 </html>

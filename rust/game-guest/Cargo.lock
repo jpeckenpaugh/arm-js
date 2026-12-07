@@ -3,9 +3,14 @@
 version = 4
 
 [[package]]
+name = "color-cube-core"
+version = "0.1.0"
+
+[[package]]
 name = "game-core"
 version = "0.1.0"
 dependencies = [
+ "color-cube-core",
  "umpire-core",
 ]
 

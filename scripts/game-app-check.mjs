@@ -7,11 +7,12 @@
 //
 //   node scripts/game-app-check.mjs [--wasm PATH] [--elf PATH] [--input TEXT]
 //
-// Default transcript: UMPIRE 1P (seed 42, R/P/S/R/P) -> menu -> Checkers 2P
-// (legal opening 20 16 / 8 12) -> menu -> Theseus 1P (autopilot on, step,
-// take control, manual east) -> menu -> Lokarta (title, adventurer, name,
-// fortune) -> menu -> quit. Exits 0 only if the guest ran to exit_group(0),
-// printed all four game names, and reached the UMPIRE hash.
+// Default transcript: game menu -> RPS 1P (seed 42, R/P/S/R/P) -> Checkers 2P
+// (legal opening 20 16 / 8 12) -> Theseus 1P (autopilot on, step, take control,
+// manual east) -> Lokarta (title, adventurer, name, fortune) -> Chess 1P
+// (e2/e4 + AI reply) -> Minesweeper (first reveal) -> Colour Cube (U) -> quit.
+// Exits 0 only if the guest ran to exit_group(0), printed all seven game names,
+// and reached the UMPIRE hash.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -20,29 +21,46 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const DEFAULT_INPUT = [
-  "1", // UMPIRE 1P vs AI
+  "1", // game: Rock, Paper, Scissors
+  "1", // mode: 1P vs computer
   "r",
   "p",
   "s",
   "r",
   "p",
-  "q", // back to menu
-  "3", // Checkers 2P
+  "q", // back to game menu
+  "2", // game: Checkers
+  "1", // mode: 2P hot-seat
   "20 16",
   "8 12",
-  "q", // back to menu
-  "4", // Theseus 1P
+  "q", // back to game menu
+  "3", // game: Theseus
+  "1", // mode: 1P autopilot puzzle
   "auto", // hand over to the mouse's relay-memory autopilot
   "step", // advance one autopilot decision
   "manual", // take control back (manual N/E/S/W return)
   "e", // manual step east
-  "q", // back to menu
-  "5", // Lokarta: Crow's Curse
+  "q", // back to game menu
+  "4", // game: Lokarta
+  "1", // mode: 1P story
   "confirm", // title -> choose adventurer
   "1", // Guy
   "1", // default name
   "1", // fortune
-  "q", // back to menu
+  "q", // back to game menu
+  "5", // game: Chess
+  "1", // mode: 1P vs computer
+  "e2", // select white pawn
+  "e4", // play e2e4; the computer replies
+  "q", // back to game menu
+  "6", // game: Minesweeper
+  "1", // mode: 1P classic
+  "reveal", // first reveal is safe
+  "q", // back to game menu
+  "7", // game: Colour Cube
+  "1", // mode: 1P puzzle
+  "U", // one face turn
+  "q", // back to game menu
   "q", // quit
 ].join("\n") + "\n";
 
@@ -57,7 +75,16 @@ const DEFAULTS = {
 
 const EXPECT = {
   exit: 0,
-  strings: ["Rock, Paper, Scissors", "Checkers", "Theseus", "Lokarta", "0x48f2082f6ae60e09"],
+  strings: [
+    "Rock, Paper, Scissors",
+    "Checkers",
+    "Theseus",
+    "Lokarta",
+    "Chess",
+    "Minesweeper",
+    "Colour Cube",
+    "0x48f2082f6ae60e09",
+  ],
 };
 
 function parseArgs(argv) {

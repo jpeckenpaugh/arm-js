@@ -1,6 +1,6 @@
 # Status
 
-As of **2026-12-06**, local work is based on upstream `5afce12` and is
+As of **2026-12-07**, local work is based on upstream `5afce12` and is
 committed on `main` (fork: `jpeckenpaugh/arm-rs-livive-net`). The 2026-12-06
 session resolved the long-standing `sleep`/timer blocker (KI-1): it was a
 userspace FPA coprocessor trap plus a missing `LDRT` writeback, not a frozen
@@ -27,8 +27,11 @@ clocksource.
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P; TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
 | Theseus (1P maze) | `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
-| Lokarta (1P RPG) | `textcore` vendored, 1 MiB bump allocator, dynamic action sets, menu option 5; 99 core tests |
-| ARM appliance menu | `make game-app-check` → one ARM ELF boots to UMPIRE 1P/2P, Checkers, Theseus, and Lokarta; browser loads it |
+| Lokarta (1P RPG) | `textcore` vendored, 1 MiB bump allocator, dynamic action sets, menu option 4; 99 core tests |
+| Chess (1P/2P) | vendored `chess_sm`, piece-first move selection, AI step for 1P, promotion suffixes, 121 core tests at port |
+| Minesweeper (1P) | vendored `mine-sm`, cursor board, safe first reveal, flags, masked view; 134 core tests at port |
+| Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
+| ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, and Colour Cube |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -64,6 +67,7 @@ Latest durable snapshots:
 - [`results/2026-12-07-theseus-port.md`](results/2026-12-07-theseus-port.md)
 - [`results/2026-12-07-theseus-autopilot.md`](results/2026-12-07-theseus-autopilot.md)
 - [`results/2026-12-07-lokarta-port.md`](results/2026-12-07-lokarta-port.md)
+- [`results/2026-12-07-remaining-cores-menu.md`](results/2026-12-07-remaining-cores-menu.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)

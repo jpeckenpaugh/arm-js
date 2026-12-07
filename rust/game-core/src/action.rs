@@ -10,7 +10,7 @@
 //! push that would overflow the set or a buffer is refused whole.
 
 /// Maximum number of actions in one runtime projection.
-pub const ACTION_CAP: usize = 16;
+pub const ACTION_CAP: usize = 32;
 
 /// Maximum token length, in bytes.
 pub const ACTION_TOKEN_CAP: usize = 16;

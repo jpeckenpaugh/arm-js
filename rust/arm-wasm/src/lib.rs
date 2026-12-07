@@ -35,7 +35,7 @@ const ABI_VERSION: u32 = 1;
 
 const RAM_SIZE: usize = 0x0040_0000; // 4 MiB, same as arm-run
 const STACK_TOP: u32 = 0x0020_0000;
-const ELF_CAP: usize = 0x0004_0000; // 256 KiB staging
+const ELF_CAP: usize = 0x0008_0000; // 512 KiB staging
 const OUT_CAP: usize = 0x0000_4000; // 16 KiB per drain
 const IN_CAP: usize = 0x0000_2000; // 8 KiB line input
 const MAX_IO: usize = 0x0000_1000;

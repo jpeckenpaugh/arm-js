@@ -206,14 +206,21 @@ direction actions, a text board, manual ↔ Autopilot/Step/Take-control switchin
 and the same contract/action/OSC path. The view includes the relay memory.
 
 Lokarta is the first `alloc`-using solo port: vendored `textcore`, a 1 MiB bump
-allocator in the ARM guest, dynamic action sets, and menu option 5.
+allocator in the ARM guest, dynamic action sets, and menu option 4.
+
+Chess is a Tier-A 2P/open port (vendored `chess_sm`) with piece-first action
+selection: the first action set is legal origin squares, then destinations for
+the selected piece. The same adapter supports 1P vs the deterministic search at
+the host layer. Minesweeper is a masked 1P cursor board (`mine-sm`), and Colour
+Cube is a seeded 1P 18-face-turn puzzle (`color-cube-core`). The appliance menu
+selects a game first, then a mode.
 
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text
 client. `rust/game-guest` + `misc/game-app.c` compile the text menu and games
 into one ARM ELF (`share/game-appliance`, `web/game-appliance.elf`), which boots
-to UMPIRE 1P/2P and Checkers. No framebuffer or networking subsystem is
-involved; `make referee-check` and `make game-app-check` are the gates.
+to all seven games. No framebuffer or networking subsystem is involved;
+`make referee-check` and `make game-app-check` are the gates.
 
 ## Fault policy
 
