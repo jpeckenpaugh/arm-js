@@ -206,7 +206,7 @@ direction actions, a text board, manual ↔ Autopilot/Step/Take-control switchin
 and the same contract/action/OSC path. The view includes the relay memory.
 
 Lokarta is the first `alloc`-using solo port: vendored `textcore`, a 1 MiB bump
-allocator in the ARM guest, dynamic action sets, and menu option 4.
+allocator in the ARM guest, and dynamic action sets.
 
 Chess is a Tier-A 2P/open port (vendored `chess_sm`) with piece-first action
 selection: the first action set is legal origin squares, then destinations for

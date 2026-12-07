@@ -85,17 +85,21 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - two-player referee: `rust/game-core` + `rust/referee-cli` host UMPIRE 2P
     and Checkers 2P over TCP or a shared folder; `make referee-check`;
   - ARM appliance menu: `rust/game-guest` + `misc/game-app.c` boot one ARM ELF
-    into UMPIRE 1P/2P and Checkers; `make game-app`, `make game-app-check`;
-    `web/game-appliance.elf` is the browser asset.
+    into a game-first menu (UMPIRE 1P/2P, Checkers 1P/2P, Theseus, Lokarta,
+    Chess, Minesweeper, Colour Cube, Byte-Y-Mice); `make game-app`,
+    `make game-app-check`; `web/game-appliance.elf` is the browser asset.
   - action contract UI: `game-core` publishes `ActionSet`; the guest emits a
     hidden OSC manifest and the browser shows only valid buttons; raw input is
     behind `⌨ debug`.
-  - Theseus 1P port: vendored `theseus-sm`, `game-core` adapter, menu option 4;
-    manual + Autopilot/auto-step/Take control with relay-memory view and
-    heading glyphs; see `docs/results/2026-12-07-theseus-port.md` and
+  - Theseus 1P port: vendored `theseus-sm`, `game-core` adapter; manual +
+    Autopilot/auto-step/Take control with relay-memory view and heading glyphs;
+    see `docs/results/2026-12-07-theseus-port.md` and
     `docs/results/2026-12-07-theseus-autopilot.md`.
-  - Lokarta 1P port: vendored `textcore`, 1 MiB bump allocator, menu option 5;
-    see `docs/results/2026-12-07-lokarta-port.md`.
+  - Lokarta 1P port: vendored `textcore`, 1 MiB bump allocator, dynamic action
+    sets; see `docs/results/2026-12-07-lokarta-port.md`.
+  - Byte-Y-Mice 1P port: vendored `bym-core` (`vendor/bym-livive-net`), 15×19
+    maze chase with crumb/cheese/shield/speed/boots power-ups and six creature
+    behaviors; see `docs/results/2026-12-07-byte-y-mice-port.md`.
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a
