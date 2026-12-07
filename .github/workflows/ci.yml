@@ -45,11 +45,14 @@ jobs:
       - name: Fork-delta inventory
         run: python3 scripts/check_fork_delta.py
 
+      - name: Two-player game/referee gate
+        run: make referee-check
+
       - name: Fast eval
         run: ./eval.sh --fast
 
   web:
-    name: web gate (wasm32 machine + UMPIRE ELF)
+    name: web gate (wasm32 machine + game appliance)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

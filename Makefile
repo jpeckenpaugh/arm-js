@@ -31,7 +31,8 @@ CPU_GATE_IDS ?= 01,02,03,04,15
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
-        arm-run-check web web-check
+        arm-run-check web web-check game-core-test referee-test referee-selftest referee-check \
+        game-app game-app-check
 
 help:
 	@printf '%s\n' \
@@ -64,17 +65,23 @@ help:
 	  '  make umpire-play     interactive menu client transcript + hash' \
 	  '  make umpire-core     run share/umpire-play bare-metal on the Rust core' \
 	  '  make umpire-core-check  bare-metal transcript vs qemu-arm (Docker)' \
+	  '  make game-core-test  cargo test the two-player game/referee core (fast)' \
+	  '  make referee-test    referee-cli TCP + shared-folder transport tests' \
+	  '  make referee-selftest  in-process UMPIRE + Checkers two-client transcripts' \
+	  '  make referee-check   game-core tests + referee tests + both selftests' \
+	  '  make game-app        build the ARM appliance menu (Docker)' \
+	  '  make game-app-check  scripted menu/game transcript on the wasm machine' \
 	  '  make web            build the wasm32 browser machine + site assets' \
-	  '  make web-check      headless wasm machine transcript check' \
+	  '  make web-check      headless wasm machine + game appliance checks' \
 	  '  make external        payloads + umpire + both demos' \
 	  '  make clean-logs      remove generated eval/last_*.log artifacts'
 
 all: check
 
-check: arm-core-test fast eval cpu-gate
+check: arm-core-test game-core-test referee-check fast eval cpu-gate
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test arm-run-check web-check
+ci-local: fork-delta arm-core-test arm-run-check game-core-test referee-check web-check
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
 		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
@@ -197,6 +204,27 @@ umpire-core-check:
 
 external: payloads umpire umpire-demo umpire-play umpire-core-check
 
+# Two-player referee: no_std game core + one authority, two line clients.
+game-core-test:
+	cargo test --manifest-path rust/game-core/Cargo.toml
+
+referee-test:
+	cargo test --manifest-path rust/referee-cli/Cargo.toml
+
+referee-selftest:
+	cargo run --quiet --manifest-path rust/referee-cli/Cargo.toml -- --game umpire --selftest
+	cargo run --quiet --manifest-path rust/referee-cli/Cargo.toml -- --game checkers --selftest
+
+referee-check: game-core-test referee-test referee-selftest
+
+# ARM appliance: one text menu, no framebuffer, games compiled into the guest.
+game-app:
+	sh misc/build-game-app.sh
+
+game-app-check: web
+	node scripts/game-app-check.mjs \
+	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
+
 # Browser machine: arm-core + ELF loader + syscall shim compiled to wasm32.
 # The site is served from web/ (GitHub Pages, main:/web).
 web:
@@ -204,6 +232,14 @@ web:
 	    --release --target wasm32-unknown-unknown
 	cp rust/arm-wasm/target/wasm32-unknown-unknown/release/arm_wasm.wasm \
 	    web/arm-machine.wasm
+	@if [ -f share/game-appliance ]; then \
+		cp share/game-appliance web/game-appliance.elf; \
+	elif [ -f web/game-appliance.elf ]; then \
+		echo "web: using committed web/game-appliance.elf"; \
+	else \
+		echo "web: no game appliance ELF (run: make game-app)"; \
+		exit 1; \
+	fi
 	@if [ -f share/umpire-play ]; then \
 		cp share/umpire-play web/umpire-play.elf; \
 	elif [ -f web/umpire-play.elf ]; then \
@@ -216,6 +252,8 @@ web:
 web-check: web
 	node scripts/arm-wasm-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/umpire-play.elf
+	node scripts/game-app-check.mjs \
+	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
 
 clean-logs:
 	rm -f eval/last_boot.log eval/last_failure.md eval/last_coverage.json \

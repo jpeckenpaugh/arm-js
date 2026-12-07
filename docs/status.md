@@ -24,6 +24,8 @@ clocksource.
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
 | UMPIRE guest clients | `umpire-guest-demo.py` (JSONL) and `umpire-play-demo.py` (menu) |
 | Browser UMPIRE demo | real ARM ELF on the Rust CPU in wasm32 (`rust/arm-wasm`, `web/`), <https://arm-rs.livive.net/> |
+| Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P; TCP + shared-folder transport, one `no_std` authority |
+| ARM appliance menu | `make game-app-check` → one ARM ELF boots to UMPIRE 1P/2P and Checkers; browser loads it |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -54,6 +56,7 @@ Latest durable snapshots:
 - [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md)
 - [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md)
 - [`results/2026-12-06-browser-wasm-umpire.md`](results/2026-12-06-browser-wasm-umpire.md)
+- [`results/2026-12-07-two-player-referee-and-menu.md`](results/2026-12-07-two-player-referee-and-menu.md)
 - [`../HANDOFF.md`](../HANDOFF.md) — last-day manual (ground vs air, traps)
 
 ## Sprint 4 — Gated Core (2026-12-06)

@@ -1,0 +1,24 @@
+[package]
+name = "game-guest"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "freestanding ARM text game menu: UMPIRE 1P/2P and Checkers 2P"
+publish = false
+
+# Standalone crate: do not join any parent workspace.
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+game-core = { path = "../game-core" }
+umpire-core = { path = "../../vendor/umpire-livive-net/core" }
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1

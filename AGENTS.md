@@ -17,6 +17,9 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
   differential oracle and a Linux-boot plan (B17–B20),
 - a wasm32 browser machine (`rust/arm-wasm`) that runs the real ARM UMPIRE ELF
   on the Rust CPU, published at <https://arm-rs.livive.net/>,
+- a two-player referee (`rust/game-core`, `rust/referee-cli`) with UMPIRE 2P
+  and Checkers 2P over TCP or a shared folder, plus an ARM appliance menu
+  (`rust/game-guest`) that boots into UMPIRE 1P/2P and Checkers,
 - an automated eval suite, a root `Makefile` of reproducible scenarios, and
   GitHub Actions CI with pinned toolchains and mutation/determinism controls.
 
@@ -72,6 +75,13 @@ make umpire-core-check
 # Build/check the wasm32 browser machine (Rust CPU in the browser)
 make web
 make web-check
+
+# Two-player referee: one no_std authority, two text clients
+make referee-check
+
+# ARM appliance menu (UMPIRE 1P/2P + Checkers) and its wasm transcript
+make game-app
+make game-app-check
 
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js
@@ -144,6 +154,8 @@ misc/rust9p.js           Node HostFs + Rust9p adapter for Virtio9P
 misc/rust9p-selftest.js  synthetic 9P client over the wasm engine
 misc/umpire-guest.c      freestanding ARM JSONL client (canonical events)
 misc/umpire-play.c       freestanding ARM menu client
+misc/game-app.c          freestanding ARM game-appliance menu
+misc/build-game-app.sh   build the ARM game-appliance ELF
 misc/*-demo.py           guest client demos
 misc/*-check.py          deterministic / timer / KI-8 scenario drivers
 scripts/check_fork_delta.py  js/ patch -> covering-artifact inventory
@@ -154,6 +166,10 @@ rust/arm9p/              no_std 9P2000.u protocol engine (11 protocol tests)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
 rust/arm-core/           no_std A32 CPU/Bus/Trap/Host skeleton
 rust/arm-wasm/           wasm32 machine: arm-core + ELF loader + syscall shim
+rust/game-core/          no_std games + contract + two-player referee
+rust/referee-cli/        one authority, two clients (TCP / shared folder)
+rust/player-cli/         terminal client for the referee
+rust/game-guest/         no_std ARM appliance menu staticlib
 rust/arm-cli/            micro-program trace driver
 rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim

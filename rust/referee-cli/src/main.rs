@@ -1,7 +1,7 @@
 use std::net::TcpListener;
 
 use game_core::{Config, RefereeKind};
-use referee_cli::{parse_args, selftest, serve};
+use referee_cli::{parse_args, selftest, serve, serve_mailbox};
 
 fn main() {
     if let Err(error) = run() {
@@ -23,6 +23,12 @@ fn run() -> Result<(), String> {
 
     let referee = RefereeKind::new(&options.game, Config::new(options.match_id, options.seed))
         .ok_or_else(|| format!("unknown game: {} (try: umpire)", options.game))?;
+
+    if let Some(dir) = options.mailbox.as_deref() {
+        println!("MAILBOX {}", dir.display());
+        return serve_mailbox(referee, dir, options.transcript)
+            .map_err(|error| format!("mailbox: {error}"));
+    }
 
     let listener = TcpListener::bind(&options.listen)
         .map_err(|error| format!("bind {}: {error}", options.listen))?;

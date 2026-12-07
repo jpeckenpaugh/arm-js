@@ -1,7 +1,8 @@
-// UMPIRE on arm-rs — minimal wasm hypervisor.
+// arm-rs game appliance — minimal wasm hypervisor.
 //
 // This file owns no game rules. It loads the real ARM ELF into the wasm32
-// machine, moves guest stdin/stdout, and schedules bounded CPU slices.
+// machine, moves guest stdin/stdout, and schedules bounded CPU slices. The ELF
+// boots straight into its own text menu; the guest owns the games.
 
 const SLICE_STEPS = 2_000_000;
 const MAX_TERMINAL = 200_000;
@@ -12,9 +13,8 @@ const pcEl = document.getElementById("pc");
 const metaEl = document.getElementById("meta");
 const form = document.getElementById("form");
 const input = document.getElementById("input");
-const seedInput = document.getElementById("seed");
+const submitButton = form.querySelector("button");
 const buttons = [...document.querySelectorAll("button[data-line]")];
-const newButton = document.getElementById("new");
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -68,9 +68,8 @@ function stop(message) {
   exited = true;
   setStatus(message);
   input.disabled = true;
-  form.querySelector("button").disabled = true;
+  submitButton.disabled = true;
   for (const button of buttons) button.disabled = true;
-  newButton.disabled = true;
 }
 
 async function pump() {
@@ -143,7 +142,7 @@ async function boot() {
     setStatus("fetching machine…");
     const [wasmResponse, elfResponse] = await Promise.all([
       fetch("./arm-machine.wasm", { cache: "no-cache" }),
-      fetch("./umpire-play.elf", { cache: "no-cache" }),
+      fetch("./game-appliance.elf", { cache: "no-cache" }),
     ]);
     if (!wasmResponse.ok) throw new Error(`wasm HTTP ${wasmResponse.status}`);
     if (!elfResponse.ok) throw new Error(`elf HTTP ${elfResponse.status}`);
@@ -172,23 +171,16 @@ async function boot() {
     metaEl.textContent = `wasm ${wasmBytes.byteLength}B · elf ${elf.length}B`;
     setStatus("loaded");
     append(
-      "# UMPIRE on arm-rs — real ARM binary on the Rust A32 core (wasm32)\n" +
-        "# The hypervisor only moves bytes; the guest owns the rules.\n\n",
+      "# arm-rs game appliance — real ARM binary on the Rust A32 core (wasm32)\n" +
+        "# The hypervisor only moves bytes; the guest menu and rules live in the ARM binary.\n\n",
     );
 
-    // Start a match so the page is immediately playable.
-    queue.push(`n ${seedValue()}`);
+    // The guest prints its own menu; do not pre-seed any commands.
     pump();
   } catch (error) {
     setStatus(`boot failed: ${error.message}`);
     append(`\n# boot failed: ${error.message}\n`);
   }
-}
-
-function seedValue() {
-  const raw = Number(seedInput.value);
-  if (!Number.isFinite(raw)) return 42;
-  return Math.max(0, Math.min(0xffff_ffff, Math.floor(raw)));
 }
 
 form.addEventListener("submit", (event) => {
@@ -198,8 +190,6 @@ form.addEventListener("submit", (event) => {
   send(value);
 });
 
-newButton.addEventListener("click", () => send(`n ${seedValue()}`));
-
 for (const button of buttons) {
   button.addEventListener("click", () => send(button.dataset.line));
 }
@@ -208,14 +198,10 @@ window.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement) return;
   const key = event.key.toLowerCase();
-  if (key === "n") {
-    send(`n ${seedValue()}`);
-  } else if (key === "r" || key === "p" || key === "s" || key === "x" || key === "q") {
+  if (["1", "2", "3", "r", "p", "s", "q"].includes(key)) {
     send(key);
-  } else {
-    return;
+    event.preventDefault();
   }
-  event.preventDefault();
 });
 
 boot();

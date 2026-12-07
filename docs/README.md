@@ -34,6 +34,8 @@ and constraints, then use this index.
 | [`results/2026-12-06-umpire-guest-client.md`](results/2026-12-06-umpire-guest-client.md) | Freestanding ARM UMPIRE client in the guest |
 | [`results/2026-12-06-reproducibility-makefile.md`](results/2026-12-06-reproducibility-makefile.md) | Root Makefile + deterministic/timer/KI-8 scenario checks |
 | [`results/2026-12-06-browser-wasm-umpire.md`](results/2026-12-06-browser-wasm-umpire.md) | Browser UMPIRE on the Rust CPU via wasm32 (arm-rs.livive.net) |
+| [`results/2026-12-07-two-player-referee-and-menu.md`](results/2026-12-07-two-player-referee-and-menu.md) | Two-player referee (UMPIRE/Checkers) + ARM appliance menu |
+| [`sprints/2026-12-07-two-player-referee-and-menu-sow.md`](sprints/2026-12-07-two-player-referee-and-menu-sow.md) | Sprint SOW: two-player referee and appliance menu |
 | [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md) | Sprint 4 "Gated Core" record (turn records `-t1`..`-t4`) |
 | [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md) | Sprint 4.5 preconditions: KI-12, required payload gate, `arm-run` loader |
 | [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md) | Bare-metal UMPIRE on `arm-core` vs qemu-arm |

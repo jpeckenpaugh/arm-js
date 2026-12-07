@@ -3,22 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UMPIRE on arm-rs</title>
+    <title>arm-rs game appliance</title>
     <meta
       name="description"
-      content="Deterministic Rock/Paper/Scissors, running as a real ARM binary on the Rust A32 core compiled to wasm32."
+      content="A text game menu — UMPIRE 1P/2P and Checkers 2P — running as a real ARM binary on the Rust A32 core compiled to wasm32."
     />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <header class="masthead">
       <div>
-        <h1>UMPIRE <span>on arm-rs</span></h1>
+        <h1>arm-rs <span>game appliance</span></h1>
         <p>
-          A real ARMv7 UMPIRE binary running on the Rust A32 core, compiled to
-          <code>wasm32</code>. The JavaScript layer is only a hypervisor: it
-          loads the ELF, moves stdin/stdout, and schedules the CPU. The rules
-          live in the guest.
+          A real ARMv7 text appliance running on the Rust A32 core, compiled to
+          <code>wasm32</code>. It boots into a menu with UMPIRE (1P vs AI or 2P
+          hot-seat) and Checkers (2P hot-seat). The JavaScript layer is only a
+          hypervisor: it loads the ELF, moves stdin/stdout, and schedules the
+          CPU. The menu and the game rules live in the guest.
         </p>
       </div>
       <a class="source" href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
@@ -27,7 +28,7 @@
     </header>
 
     <main>
-      <section class="game" aria-label="UMPIRE terminal">
+      <section class="game" aria-label="Game appliance terminal">
         <div class="toolbar">
           <span id="status" role="status">booting…</span>
           <span id="pc" class="pc"></span>
@@ -41,48 +42,49 @@
             id="input"
             autocomplete="off"
             spellcheck="false"
-            placeholder="type n, n 42, r, p, s, x, q"
+            placeholder="type 1, 2, 3, r/p/s, MOVE 20 16, q"
           />
           <button type="submit">Send</button>
         </form>
 
         <div class="buttons">
-          <button id="new" type="button">New game</button>
-          <button type="button" data-line="r">Rock</button>
-          <button type="button" data-line="p">Paper</button>
-          <button type="button" data-line="s">Scissors</button>
-          <button type="button" data-line="x">Reset</button>
-          <button type="button" data-line="q">Quit</button>
-          <label class="seed">
-            seed
-            <input id="seed" type="number" min="0" max="4294967295" value="42" />
-          </label>
+          <button type="button" data-line="1">1P UMPIRE</button>
+          <button type="button" data-line="2">2P UMPIRE</button>
+          <button type="button" data-line="3">Checkers</button>
+          <button type="button" data-line="r">R</button>
+          <button type="button" data-line="p">P</button>
+          <button type="button" data-line="s">S</button>
+          <button type="button" data-line="q">q / menu</button>
         </div>
       </section>
 
       <aside class="notes">
         <h2>What you are seeing</h2>
         <p>
-          The guest is the freestanding <code>umpire-play</code> ARM binary:
-          <code>umpire-core</code> statically linked with a raw-syscall C
-          adapter. <code>arm-core</code> executes its A32 instructions;
-          <code>arm-wasm</code> supplies flat RAM, the ELF loader, and
-          <code>read</code>/<code>write</code>/<code>exit_group</code>.
+          The guest is the freestanding <code>game-appliance</code> ARM binary:
+          <code>game-core</code> (UMPIRE 2P and Checkers 2P) plus
+          <code>umpire-core</code> (UMPIRE 1P vs AI), statically linked with a
+          raw-syscall C adapter. <code>arm-core</code> executes its A32
+          instructions; <code>arm-wasm</code> supplies flat RAM, the ELF
+          loader, and <code>read</code>/<code>write</code>/<code>exit_group</code>.
         </p>
         <dl>
-          <dt>Authority</dt>
-          <dd>Deterministic RPS-0, seeded by round.</dd>
-          <dt>Hash</dt>
+          <dt>Menu</dt>
           <dd>
-            A five-round match ends with
-            <code>0x48f2082f6ae60e09</code> for seed 42 and
-            <code>r,p,s,r,p</code>.
+            <code>1</code> UMPIRE 1P, <code>2</code> UMPIRE 2P hot-seat,
+            <code>3</code> Checkers 2P hot-seat, <code>q</code> quit.
           </dd>
-          <dt>Controls</dt>
+          <dt>UMPIRE 1P</dt>
           <dd>
-            <code>n</code> new, <code>n &lt;seed&gt;</code> new with seed,
-            <code>r</code>/<code>p</code>/<code>s</code> moves,
-            <code>x</code> reset, <code>q</code> quit.
+            Seed 42, five rounds; moves <code>r</code>/<code>p</code>/<code>s</code>.
+            A full <code>r,p,s,r,p</code> match ends at
+            <code>0x48f2082f6ae60e09</code>.
+          </dd>
+          <dt>Hot-seat</dt>
+          <dd>
+            UMPIRE prompts each seat for <code>MOVE R|P|S</code>.
+            Checkers prompts <code>MOVE &lt;from&gt; &lt;to&gt;</code> with
+            square indices <code>0..31</code>.
           </dd>
         </dl>
         <p class="fine">
@@ -93,7 +95,7 @@
     </main>
 
     <footer>
-      <span>arm-rs-livive-net · UMPIRE RPS-0</span>
+      <span>arm-rs-livive-net · game appliance</span>
       <span id="meta"></span>
     </footer>
 

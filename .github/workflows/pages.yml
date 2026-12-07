@@ -42,10 +42,12 @@ jobs:
           cp rust/arm-wasm/target/wasm32-unknown-unknown/release/arm_wasm.wasm \
             web/arm-machine.wasm
 
-      - name: Headless machine check
+      - name: Headless machine checks
         run: |
           node scripts/arm-wasm-check.mjs \
             --wasm web/arm-machine.wasm --elf web/umpire-play.elf
+          node scripts/game-app-check.mjs \
+            --wasm web/arm-machine.wasm --elf web/game-appliance.elf
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

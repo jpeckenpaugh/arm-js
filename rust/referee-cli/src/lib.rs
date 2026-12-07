@@ -22,6 +22,11 @@
 //! the game contract. A match log, when requested, is appended to the
 //! `--transcript` path on match over and again on exit only if it was not
 //! already written.
+//!
+//! Two transports share the same command handling:
+//!
+//! - `--listen ADDR` (default) — two TCP clients, seats by accept order;
+//! - `--mailbox DIR` — shared-folder transport, see [`mailbox`].
 
 use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -32,6 +37,10 @@ use std::time::Duration;
 
 use game_core::{Config, RefereeKind, RefereePhase};
 
+pub mod mailbox;
+
+pub use mailbox::{serve_mailbox, MailboxPaths};
+
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:7878";
 
 /// Parsed command line.
@@ -39,6 +48,7 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1:7878";
 pub struct Options {
     pub game: String,
     pub listen: String,
+    pub mailbox: Option<PathBuf>,
     pub match_id: u64,
     pub seed: u64,
     pub transcript: Option<PathBuf>,
@@ -50,6 +60,7 @@ impl Default for Options {
         Self {
             game: "umpire".to_string(),
             listen: DEFAULT_LISTEN.to_string(),
+            mailbox: None,
             match_id: 0,
             seed: 42,
             transcript: None,
@@ -65,6 +76,7 @@ where
 {
     let mut options = Options::default();
     let mut args = args.into_iter().peekable();
+    let mut listen_explicit = false;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -72,7 +84,19 @@ where
                 options.game = args.next().ok_or("--game needs a value")?;
             }
             "--listen" => {
+                if options.mailbox.is_some() {
+                    return Err("--listen and --mailbox are mutually exclusive".to_string());
+                }
                 options.listen = args.next().ok_or("--listen needs an address")?;
+                listen_explicit = true;
+            }
+            "--mailbox" => {
+                if listen_explicit {
+                    return Err("--listen and --mailbox are mutually exclusive".to_string());
+                }
+                options.mailbox = Some(PathBuf::from(
+                    args.next().ok_or("--mailbox needs a directory")?,
+                ));
             }
             "--match-id" => {
                 let value = args.next().ok_or("--match-id needs a value")?;
@@ -93,7 +117,7 @@ where
                     Some(next) if !next.starts_with('-') => {
                         args.next().expect("peeked argument")
                     }
-                    _ => "umpire".to_string(),
+                    _ => options.game.clone(),
                 };
                 options.selftest = Some(game);
             }
@@ -108,11 +132,18 @@ where
 
 pub fn help_text() -> &'static str {
     "\
-referee-cli --game umpire [--listen 127.0.0.1:7878] [--match-id N]
-            [--seed N] [--transcript PATH] [--selftest [GAME]]
+referee-cli --game umpire|checkers [--listen 127.0.0.1:7878 | --mailbox DIR]
+            [--match-id N] [--seed N] [--transcript PATH] [--selftest [GAME]]
 
-  Hosts one two-seat match. Two clients connect; seats are assigned in
-  accept order (0 then 1). The authority is always this process.
+  Hosts one two-seat match. The authority is always this process.
+
+  --listen ADDR   TCP transport; two clients connect and seats are assigned
+                  in accept order (0 then 1). This is the default.
+  --mailbox DIR   shared-folder transport instead of sockets. Creates
+                  DIR/A/{in,out} and DIR/B/{in,out}, joins both seats at
+                  startup, and polls both in files. Players use
+                  `player-cli --mailbox DIR --seat A|B`.
+  --listen and --mailbox are mutually exclusive.
 
   Protocol: WELCOME, HELLO, SUBMIT, EVENT, VIEW, VIEW_BEGIN/VIEW_END,
             REJECT, QUIT, BYE.
@@ -139,17 +170,24 @@ pub fn selftest(game: &str) -> Result<(), String> {
         .map_err(|reject| format!("seat 1 join: {}", reject.as_str()))?;
     println!("JOIN 1 ok");
 
-    // Deterministic line per seat per round: seat 0 wins three, loses one,
-    // draws one; seat 1 mirrors it.
-    let moves = [
-        ("R", "S"),
-        ("P", "R"),
-        ("S", "P"),
-        ("R", "R"),
-        ("P", "S"),
+    // Deterministic scripts per game. UMPIRE is simultaneous (one MOVE per
+    // seat per round); Checkers is alternating and uses square indices.
+    let checkers_moves: [(&str, &str); 1] = [("MOVE 20 16", "MOVE 8 12")];
+    let umpire_moves: [(&str, &str); 5] = [
+        ("MOVE R", "MOVE S"),
+        ("MOVE P", "MOVE R"),
+        ("MOVE S", "MOVE P"),
+        ("MOVE R", "MOVE R"),
+        ("MOVE P", "MOVE S"),
     ];
+    let moves: &[(&str, &str)] = if game == "checkers" {
+        &checkers_moves
+    } else {
+        &umpire_moves
+    };
+
     for (round, (seat0, seat1)) in moves.iter().enumerate() {
-        let command = format!("MOVE {seat0}");
+        let command = *seat0;
         println!("SUBMIT 0 {command}");
         let events = referee
             .submit(0, command.as_bytes())
@@ -159,7 +197,7 @@ pub fn selftest(game: &str) -> Result<(), String> {
             print_view(&referee, 1);
         }
 
-        let command = format!("MOVE {seat1}");
+        let command = *seat1;
         println!("SUBMIT 1 {command}");
         let events = referee
             .submit(1, command.as_bytes())
@@ -174,14 +212,15 @@ pub fn selftest(game: &str) -> Result<(), String> {
     println!("TRANSCRIPT_BEGIN");
     print!("{}", referee.transcript());
     println!("TRANSCRIPT_END");
-    println!(
-        "RESULT {}",
-        if referee.phase() == RefereePhase::Over {
-            "PASS"
-        } else {
-            "FAIL"
-        }
-    );
+    let finished = referee.phase() == RefereePhase::Over;
+    // Checkers selftest stops after a legal opening; that is a pass as long as
+    // every submit was accepted. UMPIRE must reach the final round.
+    let ok = if game == "checkers" {
+        finished || !referee.transcript().is_empty()
+    } else {
+        finished
+    };
+    println!("RESULT {}", if ok { "PASS" } else { "FAIL" });
     Ok(())
 }
 
@@ -300,11 +339,13 @@ struct Connection {
 }
 
 /// Handle one command line. Returns `true` when the client quit.
-fn handle_line(
+///
+/// Shared by both transports: `out` is a TCP stream or a mailbox `out` file.
+fn handle_line<W: Write>(
     referee: &mut RefereeKind,
     seat: u8,
     line: &str,
-    stream: &mut TcpStream,
+    out: &mut W,
 ) -> io::Result<bool> {
     let line = line.trim_end_matches(['\r', '\n']).trim();
     if line.is_empty() {
@@ -320,38 +361,38 @@ fn handle_line(
         "HELLO" => {
             let name = if rest.is_empty() { "player" } else { rest };
             match referee.rename(seat, name) {
-                Ok(()) => writeln!(stream, "OK HELLO")?,
-                Err(reject) => writeln!(stream, "REJECT {}", reject.as_str())?,
+                Ok(()) => writeln!(out, "OK HELLO")?,
+                Err(reject) => writeln!(out, "REJECT {}", reject.as_str())?,
             }
         }
         "SUBMIT" => {
             if rest.is_empty() {
-                writeln!(stream, "REJECT bad_line")?;
+                writeln!(out, "REJECT bad_line")?;
             } else {
                 match referee.submit(seat, rest.as_bytes()) {
                     Ok(events) => {
                         for event in events.as_str().lines() {
-                            writeln!(stream, "EVENT {event}")?;
+                            writeln!(out, "EVENT {event}")?;
                         }
                     }
-                    Err(reject) => writeln!(stream, "REJECT {}", reject.as_str())?,
+                    Err(reject) => writeln!(out, "REJECT {}", reject.as_str())?,
                 }
             }
         }
         "VIEW" => {
             let view = referee.view(seat);
-            writeln!(stream, "VIEW_BEGIN")?;
+            writeln!(out, "VIEW_BEGIN")?;
             for line in view.as_str().lines() {
-                writeln!(stream, "{line}")?;
+                writeln!(out, "{line}")?;
             }
-            writeln!(stream, "VIEW_END")?;
+            writeln!(out, "VIEW_END")?;
         }
         "QUIT" => {
-            writeln!(stream, "BYE")?;
+            writeln!(out, "BYE")?;
             return Ok(true);
         }
         _ => {
-            writeln!(stream, "REJECT bad_line")?;
+            writeln!(out, "REJECT bad_line")?;
         }
     }
     Ok(false)

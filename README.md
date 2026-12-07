@@ -76,6 +76,8 @@ Upstream links:
 | Deterministic guest time | Works (`HEADLESS_DETERMINISTIC_TIME=1`); measured envelope + leak control |
 | Rust CPU core | Runs UMPIRE bare-metal (`make umpire-core`); Linux boot is B19 |
 | Browser UMPIRE demo | <https://arm-rs.livive.net/> — real ARM ELF on the Rust CPU in wasm32 |
+| Two-player referee | Works; UMPIRE 2P + Checkers 2P, one `no_std` authority, TCP or shared folder (`make referee-check`) |
+| ARM appliance menu | Works; one ARM ELF boots to UMPIRE 1P/2P + Checkers, text only (`make game-app-check`) |
 | Reproducible gate | CI on push; `make ci-local`; 18/20 mutation kill |
 | UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |
 | Legacy browser demo | Historical; browser 9P/save-restore depend on the removed Chrome File System API |
@@ -166,11 +168,17 @@ arm-js.html              upstream browser entry point
 misc/headless.js         Node headless harness
 misc/rust9p.js           Node HostFs + Rust9p adapter
 misc/umpire-*.c          freestanding ARM UMPIRE clients
+misc/game-app.c          freestanding ARM game-appliance menu
+misc/build-game-app.sh   build the ARM game appliance
 rust/arm9p/              Rust no_std 9P engine
 rust/arm9p-wasm/         wasm C ABI bridge
 rust/arm-core/           no_std A32 CPU core
 rust/arm-wasm/           wasm32 machine: CPU + ELF loader + syscall shim
 rust/arm-run/            ELF loader + bare-metal runner
+rust/game-core/          no_std games + contract + two-player referee
+rust/referee-cli/        one authority, two clients (TCP / shared folder)
+rust/player-cli/         terminal client for the referee
+rust/game-guest/         no_std ARM appliance menu staticlib
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 web/                     browser hypervisor + Pages site (arm-rs.livive.net)
 eval.sh, eval/           automated eval suite

@@ -82,6 +82,11 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - browser demo: the real `umpire-play` ARM ELF runs on the Rust CPU compiled
     to wasm32 (`rust/arm-wasm` + `web/hypervisor.js`), published at
     <https://arm-rs.livive.net/>; `make web-check` is the headless gate.
+  - two-player referee: `rust/game-core` + `rust/referee-cli` host UMPIRE 2P
+    and Checkers 2P over TCP or a shared folder; `make referee-check`;
+  - ARM appliance menu: `rust/game-guest` + `misc/game-app.c` boot one ARM ELF
+    into UMPIRE 1P/2P and Checkers; `make game-app`, `make game-app-check`;
+    `web/game-appliance.elf` is the browser asset.
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a
@@ -183,10 +188,15 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 5. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
    28/28 conformance, ABI v2 journal). The arm-js guest clients run in the
    Linux guest; the menu client also runs bare-metal on `arm-core`.
+6. **Two-player referee + appliance menu** — v0 shipped; see
+   `docs/results/2026-12-07-two-player-referee-and-menu.md`. Next: commit/reveal
+   hardening, more games, and a wasm/browser referee if needed.
 
 Reproduce: `make ci-local` (Docker-free), `make check` (green gate, needs
 Docker), `make scenarios` (determinism/timer/KI-8), `make umpire-core`
-(bare-metal UMPIRE), `make external` (payload corpus + guest clients).
+(bare-metal UMPIRE), `make referee-check` (two-player UMPIRE/Checkers),
+`make game-app` (ARM appliance menu), `make external` (payload corpus + guest
+clients).
 
 The ground is smaller than it looks, but it is real: a pushed fork, a green eval
 suite, a fixed 9P write path, and a deterministic timer. Keep those. Everything

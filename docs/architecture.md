@@ -186,6 +186,22 @@ events/state. `misc/build-umpire-guest.sh` builds both. Both run in the Linux
 guest; `umpire-play` also runs bare-metal on `arm-core`
 (`make umpire-core`, `make umpire-core-check`).
 
+## Two-player referee and appliance menu
+
+`rust/game-core` is a `no_std` two-player referee over published game
+contracts. `Referee<G>` owns seats, phases, the append-only log, and the hash;
+the `Game` trait owns rules, views, and state. UMPIRE 2P is simultaneous/hidden
+(the referee holds both moves and never broadcasts a pending move); Checkers 2P
+is alternating/open (vendored `checkers_sm`). The compile-time registry selects
+a game by contract.
+
+`rust/referee-cli` exposes the same authority over TCP or a shared-folder
+maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text
+client. `rust/game-guest` + `misc/game-app.c` compile the text menu and games
+into one ARM ELF (`share/game-appliance`, `web/game-appliance.elf`), which boots
+to UMPIRE 1P/2P and Checkers. No framebuffer or networking subsystem is
+involved; `make referee-check` and `make game-app-check` are the gates.
+
 ## Fault policy
 
 - Guest-visible faults: CP1/FPA (non-CP15) and `udf` throw `"UND"` → guest
