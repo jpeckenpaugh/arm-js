@@ -22,9 +22,10 @@ the visible terminal and rebuilds the action row from it. Typed input is hidden
 behind a small `⌨ debug` toggle and accepts raw lines such as `MOVE R|P|S` and
 `MOVE <from> <to>`.
 
-In Theseus autopilot, activating **Step** starts host-paced continuous stepping
-(700 ms); **Take control** stops it and returns to manual directions. The mouse
-is drawn as `^ > v <` to show heading.
+In Theseus autopilot, activating **Autopilot** starts host-paced continuous
+stepping (700 ms); **Step** also advances/starts it, and **Take control** stops
+it and returns to manual directions. The mouse is drawn as `^ > v <` to show
+heading. The hypervisor module is cache-busted with `?v=` when its JS changes.
 
 ## Build
 

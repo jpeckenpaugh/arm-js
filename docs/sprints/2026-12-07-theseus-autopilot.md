@@ -10,8 +10,8 @@
 Expose the historical Theseus behavior that is already in `theseus-sm`:
 
 - **Autopilot mode**: the mouse chooses directions from its relay memory and
-  advances one decision at a time. Clicking **Step** starts browser auto-step;
-  **Take control** stops it.
+  advances one decision at a time. Entering **Autopilot** starts browser
+  auto-step; **Take control** stops it.
 - **Take control**: the player can return to manual `N/E/S/W` at any moment.
 - **Memory view**: show the relay bank and the current mode so autopilot is
   observable, not opaque.

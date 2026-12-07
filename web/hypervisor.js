@@ -4,7 +4,7 @@
 // machine, moves guest stdin/stdout, and schedules bounded CPU slices. The ELF
 // boots straight into its own text menu; the guest owns the games.
 
-import { parseActions } from "./actions.js";
+import { parseActions } from "./actions.js?v=20261207a";
 
 const SLICE_STEPS = 2_000_000;
 const MAX_TERMINAL = 200_000;
@@ -315,9 +315,10 @@ async function pump() {
 function send(line) {
   const command = line.trim();
   if (!command || exited || !machine || actionsBusy) return;
-  // Activating `step` starts continuous auto-stepping; any other action (in
-  // particular `manual`/Take control) stops it. No other token is special.
-  if (command === "step") {
+  // Activating `auto` (enter Autopilot) or `step` starts continuous
+  // auto-stepping; any other action (in particular `manual`/Take control)
+  // stops it. No other token is special.
+  if (command === "step" || command === "auto") {
     autoStepEnabled = true;
     if (autoStepTimer !== null) {
       clearTimeout(autoStepTimer);
