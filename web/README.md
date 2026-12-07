@@ -8,9 +8,10 @@ CPU slices; the menu and all game rules live in the guest.
 The guest boots straight into its own text menu:
 
 ```text
-1) UMPIRE - 1P vs AI
-2) UMPIRE - 2P hot-seat
-3) Checkers - 2P hot-seat
+1) Rock, Paper, Scissors — 1P
+2) Rock, Paper, Scissors — 2P
+3) Checkers — 2P
+4) Theseus — maze mouse
 q) quit
 ```
 
@@ -20,6 +21,10 @@ sequence (`ESC ] 777 ; token|label ; ... BEL`); the hypervisor strips it from
 the visible terminal and rebuilds the action row from it. Typed input is hidden
 behind a small `⌨ debug` toggle and accepts raw lines such as `MOVE R|P|S` and
 `MOVE <from> <to>`.
+
+In Theseus autopilot, activating **Step** starts host-paced continuous stepping
+(700 ms); **Take control** stops it and returns to manual directions. The mouse
+is drawn as `^ > v <` to show heading.
 
 ## Build
 
@@ -49,7 +54,8 @@ Open <http://localhost:8000/>.
 `scripts/game-app-check.mjs` loads `share/game-appliance` into the wasm machine
 and plays a scripted menu transcript: UMPIRE 1P seed 42 with `r,p,s,r,p`
 (ending at hash `0x48f2082f6ae60e09`), then a Checkers opening `20 16` /
-`8 12`, then quit. It also verifies the machine ABI version is 1.
+`8 12`, then a Theseus autopilot smoke test. It also verifies the machine ABI
+version is 1.
 
 ## Deploy
 

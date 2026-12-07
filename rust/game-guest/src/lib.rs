@@ -936,7 +936,7 @@ fn run_checkers_2p() {
 fn print_theseus_intro() {
     print_frame("Theseus — maze mouse");
     write_text(
-        "  Guide Shannon's mouse (@) to the goal (G) at (4,4).\n  Bumping a wall is safe: the mouse stays put and the relay memory turns.\n  Manual keys: N/E/S/W. Autopilot [A] hands over to the mouse's own\n  explore/goal strategy; [Space] Step advances one decision; M takes control\n  back so N/E/S/W return. The MEM grid shows the relay memory per cell.\n  H Help   Q Menu\n",
+        "  Guide Shannon's mouse to the goal (G) at (4,4). Its arrow shows the\n  current heading: ^ north, > east, v south, < west. Bumping a wall is safe:\n  the mouse stays put and the relay memory turns.\n  Manual keys: N/E/S/W. Autopilot [A] hands over to the mouse's own\n  explore/goal strategy; [Space] Step advances one decision; M takes control\n  back so N/E/S/W return. The MEM grid shows the relay memory per cell.\n  H Help   Q Menu\n",
     );
 }
 
@@ -1019,7 +1019,7 @@ fn run_theseus() {
         }
         if is_help(&line[..len]) {
             notice = Some(
-                "  Guide @ to G at (4,4). A bump is a valid move: you stay put.\n  Manual mode: N/north, E/east, S/south, W/west.\n  Autopilot: A/auto to hand over, Space/Step to advance one decision,\n  M/manual to take control back. The MEM grid is the relay memory.\n  H/help, Q/menu. Solved: N/new, Q/menu.\n",
+                "  Guide the mouse (^ > v < shows its heading) to G at (4,4).\n  A bump is a valid move: you stay put.\n  Manual mode: N/north, E/east, S/south, W/west.\n  Autopilot: A/auto to hand over, Space/Step to advance one decision,\n  M/manual to take control back. The MEM grid is the relay memory.\n  H/help, Q/menu. Solved: N/new, Q/menu.\n",
             );
             continue;
         }

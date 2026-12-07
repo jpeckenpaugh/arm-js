@@ -268,6 +268,12 @@ impl TheseusGame {
 
     fn write_board<W: fmt::Write>(&self, out: &mut W) -> fmt::Result {
         let mouse = self.state.position();
+        let heading = match self.state.heading() {
+            Direction::North => '^',
+            Direction::East => '>',
+            Direction::South => 'v',
+            Direction::West => '<',
+        };
         let maze = self.state.maze();
         for row in 0..GRID as u8 {
             // Horizontal edge above this row.
@@ -293,7 +299,7 @@ impl TheseusGame {
                     write!(out, " ")?;
                 }
                 if here == mouse {
-                    write!(out, "@ ")?;
+                    write!(out, "{} ", heading)?;
                 } else if here == self.goal {
                     write!(out, "G ")?;
                 } else {
@@ -774,12 +780,41 @@ mod tests {
     fn view_renders_board_status_and_hash() {
         let game = active();
         let view = view(&game);
-        assert!(view.contains("@ "), "{view}");
+        // The mouse starts facing east, so its heading glyph is `>`.
+        assert!(view.contains("> "), "{view}");
+        assert!(!view.contains("@ "), "{view}");
         assert!(view.contains("G "), "{view}");
         assert!(view.contains("POS (0,0)  HEAD E  GOAL (4,4)"), "{view}");
         assert!(view.contains("MODE explore  STATUS running  MOVES 0"), "{view}");
         assert!(view.contains("HASH "), "{view}");
         assert!(!view.contains("panic"));
+    }
+
+    #[test]
+    fn board_marker_shows_the_heading_glyph() {
+        let mut game = active();
+        // A north bump leaves the mouse at (0,0) facing north.
+        assert_eq!(submit(&mut game, 0, "n").0, Ok(()));
+        let north = view(&game);
+        assert!(north.contains("^ "), "{north}");
+        assert!(!north.contains("> "), "{north}");
+
+        // A successful east move keeps the east heading.
+        assert_eq!(submit(&mut game, 0, "e").0, Ok(()));
+        let east = view(&game);
+        assert!(east.contains("> "), "{east}");
+
+        // Attempting south faces south, whether it moved or bumped.
+        assert_eq!(submit(&mut game, 0, "s").0, Ok(()));
+        let south = view(&game);
+        assert!(south.contains("v "), "{south}");
+        assert!(!south.contains("> "), "{south}");
+
+        // Attempting west faces west.
+        assert_eq!(submit(&mut game, 0, "w").0, Ok(()));
+        let west = view(&game);
+        assert!(west.contains("< "), "{west}");
+        assert!(!west.contains("@ "), "{west}");
     }
 
     #[test]

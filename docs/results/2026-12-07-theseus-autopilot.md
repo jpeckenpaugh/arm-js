@@ -11,6 +11,11 @@
   `step|Step`, `manual|Take control`, `h|Help`, `q|Menu`.
 - `step` calls the vendored `Theseus::autopilot_step()`; it is not reimplemented
   in the adapter.
+- Activating **Step** starts host-paced auto-stepping (700 ms) in the browser;
+  it keeps advancing while the autopilot `step` action remains. **Take control**
+  (or any non-step action, a solved screen, or exit) stops it.
+- The mouse is rendered as a heading glyph: `^` north, `>` east, `v` south,
+  `<` west, instead of the ambiguous `@`.
 - `auto` / `autopilot` emits `AUTO ON`; `manual` emits `AUTO OFF`; both are
   folded into the match hash.
 - Manual directions are rejected while autopilot is active; the UI does not
@@ -41,8 +46,9 @@
 
 ## Caveats
 
-- `step` is the primary autopilot action. Continuous run/tick pacing is a later
-  UI increment; the current mode lets the player inspect each decision.
+- `step` is the primary autopilot action. Activating it starts browser
+  auto-stepping; a continuous guest-side tick for the raw ARM terminal is a
+  later transport/UI increment.
 - `autopilot_step` in pure explore mode can cycle on a fully open maze; the
   historical `video1` maze reaches the goal. This matches upstream behavior.
 - `TIMEOUT` is projected and hashed, but reaching it naturally needs a crafted

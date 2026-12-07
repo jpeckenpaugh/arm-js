@@ -38,6 +38,48 @@ let currentActions = [];
 let actionButtons = [];
 let actionsBusy = false;
 
+// Host-paced autopilot stepping. The guest owns the `step` action; when the
+// user activates it once, the host keeps sending it after each `NeedInput`
+// until the action disappears (solved or manual mode) or a non-step action is
+// chosen. `Take control` is the stop path — there is no host-only Pause button.
+let autoStepEnabled = false;
+let autoStepTimer = null;
+
+function hasStepAction() {
+  return currentActions.some((entry) => entry.token === "step");
+}
+
+function clearAutoStep() {
+  autoStepEnabled = false;
+  if (autoStepTimer !== null) {
+    clearTimeout(autoStepTimer);
+    autoStepTimer = null;
+  }
+}
+
+// Called after the guest reaches NeedInput. Schedules the next `step` only if
+// auto-stepping is still wanted and the guest still offers the action.
+function scheduleAutoStep() {
+  if (autoStepTimer !== null) {
+    clearTimeout(autoStepTimer);
+    autoStepTimer = null;
+  }
+  if (!autoStepEnabled || exited) return;
+  if (!hasStepAction()) {
+    autoStepEnabled = false;
+    return;
+  }
+  autoStepTimer = setTimeout(() => {
+    autoStepTimer = null;
+    if (exited || actionsBusy || !autoStepEnabled) return;
+    if (!hasStepAction()) {
+      autoStepEnabled = false;
+      return;
+    }
+    send("step");
+  }, 700);
+}
+
 function appendChunk(text) {
   terminal.textContent += text;
   if (terminal.textContent.length > MAX_TERMINAL) {
@@ -136,6 +178,9 @@ function setStatus(text) {
 // the hypervisor assigns no meaning to any token.
 function setActions(entries) {
   currentActions = Array.isArray(entries) ? entries.slice() : [];
+  // A screen without a `step` action means manual mode, solved, or the menu:
+  // auto-stepping has no next move, so stop cleanly.
+  if (!hasStepAction()) clearAutoStep();
   actionsEl.replaceChildren();
   actionButtons = [];
   for (const { token, label } of currentActions) {
@@ -191,6 +236,7 @@ function pushLine(line) {
 function stop(message) {
   exited = true;
   actionsBusy = false;
+  clearAutoStep();
   setStatus(message);
   refreshActionState();
   input.disabled = true;
@@ -234,7 +280,12 @@ async function pump() {
         actionsBusy = false;
         refreshActionState();
         pcEl.textContent = `pc 0x${machine.arm_pc().toString(16).padStart(8, "0")}`;
-        setStatus("waiting for input");
+        if (autoStepEnabled && hasStepAction()) {
+          setStatus("autopilot stepping…");
+          scheduleAutoStep();
+        } else {
+          setStatus("waiting for input");
+        }
         return;
       }
 
@@ -264,6 +315,17 @@ async function pump() {
 function send(line) {
   const command = line.trim();
   if (!command || exited || !machine || actionsBusy) return;
+  // Activating `step` starts continuous auto-stepping; any other action (in
+  // particular `manual`/Take control) stops it. No other token is special.
+  if (command === "step") {
+    autoStepEnabled = true;
+    if (autoStepTimer !== null) {
+      clearTimeout(autoStepTimer);
+      autoStepTimer = null;
+    }
+  } else {
+    clearAutoStep();
+  }
   queue.push(command);
   actionsBusy = true;
   refreshActionState();
@@ -311,6 +373,7 @@ async function boot() {
     // The guest prints its own menu; do not pre-seed any commands.
     pump();
   } catch (error) {
+    clearAutoStep();
     setStatus(`boot failed: ${error.message}`);
     applyOutput(`\n# boot failed: ${error.message}\n`);
   }
@@ -347,10 +410,18 @@ input.addEventListener("keydown", (event) => {
 });
 
 // Only visible, single-character action tokens get keyboard shortcuts. The
-// guest decides the vocabulary; nothing is hardcoded here.
+// guest decides the vocabulary; nothing is hardcoded here. Space is the
+// conventional accelerator for the guest's `step` action when it is visible.
 window.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement) return;
+  if (event.key === " " || event.key === "Spacebar" || event.code === "Space") {
+    const step = currentActions.find((entry) => entry.token === "step");
+    if (!step) return;
+    event.preventDefault();
+    send(step.token);
+    return;
+  }
   const key = event.key.toLowerCase();
   if (key.length !== 1) return;
   const action = currentActions.find(
@@ -360,5 +431,8 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
   send(action.token);
 });
+
+// Drop any pending auto-step when the page goes away.
+window.addEventListener("pagehide", clearAutoStep);
 
 boot();

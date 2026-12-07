@@ -26,7 +26,7 @@ clocksource.
 | Browser UMPIRE demo | real ARM ELF on the Rust CPU in wasm32 (`rust/arm-wasm`, `web/`), <https://arm-rs.livive.net/> |
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P; TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
-| Theseus (1P maze) | `game-core` adapter, manual + Autopilot/Step/Take control, relay-memory view; 82 core tests |
+| Theseus (1P maze) | `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
 | ARM appliance menu | `make game-app-check` → one ARM ELF boots to UMPIRE 1P/2P, Checkers, and Theseus; browser loads it |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |

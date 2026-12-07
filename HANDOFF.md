@@ -91,8 +91,8 @@ This is the “last day on the job” manual. The chat is disposable; this file 
     hidden OSC manifest and the browser shows only valid buttons; raw input is
     behind `⌨ debug`.
   - Theseus 1P port: vendored `theseus-sm`, `game-core` adapter, menu option 4;
-    manual + Autopilot/Step/Take control with relay-memory view; see
-    `docs/results/2026-12-07-theseus-port.md` and
+    manual + Autopilot/auto-step/Take control with relay-memory view and
+    heading glyphs; see `docs/results/2026-12-07-theseus-port.md` and
     `docs/results/2026-12-07-theseus-autopilot.md`.
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
