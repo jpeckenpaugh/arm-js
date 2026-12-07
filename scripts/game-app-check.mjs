@@ -130,7 +130,10 @@ async function main() {
     }
     if (status === 2) {
       const code = e.arm_exit_code();
-      const clean = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+      const clean = output.replace(
+        /\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g,
+        "",
+      );
       process.stdout.write(clean);
       process.stderr.write(
         `\n[game-app] exit ${code}, pc 0x${e.arm_pc().toString(16)}\n`,

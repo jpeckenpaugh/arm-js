@@ -24,6 +24,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod action;
 pub mod checkers;
 pub mod checkers_sm;
 pub mod contract;
@@ -34,6 +35,10 @@ pub mod registry;
 mod text;
 pub mod umpire;
 
+pub use action::{
+    ActionId, ActionInstance, ActionSet, ActionSpec, ControlKind, ACTION_CAP, ACTION_LABEL_CAP,
+    ACTION_TOKEN_CAP,
+};
 pub use checkers::{CheckersGame, CONTRACT as CHECKERS_CONTRACT};
 pub use contract::{Contract, GamePhase, Reject, TurnMode, Visibility, CONTRACT_ABI, SERVER_ABI};
 pub use event::{EventBatch, EventSink, MatchLog};

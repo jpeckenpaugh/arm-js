@@ -5,6 +5,7 @@
 //! called for an occupied seat in the right phase; the game still checks its
 //! own turn/duplicate rules because the referee is not the rules authority.
 
+use crate::action::ActionSet;
 use crate::contract::{Contract, GamePhase, Reject};
 use crate::event::EventSink;
 
@@ -27,6 +28,12 @@ pub trait Game {
 
     /// Render the per-seat view. Must not expose hidden pending intents.
     fn view(&self, seat: u8, out: &mut EventSink<'_>);
+
+    /// Fill `out` with the actions valid for `seat` in the current phase.
+    ///
+    /// The set is cleared first. It must contain no hidden information (for
+    /// example, UMPIRE never labels a pending move).
+    fn actions(&self, seat: u8, out: &mut ActionSet);
 
     /// Deterministic state hash, excluding private pending intents when the
     /// game's contract says `Hidden`.

@@ -36,26 +36,29 @@
 
         <pre id="terminal" class="terminal" aria-live="polite"></pre>
 
-        <form id="form" class="line">
-          <label class="sr-only" for="input">Command</label>
+        <div class="controls">
+          <div id="actions" class="actions" aria-label="Valid actions"></div>
+          <button
+            type="button"
+            id="debug-toggle"
+            class="debug-toggle"
+            aria-expanded="false"
+            aria-controls="debug-form"
+          >
+            ⌨ debug
+          </button>
+        </div>
+
+        <form id="debug-form" class="line" hidden>
+          <label class="sr-only" for="input">Raw command</label>
           <input
             id="input"
             autocomplete="off"
             spellcheck="false"
-            placeholder="type 1, 2, 3, r/p/s, MOVE 20 16, q"
+            placeholder="raw line, e.g. MOVE 20 16"
           />
           <button type="submit">Send</button>
         </form>
-
-        <div class="buttons">
-          <button type="button" data-line="1">1P UMPIRE</button>
-          <button type="button" data-line="2">2P UMPIRE</button>
-          <button type="button" data-line="3">Checkers</button>
-          <button type="button" data-line="r">R</button>
-          <button type="button" data-line="p">P</button>
-          <button type="button" data-line="s">S</button>
-          <button type="button" data-line="q">q / menu</button>
-        </div>
       </section>
 
       <aside class="notes">
@@ -88,6 +91,9 @@
           </dd>
         </dl>
         <p class="fine">
+          The action row is rebuilt from a hidden OSC manifest the guest emits
+          after each screen; only those buttons and their single-key shortcuts
+          are active. The <code>⌨ debug</code> toggle reveals a raw-line input.
           The CPU is capped per slice so the page stays responsive. No game
           rules, scorekeeping, or randomness live in JavaScript.
         </p>

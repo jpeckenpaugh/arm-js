@@ -256,6 +256,7 @@ web:
 	fi
 
 web-check: web
+	node web/actions.check.mjs
 	node scripts/arm-wasm-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/umpire-play.elf
 	node scripts/game-app-check.mjs \

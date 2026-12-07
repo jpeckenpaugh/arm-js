@@ -21,7 +21,7 @@ into a text game menu. No networking subsystem, no framebuffer.
   the acknowledgement is only `ACK <seat> SUBMITTED <round>`, so the transcript
   never leaks a pending move.
 - Five rounds, per-seat wins/losses/draws, final match hash.
-- Contract fingerprint: `eb83e9747bf8401a`.
+- Contract fingerprint: `65f03398ce4640af` (updated with the action table).
 
 ### Checkers 2P
 
@@ -29,7 +29,7 @@ into a text game menu. No networking subsystem, no framebuffer.
   `Game` trait; no AI, no framebuffer.
 - Alternating seats, mandatory jumps, multi-jump continuation, crowning, draw
   rule, 8×8 text board.
-- Contract fingerprint: `8da947281e99ca4a`.
+- Contract fingerprint: `64f7f8a84993bfe7` (updated with the action table).
 
 ### Referee transport
 

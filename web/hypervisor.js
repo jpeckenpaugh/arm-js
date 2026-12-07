@@ -4,6 +4,8 @@
 // machine, moves guest stdin/stdout, and schedules bounded CPU slices. The ELF
 // boots straight into its own text menu; the guest owns the games.
 
+import { parseActions } from "./actions.js";
+
 const SLICE_STEPS = 2_000_000;
 const MAX_TERMINAL = 200_000;
 
@@ -11,10 +13,11 @@ const terminal = document.getElementById("terminal");
 const statusEl = document.getElementById("status");
 const pcEl = document.getElementById("pc");
 const metaEl = document.getElementById("meta");
-const form = document.getElementById("form");
+const actionsEl = document.getElementById("actions");
+const form = document.getElementById("debug-form");
 const input = document.getElementById("input");
 const submitButton = form.querySelector("button");
-const buttons = [...document.querySelectorAll("button[data-line]")];
+const debugToggle = document.getElementById("debug-toggle");
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -28,6 +31,13 @@ let slices = 0;
 
 let ansiPending = "";
 
+// Actions published by the latest guest manifest, and the buttons rebuilt from
+// them. `actionsBusy` is true while the guest is running; the row is enabled
+// again when the guest reaches NeedInput.
+let currentActions = [];
+let actionButtons = [];
+let actionsBusy = false;
+
 function appendChunk(text) {
   terminal.textContent += text;
   if (terminal.textContent.length > MAX_TERMINAL) {
@@ -36,9 +46,10 @@ function appendChunk(text) {
   terminal.scrollTop = terminal.scrollHeight;
 }
 
-// Interpret the tiny ANSI subset the guest needs: clear (`ESC[2J`, `ESC[3J`)
-// and cursor-home (`ESC[H`). Other CSI sequences are dropped. Incomplete
-// escapes are held across chunks.
+// Interpret the tiny escape subset the guest needs: CSI clear (`ESC[2J`,
+// `ESC[3J`, `ESC[H`) and the hidden OSC action manifest (`ESC]777;...BEL`).
+// Other CSI/OSC sequences are dropped. Incomplete escapes are held across
+// chunks.
 function applyOutput(text) {
   text = ansiPending + text;
   ansiPending = "";
@@ -54,10 +65,52 @@ function applyOutput(text) {
       ansiPending = text.slice(escape);
       break;
     }
-    if (text[escape + 1] !== "[") {
+    const kind = text[escape + 1];
+
+    if (kind === "]") {
+      // OSC ... terminated by BEL (\x07) or ST (ESC \).
+      let end = escape + 2;
+      let payloadEnd = -1;
+      let next = -1;
+      while (end < text.length) {
+        const ch = text[end];
+        if (ch === "\x07") {
+          payloadEnd = end;
+          next = end + 1;
+          break;
+        }
+        if (ch === "\x1b") {
+          if (end + 1 >= text.length) break; // maybe a split ST; hold for more
+          if (text[end + 1] === "\\") {
+            payloadEnd = end;
+            next = end + 2;
+            break;
+          }
+          // Malformed: stop the OSC here and resume at the new escape.
+          payloadEnd = end;
+          next = end;
+          break;
+        }
+        end += 1;
+      }
+      if (payloadEnd === -1) {
+        ansiPending = text.slice(escape);
+        break;
+      }
+      const payload = text.slice(escape + 2, payloadEnd);
+      const manifest = /^777\s*;/.exec(payload);
+      if (manifest) {
+        setActions(parseActions(payload.slice(manifest[0].length)));
+      }
+      index = next;
+      continue;
+    }
+
+    if (kind !== "[") {
       index = escape + 2;
       continue;
     }
+
     let end = escape + 2;
     while (end < text.length && /[0-9;?]/.test(text[end])) end += 1;
     if (end >= text.length) {
@@ -77,6 +130,36 @@ function applyOutput(text) {
 
 function setStatus(text) {
   statusEl.textContent = text;
+}
+
+// Rebuild the action row from the latest manifest. Labels come from the guest;
+// the hypervisor assigns no meaning to any token.
+function setActions(entries) {
+  currentActions = Array.isArray(entries) ? entries.slice() : [];
+  actionsEl.replaceChildren();
+  actionButtons = [];
+  for (const { token, label } of currentActions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.token = token;
+    button.textContent = label || token;
+    button.title = `send ${token}`;
+    if (/help|menu|moves|quit|back/i.test(label)) {
+      button.classList.add("secondary");
+    }
+    button.addEventListener("click", () => send(token));
+    actionsEl.append(button);
+    actionButtons.push(button);
+  }
+  refreshActionState();
+}
+
+// Buttons (and the debug form) are live only while the guest waits for input.
+function refreshActionState() {
+  const disabled = actionsBusy || exited;
+  for (const button of actionButtons) button.disabled = disabled;
+  submitButton.disabled = disabled;
+  input.disabled = exited;
 }
 
 function bytes(ptr, len) {
@@ -107,15 +190,20 @@ function pushLine(line) {
 
 function stop(message) {
   exited = true;
+  actionsBusy = false;
   setStatus(message);
+  refreshActionState();
   input.disabled = true;
   submitButton.disabled = true;
-  for (const button of buttons) button.disabled = true;
+  for (const button of actionButtons) button.disabled = true;
 }
 
 async function pump() {
   if (running || exited || !machine) return;
   running = true;
+  actionsBusy = true;
+  refreshActionState();
+  setStatus("running…");
 
   try {
     while (!exited) {
@@ -143,6 +231,8 @@ async function pump() {
           const next = queue.shift();
           if (pushLine(next)) continue;
         }
+        actionsBusy = false;
+        refreshActionState();
         pcEl.textContent = `pc 0x${machine.arm_pc().toString(16).padStart(8, "0")}`;
         setStatus("waiting for input");
         return;
@@ -173,8 +263,10 @@ async function pump() {
 
 function send(line) {
   const command = line.trim();
-  if (!command || exited || !machine) return;
+  if (!command || exited || !machine || actionsBusy) return;
   queue.push(command);
+  actionsBusy = true;
+  refreshActionState();
   if (!running) pump();
 }
 
@@ -224,25 +316,49 @@ async function boot() {
   }
 }
 
+function showDebug(show) {
+  form.hidden = !show;
+  debugToggle.setAttribute("aria-expanded", show ? "true" : "false");
+  debugToggle.classList.toggle("on", show);
+  if (show) {
+    input.focus();
+  } else {
+    input.blur();
+  }
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (actionsBusy || exited) return;
   const value = input.value;
   input.value = "";
   send(value);
 });
 
-for (const button of buttons) {
-  button.addEventListener("click", () => send(button.dataset.line));
-}
+debugToggle.addEventListener("click", () => {
+  showDebug(form.hidden);
+});
 
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    showDebug(false);
+  }
+});
+
+// Only visible, single-character action tokens get keyboard shortcuts. The
+// guest decides the vocabulary; nothing is hardcoded here.
 window.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement) return;
   const key = event.key.toLowerCase();
-  if (["1", "2", "3", "r", "p", "s", "q"].includes(key)) {
-    send(key);
-    event.preventDefault();
-  }
+  if (key.length !== 1) return;
+  const action = currentActions.find(
+    (entry) => entry.token.length === 1 && entry.token.toLowerCase() === key,
+  );
+  if (!action) return;
+  event.preventDefault();
+  send(action.token);
 });
 
 boot();

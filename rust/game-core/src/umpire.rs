@@ -17,6 +17,7 @@ use core::fmt::{self, Write as _};
 use umpire_core::state::{Move, Outcome};
 use umpire_core::Fnv1a64;
 
+use crate::action::{ActionId, ActionSet, ActionSpec, ControlKind};
 use crate::contract::{Contract, GamePhase, Reject, TurnMode, Visibility};
 use crate::event::EventSink;
 use crate::game::Game;
@@ -44,6 +45,38 @@ hash fnv1a64(seed+resolved_rounds)
 snapshot v1 text
 ";
 
+/// Declared action vocabulary for UMPIRE PvP.
+pub const ACTIONS: &[ActionSpec] = &[
+    ActionSpec {
+        id: ActionId::NewMatch,
+        name: "new_match",
+        label: "New match",
+        key: "n",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::PlayMove,
+        name: "play_move",
+        label: "Play",
+        key: "r/p/s",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::ShowHelp,
+        name: "show_help",
+        label: "Help",
+        key: "h",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Menu,
+        name: "menu",
+        label: "Menu",
+        key: "q",
+        control: ControlKind::Button,
+    },
+];
+
 /// The UMPIRE 2P contract.
 pub const CONTRACT: Contract = Contract {
     game: "umpire",
@@ -53,6 +86,7 @@ pub const CONTRACT: Contract = Contract {
     seats: 2,
     turn_mode: TurnMode::Simultaneous,
     visibility: Visibility::Hidden,
+    actions: ACTIONS,
 };
 
 /// One resolved round, retained for views.
@@ -353,6 +387,31 @@ impl Game for UmpireGame {
             let _ = writeln!(out, "WINNER {}", self.winner_token());
         }
         let _ = writeln!(out, "HASH {:016x}", self.hash);
+    }
+
+    fn actions(&self, seat: u8, out: &mut ActionSet) {
+        out.clear();
+        match self.phase {
+            GamePhase::Over => {
+                out.push(ActionId::NewMatch, "n", "New match");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+            GamePhase::Active => {
+                if self.can_submit(seat) {
+                    // The three moves are the only tokens that can be
+                    // submitted; their labels reveal nothing pending.
+                    out.push(ActionId::PlayMove, "r", "Rock");
+                    out.push(ActionId::PlayMove, "p", "Paper");
+                    out.push(ActionId::PlayMove, "s", "Scissors");
+                }
+                out.push(ActionId::ShowHelp, "h", "Help");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+            GamePhase::Waiting => {
+                out.push(ActionId::ShowHelp, "h", "Help");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+        }
     }
 
     fn hash(&self) -> u64 {
@@ -745,6 +804,114 @@ mod tests {
         assert!(!game.restore(b""));
         assert!(!game.restore(b"UMPIRE 2\nHASH 00\n"));
         assert!(!game.restore(b"UMPIRE 1\nHASH nope\n"));
+    }
+
+    fn actions(game: &UmpireGame, seat: u8) -> Vec<(ActionId, String, String)> {
+        let mut set = ActionSet::new();
+        game.actions(seat, &mut set);
+        set.iter()
+            .map(|a| (a.id(), a.token().to_string(), a.label().to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn actions_ids_are_unique_and_declared() {
+        for (index, action) in ACTIONS.iter().enumerate() {
+            for other in ACTIONS.iter().skip(index + 1) {
+                assert_ne!(action.id, other.id);
+            }
+            assert!(CONTRACT.actions.contains(action));
+        }
+        assert_eq!(CONTRACT.actions.len(), ACTIONS.len());
+        assert!(ACTIONS.iter().any(|a| a.id == ActionId::PlayMove));
+        assert!(ACTIONS.iter().any(|a| a.id == ActionId::ShowHelp));
+        assert!(ACTIONS.iter().any(|a| a.id == ActionId::Menu));
+        assert!(ACTIONS.iter().any(|a| a.id == ActionId::NewMatch));
+    }
+
+    #[test]
+    fn active_seat_gets_three_moves_help_and_menu() {
+        let game = active();
+        let list = actions(&game, 0);
+        assert_eq!(
+            list,
+            vec![
+                (ActionId::PlayMove, "r".to_string(), "Rock".to_string()),
+                (ActionId::PlayMove, "p".to_string(), "Paper".to_string()),
+                (ActionId::PlayMove, "s".to_string(), "Scissors".to_string()),
+                (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn submitted_seat_loses_move_actions() {
+        let mut game = active();
+        let _ = submit(&mut game, 0, "MOVE R");
+        let list = actions(&game, 0);
+        assert_eq!(
+            list,
+            vec![
+                (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+        // The other seat still has its moves, and no label reveals which move
+        // seat 0 committed.
+        let other = actions(&game, 1);
+        assert_eq!(other.len(), 5);
+        assert!(other
+            .iter()
+            .filter(|(id, _, _)| *id == ActionId::PlayMove)
+            .all(|(_, _, label)| matches!(label.as_str(), "Rock" | "Paper" | "Scissors")));
+    }
+
+    #[test]
+    fn over_gets_new_match_and_menu() {
+        let mut game = active();
+        for _ in 0..ROUNDS {
+            let _ = submit(&mut game, 0, "MOVE R");
+            let _ = submit(&mut game, 1, "MOVE R");
+        }
+        assert_eq!(game.phase(), GamePhase::Over);
+        assert_eq!(
+            actions(&game, 0),
+            vec![
+                (ActionId::NewMatch, "n".to_string(), "New match".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn waiting_has_no_move_actions() {
+        let game = UmpireGame::new();
+        let list = actions(&game, 0);
+        assert!(list.iter().all(|(id, _, _)| *id != ActionId::PlayMove));
+        assert!(list.iter().any(|(id, _, _)| *id == ActionId::Menu));
+    }
+
+    #[test]
+    fn generated_docs_include_umpire_actions_and_fingerprint() {
+        let mut manifest = String::new();
+        CONTRACT.write_manifest(&mut manifest).unwrap();
+        for action in ACTIONS {
+            assert!(manifest.contains(action.label), "{}", action.label);
+            assert!(manifest.contains(action.name), "{}", action.name);
+        }
+        assert!(manifest.contains(&format!("0x{:016x}", CONTRACT.fingerprint())));
+
+        let mut help = String::new();
+        CONTRACT.write_help(&mut help).unwrap();
+        assert!(help.contains("Rock") || help.contains("Play"));
+        assert!(help.contains("New match"));
+
+        let mut manual = String::new();
+        CONTRACT.write_manual(&mut manual).unwrap();
+        assert!(manual.contains("`play_move`"));
+        assert!(manual.contains("Turn mode: simultaneous"));
+        assert!(manual.contains("Visibility: hidden"));
     }
 
     #[test]

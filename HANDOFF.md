@@ -87,6 +87,9 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - ARM appliance menu: `rust/game-guest` + `misc/game-app.c` boot one ARM ELF
     into UMPIRE 1P/2P and Checkers; `make game-app`, `make game-app-check`;
     `web/game-appliance.elf` is the browser asset.
+  - action contract UI: `game-core` publishes `ActionSet`; the guest emits a
+    hidden OSC manifest and the browser shows only valid buttons; raw input is
+    behind `⌨ debug`.
 - **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
   has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a

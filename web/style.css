@@ -144,6 +144,10 @@ main {
   border-top: 1px solid var(--line);
 }
 
+.line[hidden] {
+  display: none;
+}
+
 .line input {
   flex: 1;
   min-width: 0;
@@ -181,31 +185,50 @@ button:disabled {
   cursor: default;
 }
 
-.buttons {
+.controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   padding: 0 0.8rem 0.8rem;
 }
 
-.seed {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 0.78rem;
+.actions {
   display: flex;
+  flex: 1;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
-.seed input {
-  width: 7rem;
-  background: #040b07;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0.35rem 0.45rem;
-  font: inherit;
+.actions button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.actions button.secondary {
+  background: transparent;
+  color: var(--muted);
+}
+
+.actions button.secondary:hover {
+  color: var(--green);
+}
+
+.debug-toggle {
+  margin-left: auto;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+  background: transparent;
+}
+
+.debug-toggle.on {
+  border-color: var(--green);
+  color: var(--green);
 }
 
 .notes {

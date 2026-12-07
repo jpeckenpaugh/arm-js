@@ -195,6 +195,12 @@ the `Game` trait owns rules, views, and state. UMPIRE 2P is simultaneous/hidden
 is alternating/open (vendored `checkers_sm`). The compile-time registry selects
 a game by contract.
 
+The contract also carries an `ActionSpec` table and a state-conditioned
+`ActionSet`: each game publishes the valid actions for the current seat/phase
+(UMPIRE moves or New/Menu; Checkers legal hops or New/Menu). The text client and
+browser render the same set. The guest emits it as a hidden OSC manifest, so the
+browser shows only valid buttons; free text is a debug escape hatch.
+
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text
 client. `rust/game-guest` + `misc/game-app.c` compile the text menu and games

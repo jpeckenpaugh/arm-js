@@ -77,6 +77,7 @@ Upstream links:
 | Rust CPU core | Runs UMPIRE bare-metal (`make umpire-core`); Linux boot is B19 |
 | Browser UMPIRE demo | <https://arm-rs.livive.net/> — real ARM ELF on the Rust CPU in wasm32 |
 | Two-player referee | Works; UMPIRE 2P + Checkers 2P, one `no_std` authority, TCP or shared folder (`make referee-check`) |
+| State-conditioned actions | Guest publishes valid actions; browser shows only valid buttons, raw input behind debug |
 | ARM appliance menu | Works; one ARM ELF boots to UMPIRE 1P/2P + Checkers, text only (`make game-app-check`) |
 | Reproducible gate | CI on push; `make ci-local`; 18/20 mutation kill |
 | UMPIRE guest clients | Works; JSONL and menu clients match the golden hash |

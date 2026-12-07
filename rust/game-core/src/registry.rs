@@ -4,6 +4,7 @@
 //! and selects by contract name. Adding a game is one enum variant and one
 //! match arm per layer; there is no registration side effect.
 
+use crate::action::ActionSet;
 use crate::checkers::CheckersGame;
 use crate::contract::{Contract, GamePhase, Reject};
 use crate::event::{EventBatch, EventSink};
@@ -61,6 +62,14 @@ impl GameKind {
         match self {
             GameKind::Umpire(game) => game.view(seat, out),
             GameKind::Checkers(game) => game.view(seat, out),
+        }
+    }
+
+    /// Forward to the selected game's runtime action projection.
+    pub fn actions(&self, seat: u8, out: &mut ActionSet) {
+        match self {
+            GameKind::Umpire(game) => game.actions(seat, out),
+            GameKind::Checkers(game) => game.actions(seat, out),
         }
     }
 

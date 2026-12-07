@@ -27,10 +27,12 @@
 use core::fmt::{self, Write as _};
 
 use game_core::checkers_sm::{
-    coord_to_index, index_to_coord, CheckersState, MoveList, BLACK_KING, BLACK_MAN, PLAYER_RED,
-    RED_KING, RED_MAN,
+    coord_to_index, index_to_coord, CheckersState, BLACK_KING, BLACK_MAN, PLAYER_RED, RED_KING,
+    RED_MAN,
 };
-use game_core::{CheckersGame, EventSink, Game, GamePhase, UmpireGame};
+use game_core::{
+    ActionId, ActionInstance, ActionSet, CheckersGame, EventSink, Game, GamePhase, UmpireGame,
+};
 use umpire_core::{Authority, Event, Intent, Move, Outcome, Phase};
 
 const LINE_CAP: usize = 127;
@@ -98,6 +100,88 @@ fn print(args: fmt::Arguments<'_>) {
 /// A framed title block, reused by the menu and every game screen.
 fn print_frame(title: &str) {
     print(format_args!("\n{}\n  {}\n{}\n", SEP, title, SEP));
+}
+
+// ---------------------------------------------------------------------------
+// Action manifest
+// ---------------------------------------------------------------------------
+
+/// Emit the hidden OSC action manifest the browser consumes:
+/// `ESC ] 777 ; token|label ; ... BEL`.
+///
+/// With no actions this is just `ESC ] 777 ; BEL`, which clears the button
+/// row. Native terminals ignore OSC 777; visible text never depends on it.
+fn emit_actions(set: &ActionSet) {
+    write_text("\x1b]777;");
+    let mut first = true;
+    for action in set.iter() {
+        if !first {
+            write_text(";");
+        }
+        first = false;
+        write_text(action.token());
+        write_text("|");
+        write_text(action.label());
+    }
+    write_text("\x07");
+}
+
+fn push_action(set: &mut ActionSet, id: ActionId, token: &str, label: &str) {
+    let _ = set.push(id, token, label);
+}
+
+fn actions_contain(set: &ActionSet, id: ActionId) -> bool {
+    set.iter().any(|action| action.id() == id)
+}
+
+/// One `[R]ock`-style key hint. The bracketed token leads, and a matching
+/// first letter in the label is dropped so the text and the button agree.
+fn write_hint(action: &ActionInstance) {
+    let token = action.token();
+    let label = action.label();
+    write_text("[");
+    match single_char(token) {
+        Some(ch) => {
+            let mut buf = [0u8; 4];
+            write_text(ch.to_ascii_uppercase().encode_utf8(&mut buf));
+            write_text("]");
+            let mut label_chars = label.chars();
+            match label_chars.next() {
+                Some(first) if first.eq_ignore_ascii_case(&ch) => {
+                    write_text(label_chars.as_str());
+                }
+                _ => {
+                    write_text(" ");
+                    write_text(label);
+                }
+            }
+        }
+        None => {
+            write_text(token);
+            write_text("] ");
+            write_text(label);
+        }
+    }
+}
+
+fn single_char(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    if chars.next().is_some() {
+        None
+    } else {
+        Some(first)
+    }
+}
+
+/// Write every action in `set` as a compact key-hint run.
+fn write_action_hints(set: &ActionSet) {
+    for (index, action) in set.iter().enumerate() {
+        if index > 0 {
+            write_text(" ");
+        }
+        write_hint(action);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -189,11 +273,10 @@ fn two_seat_round_sentence(outcomes: [Outcome; 2]) -> &'static str {
     }
 }
 
-
 fn print_umpire_2p_intro() {
     print_frame("Rock, Paper, Scissors — 2 players");
     write_text(
-        "  Both players choose in secret; the round resolves when both have chosen.\n  Rock beats scissors · Scissors beat paper · Paper beats rock.\n  Keys: [R]ock  [P]aper  [S]cissors  [H]elp  [Q]uit\n",
+        "  Both players choose in secret; the round resolves when both have chosen.\n  Rock beats scissors · Scissors beat paper · Paper beats rock.\n  Keys: [R]ock  [P]aper  [S]cissors  [H]elp  [Q] Menu\n",
     );
 }
 
@@ -216,8 +299,6 @@ fn print_umpire_2p_status(game: &UmpireGame) {
 fn run_umpire_2p() {
     let mut game = UmpireGame::new();
     game.reset(42);
-    clear_screen();
-    print_umpire_2p_intro();
 
     let mut line = [0u8; LINE_CAP + 1];
     let mut event_buf = [0u8; 512];
@@ -226,13 +307,30 @@ fn run_umpire_2p() {
     let mut notice: Option<&'static str> = None;
 
     loop {
-        if !first {
-            clear_screen();
-        }
-        first = false;
         let phase = game.phase();
+        let over = phase == GamePhase::Over;
 
-        if phase == GamePhase::Over {
+        let seat = if over {
+            0u8
+        } else if game.can_submit(0) {
+            0u8
+        } else if game.can_submit(1) {
+            1u8
+        } else {
+            0u8
+        };
+
+        let mut set = ActionSet::new();
+        game.actions(seat, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_umpire_2p_intro();
+            first = false;
+        }
+
+        if over {
             if !announced {
                 let result = match game.winner() {
                     Some(0) => "Seat 1 wins",
@@ -246,7 +344,9 @@ fn run_umpire_2p() {
                 ));
                 announced = true;
             }
-            write_text("  [N] New match  [Q] Menu > ");
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
             let Some(len) = read_line(&mut line) else {
                 return;
             };
@@ -261,21 +361,11 @@ fn run_umpire_2p() {
                 announced = false;
                 first = true;
                 notice = None;
-                clear_screen();
-                print_umpire_2p_intro();
                 continue;
             }
             write_text("\n  Please enter N or Q.\n");
             continue;
         }
-
-        let seat = if game.can_submit(0) {
-            0u8
-        } else if game.can_submit(1) {
-            1u8
-        } else {
-            0u8
-        };
 
         print_umpire_2p_status(&game);
         if let Some(last) = game.last() {
@@ -292,10 +382,9 @@ fn run_umpire_2p() {
         if let Some(text) = notice.take() {
             write_text(text);
         }
-        print(format_args!(
-            "  Seat {}, choose [R]ock [P]aper [S]cissors [H]elp [Q]uit > ",
-            seat + 1
-        ));
+        print(format_args!("  Seat {}, choose ", seat + 1));
+        write_action_hints(&set);
+        write_text(" > ");
         let Some(len) = read_line(&mut line) else {
             return;
         };
@@ -337,12 +426,28 @@ fn run_umpire_2p() {
 // Menu
 // ---------------------------------------------------------------------------
 
-fn print_menu() {
-    clear_screen();
+fn menu_actions() -> ActionSet {
+    let mut set = ActionSet::new();
+    push_action(&mut set, ActionId::SelectGame, "1", "1P UMPIRE");
+    push_action(&mut set, ActionId::SelectGame, "2", "2P UMPIRE");
+    push_action(&mut set, ActionId::SelectGame, "3", "Checkers");
+    push_action(&mut set, ActionId::Quit, "q", "Quit");
+    set
+}
+
+fn print_menu(set: &ActionSet) {
     print(format_args!("\n{}\n  ARM GAME APPLIANCE\n{}\n", SEP, SEP));
-    write_text(
-        "  1) Rock, Paper, Scissors (UMPIRE) — 1 player vs computer\n  2) Rock, Paper, Scissors (UMPIRE) — 2 players, same keyboard\n  3) Checkers — 2 players, same keyboard\n  Q) Quit\n\n  Choose a game (1-3 or Q): ",
-    );
+    for action in set.iter() {
+        match single_char(action.token()) {
+            Some(ch) => print(format_args!(
+                "  {}) {}\n",
+                ch.to_ascii_uppercase(),
+                action.label()
+            )),
+            None => print(format_args!("  {}) {}\n", action.token(), action.label())),
+        }
+    }
+    write_text("\n  Choose a game (1-3 or Q): ");
 }
 
 /// `#[no_mangle] game_app_main` — the C `_start` calls this and exits with the
@@ -351,7 +456,10 @@ fn print_menu() {
 pub extern "C" fn game_app_main() -> i32 {
     let mut line = [0u8; LINE_CAP + 1];
     loop {
-        print_menu();
+        let set = menu_actions();
+        clear_screen();
+        emit_actions(&set);
+        print_menu(&set);
         let Some(len) = read_line(&mut line) else {
             return 0;
         };
@@ -378,11 +486,10 @@ fn start_umpire_1p(authority: &mut Authority) {
     });
 }
 
-
 fn print_umpire_1p_intro() {
     print_frame("Rock, Paper, Scissors — You vs Computer");
     write_text(
-        "  Rock beats scissors · Scissors beat paper · Paper beats rock.\n  Each round you choose one move; the computer answers immediately.\n  Keys: [R]ock  [P]aper  [S]cissors  [H]elp  [Q]uit\n",
+        "  Rock beats scissors · Scissors beat paper · Paper beats rock.\n  Each round you choose one move; the computer answers immediately.\n  Keys: [R]ock  [P]aper  [S]cissors  [H]elp  [Q] Menu\n",
     );
 }
 
@@ -408,8 +515,6 @@ fn is_help(line: &[u8]) -> bool {
 fn run_umpire_1p() {
     let mut authority = Authority::new();
     start_umpire_1p(&mut authority);
-    clear_screen();
-    print_umpire_1p_intro();
 
     let mut line = [0u8; LINE_CAP + 1];
     let mut announced = false;
@@ -419,12 +524,28 @@ fn run_umpire_1p() {
 
     loop {
         let state = *authority.state();
-        if !first {
-            clear_screen();
-        }
-        first = false;
+        let over = state.phase == Phase::MatchOver;
 
-        if state.phase == Phase::MatchOver {
+        let mut set = ActionSet::new();
+        if over {
+            push_action(&mut set, ActionId::NewMatch, "n", "New match");
+            push_action(&mut set, ActionId::Menu, "q", "Menu");
+        } else {
+            push_action(&mut set, ActionId::PlayMove, "r", "Rock");
+            push_action(&mut set, ActionId::PlayMove, "p", "Paper");
+            push_action(&mut set, ActionId::PlayMove, "s", "Scissors");
+            push_action(&mut set, ActionId::ShowHelp, "h", "Help");
+            push_action(&mut set, ActionId::Menu, "q", "Menu");
+        }
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_umpire_1p_intro();
+            first = false;
+        }
+
+        if over {
             if !announced {
                 print(format_args!(
                     "\n  Match over — you {}–{}–{} · hash 0x{:016x}\n",
@@ -435,7 +556,9 @@ fn run_umpire_1p() {
                 ));
                 announced = true;
             }
-            write_text("  [N] New match  [Q] Menu > ");
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
             let Some(len) = read_line(&mut line) else {
                 return;
             };
@@ -451,8 +574,6 @@ fn run_umpire_1p() {
                 first = true;
                 last = None;
                 notice = None;
-                clear_screen();
-                print_umpire_1p_intro();
                 continue;
             }
             write_text("\n  Please enter N or Q.\n");
@@ -471,7 +592,9 @@ fn run_umpire_1p() {
         if let Some(text) = notice.take() {
             write_text(text);
         }
-        write_text("  Your move [R]ock [P]aper [S]cissors [H]elp [Q]uit > ");
+        write_text("  Your move ");
+        write_action_hints(&set);
+        write_text(" > ");
         let Some(len) = read_line(&mut line) else {
             return;
         };
@@ -483,7 +606,7 @@ fn run_umpire_1p() {
         }
         if is_help(&line[..len]) {
             notice = Some(
-                "  Rock beats scissors · Scissors beat paper · Paper beats rock.\n  Keys: R/rock, P/paper, S/scissors, H/help, Q/quit.\n",
+                "  Rock beats scissors · Scissors beat paper · Paper beats rock.\n  Keys: R/rock, P/paper, S/scissors, H/help, Q/menu.\n",
             );
             continue;
         }
@@ -507,7 +630,6 @@ fn run_umpire_1p() {
         }
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // Checkers 2P hot-seat (game-core)
@@ -566,22 +688,23 @@ fn print_checkers_legend() {
     write_text("  r/R = Red man/king · b/B = Black man/king · . = empty · - = light square\n");
 }
 
-fn print_checkers_moves(moves: &MoveList) {
-    if moves.is_empty() {
+/// Render the `PlayMove` entries of the current action set as a numbered list.
+/// Returns the number of legal moves offered (`0` when the seat cannot move).
+fn print_checkers_moves(set: &ActionSet) -> usize {
+    let mut count = 0usize;
+    for action in set.iter() {
+        if action.id() == ActionId::PlayMove {
+            if count == 0 {
+                write_text("\n  Legal moves:\n");
+            }
+            print(format_args!("   {}. {}\n", action.token(), action.label()));
+            count += 1;
+        }
+    }
+    if count == 0 {
         write_text("\n  No legal moves available.\n");
-        return;
     }
-    write_text("\n  Legal moves:\n");
-    for index in 0..moves.len {
-        let mv = moves.moves[index];
-        print(format_args!(
-            "   {}. {}–{}{}\n",
-            index + 1,
-            Square(mv.from),
-            Square(mv.to),
-            if mv.is_jump { "  (jump)" } else { "" }
-        ));
-    }
+    count
 }
 
 /// Parse one square token: a decimal index `0..31` or a coordinate like `c3`.
@@ -593,9 +716,7 @@ fn parse_square(token: &str) -> Option<u8> {
     if bytes.iter().all(|byte| byte.is_ascii_digit()) {
         let mut value = 0u32;
         for &byte in bytes {
-            value = value
-                .checked_mul(10)?
-                .checked_add(u32::from(byte - b'0'))?;
+            value = value.checked_mul(10)?.checked_add(u32::from(byte - b'0'))?;
         }
         if value < 32 {
             return Some(value as u8);
@@ -619,9 +740,6 @@ fn parse_square(token: &str) -> Option<u8> {
 fn run_checkers_2p() {
     let mut game = CheckersGame::new();
     game.reset(42);
-    clear_screen();
-    print_checkers_header();
-    print_checkers_legend();
 
     let mut line = [0u8; LINE_CAP + 1];
     let mut event_buf = [0u8; 256];
@@ -630,14 +748,23 @@ fn run_checkers_2p() {
     let mut notice: Option<&'static str> = None;
 
     loop {
-        if !first {
-            clear_screen();
-        }
-        first = false;
         let state = *game.state();
+        let seat = if state.turn == PLAYER_RED { 0u8 } else { 1u8 };
+        let over = game.phase() == GamePhase::Over;
+
+        let mut set = ActionSet::new();
+        game.actions(if over { 0 } else { seat }, &mut set);
+
+        clear_screen();
+        emit_actions(&set);
+        if first {
+            print_checkers_header();
+            print_checkers_legend();
+            first = false;
+        }
         print_checkers_board(&state);
 
-        if game.phase() == GamePhase::Over {
+        if over {
             if !announced {
                 let result = match game.winner() {
                     Some(0) => "Seat 1 wins",
@@ -651,7 +778,9 @@ fn run_checkers_2p() {
                 ));
                 announced = true;
             }
-            write_text("  [N] New game  [Q] Menu > ");
+            write_text("  ");
+            write_action_hints(&set);
+            write_text(" > ");
             let Some(len) = read_line(&mut line) else {
                 return;
             };
@@ -666,9 +795,6 @@ fn run_checkers_2p() {
                 announced = false;
                 first = true;
                 notice = None;
-                clear_screen();
-                print_checkers_header();
-                print_checkers_legend();
                 continue;
             }
             write_text("\n  Please enter N or Q.\n");
@@ -676,7 +802,6 @@ fn run_checkers_2p() {
         }
 
         let (red, black) = state.piece_counts();
-        let seat = if state.turn == PLAYER_RED { 0u8 } else { 1u8 };
         let color = if seat == 0 { "Red" } else { "Black" };
         print(format_args!(
             "\n  Seat {} ({}) to move  ·  Red {} / Black {}\n",
@@ -710,11 +835,22 @@ fn run_checkers_2p() {
             write_text(text);
         }
         let moves = state.legal_moves();
-        print_checkers_moves(&moves);
-        print(format_args!(
-            "  Choose 1-{} · 'moves' · 'help' · 'q' > ",
-            moves.len
-        ));
+        let move_count = print_checkers_moves(&set);
+        if move_count > 0 {
+            print(format_args!("  Choose 1-{}", move_count));
+        } else {
+            write_text("  Choose");
+        }
+        if actions_contain(&set, ActionId::ShowMoves) {
+            write_text(" · 'moves'");
+        }
+        if actions_contain(&set, ActionId::ShowHelp) {
+            write_text(" · 'help'");
+        }
+        if actions_contain(&set, ActionId::Menu) {
+            write_text(" · 'q'");
+        }
+        write_text(" > ");
 
         let Some(len) = read_line(&mut line) else {
             return;
@@ -735,7 +871,7 @@ fn run_checkers_2p() {
             continue;
         }
         if trimmed.eq_ignore_ascii_case("hint") || trimmed.eq_ignore_ascii_case("moves") {
-            print_checkers_moves(&moves);
+            print_checkers_moves(&set);
             continue;
         }
 
@@ -745,7 +881,8 @@ fn run_checkers_2p() {
         let third = tokens.next();
         let parsed = match (first, second, third) {
             (Some(token), None, None) => token.parse::<usize>().ok().and_then(|number| {
-                if number >= 1 && number <= moves.len {
+                if number >= 1 && number <= move_count {
+                    // Action tokens are 1..N in legal-move order; map back.
                     let mv = moves.moves[number - 1];
                     Some((mv.from, mv.to))
                 } else {
@@ -759,7 +896,8 @@ fn run_checkers_2p() {
             _ => None,
         };
         let Some((from, to)) = parsed else {
-            notice = Some("  That move isn't legal. Choose a numbered move, 'moves', 'help', or 'q'.\n");
+            notice =
+                Some("  That move isn't legal. Choose a numbered move, 'moves', 'help', or 'q'.\n");
             continue;
         };
 
@@ -779,7 +917,9 @@ fn run_checkers_2p() {
                 notice = None;
             }
             Err(_) => {
-                notice = Some("  That move isn't legal. Choose a numbered move, 'moves', 'help', or 'q'.\n");
+                notice = Some(
+                    "  That move isn't legal. Choose a numbered move, 'moves', 'help', or 'q'.\n",
+                );
             }
         }
     }

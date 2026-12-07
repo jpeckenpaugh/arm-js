@@ -14,9 +14,12 @@ The guest boots straight into its own text menu:
 q) quit
 ```
 
-There is no pre-seeded match and no game logic in JavaScript. The buttons send
-plain lines (`1`, `2`, `3`, `r`, `p`, `s`, `q`); typed input accepts the same
-plus `MOVE R|P|S` and `MOVE <from> <to>`.
+There is no pre-seeded match and no game logic in JavaScript. After each screen
+the guest publishes the actions that are valid right now in a hidden OSC
+sequence (`ESC ] 777 ; token|label ; ... BEL`); the hypervisor strips it from
+the visible terminal and rebuilds the action row from it. Typed input is hidden
+behind a small `⌨ debug` toggle and accepts raw lines such as `MOVE R|P|S` and
+`MOVE <from> <to>`.
 
 ## Build
 
@@ -36,7 +39,8 @@ for the older single-game demo.
 
 ```sh
 node scripts/game-app-check.mjs
-node scripts/arm-wasm-check.mjs   # older umpire-play transcript
+node web/actions.check.mjs          # parser grammar, DOM-free
+node scripts/arm-wasm-check.mjs     # older umpire-play transcript
 python3 -m http.server 8000 --directory web
 ```
 

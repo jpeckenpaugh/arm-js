@@ -28,9 +28,10 @@ use core::fmt::{self, Write as _};
 
 use umpire_core::Fnv1a64;
 
+use crate::action::{ActionId, ActionSet, ActionSpec, ControlKind};
 use crate::checkers_sm::{
-    ApplyResult, CheckersState, BLACK_KING, BLACK_MAN, EMPTY, PLAYER_BLACK, PLAYER_RED, RED_KING,
-    RED_MAN,
+    index_to_coord, ApplyResult, CheckersState, BLACK_KING, BLACK_MAN, EMPTY, PLAYER_BLACK,
+    PLAYER_RED, RED_KING, RED_MAN,
 };
 use crate::contract::{Contract, GamePhase, Reject, TurnMode, Visibility};
 use crate::event::EventSink;
@@ -61,6 +62,45 @@ hash fnv1a64(seed+accepted_moves+terminal)
 snapshot v1 text
 ";
 
+/// Declared action vocabulary for Checkers PvP.
+pub const ACTIONS: &[ActionSpec] = &[
+    ActionSpec {
+        id: ActionId::PlayMove,
+        name: "play_move",
+        label: "Move",
+        key: "",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::ShowMoves,
+        name: "show_moves",
+        label: "Moves",
+        key: "moves",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::ShowHelp,
+        name: "show_help",
+        label: "Help",
+        key: "help",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::Menu,
+        name: "menu",
+        label: "Menu",
+        key: "q",
+        control: ControlKind::Button,
+    },
+    ActionSpec {
+        id: ActionId::NewMatch,
+        name: "new_match",
+        label: "New match",
+        key: "n",
+        control: ControlKind::Button,
+    },
+];
+
 /// The Checkers 2P contract.
 pub const CONTRACT: Contract = Contract {
     game: "checkers",
@@ -70,6 +110,7 @@ pub const CONTRACT: Contract = Contract {
     seats: 2,
     turn_mode: TurnMode::Alternating,
     visibility: Visibility::Open,
+    actions: ACTIONS,
 };
 
 /// One accepted hop, retained for views.
@@ -313,6 +354,26 @@ fn piece_char(piece: i8) -> char {
     }
 }
 
+/// Two-byte square name (`a1`..`h8`) for a `0..31` index.
+fn square_bytes(index: u8) -> [u8; 2] {
+    let (row, col) = index_to_coord(index);
+    [b'a' + col as u8, b'1' + (7 - row) as u8]
+}
+
+/// Render a small decimal into `buf` without allocating.
+fn dec_str(buf: &mut [u8; 4], mut value: usize) -> &str {
+    let mut index = buf.len();
+    loop {
+        index -= 1;
+        buf[index] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    core::str::from_utf8(&buf[index..]).unwrap_or("")
+}
+
 fn player_for_seat(seat: u8) -> Option<i8> {
     match seat {
         0 => Some(PLAYER_RED),
@@ -436,6 +497,50 @@ impl Game for CheckersGame {
 
         let _ = writeln!(out, "MOVE <from> <to> index0_31");
         let _ = writeln!(out, "HASH {:016x}", self.hash);
+    }
+
+    fn actions(&self, seat: u8, out: &mut ActionSet) {
+        out.clear();
+        match self.phase {
+            GamePhase::Over => {
+                out.push(ActionId::NewMatch, "n", "New match");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+            GamePhase::Active => {
+                if self.can_submit(seat) {
+                    let legal = self.state.legal_moves();
+                    // Keep room for the three fixed controls.
+                    for (index, mv) in legal.as_slice().iter().enumerate() {
+                        if out.len() + 3 >= crate::action::ACTION_CAP {
+                            break;
+                        }
+                        let mut token_buf = [0u8; 4];
+                        let token = dec_str(&mut token_buf, index + 1);
+                        let from = square_bytes(mv.from);
+                        let to = square_bytes(mv.to);
+                        let mut label_buf = [0u8; 7];
+                        label_buf[0] = from[0];
+                        label_buf[1] = from[1];
+                        // EN DASH, matching the declared `a3–b4` label shape.
+                        label_buf[2] = 0xE2;
+                        label_buf[3] = 0x80;
+                        label_buf[4] = 0x93;
+                        label_buf[5] = to[0];
+                        label_buf[6] = to[1];
+                        let label = core::str::from_utf8(&label_buf).unwrap_or("");
+                        out.push(ActionId::PlayMove, token, label);
+                    }
+                }
+                out.push(ActionId::ShowMoves, "moves", "Moves");
+                out.push(ActionId::ShowHelp, "help", "Help");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+            GamePhase::Waiting => {
+                out.push(ActionId::ShowMoves, "moves", "Moves");
+                out.push(ActionId::ShowHelp, "help", "Help");
+                out.push(ActionId::Menu, "q", "Menu");
+            }
+        }
     }
 
     fn hash(&self) -> u64 {
@@ -978,6 +1083,145 @@ mod tests {
         assert!(!game.restore(b"CHECKERS 2\nHASH 00\n"));
         assert!(!game.restore(b"CHECKERS 1\nHASH nope\n"));
         assert!(!game.restore(b"CHECKERS 1\nBOARD short\nHASH 00\n"));
+    }
+
+    fn actions(game: &CheckersGame, seat: u8) -> Vec<(ActionId, String, String)> {
+        let mut set = ActionSet::new();
+        game.actions(seat, &mut set);
+        set.iter()
+            .map(|a| (a.id(), a.token().to_string(), a.label().to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn action_specs_are_declared_and_dispatched() {
+        for (index, action) in ACTIONS.iter().enumerate() {
+            for other in ACTIONS.iter().skip(index + 1) {
+                assert_ne!(action.id, other.id);
+            }
+            assert!(CONTRACT.actions.contains(action));
+        }
+        assert_eq!(CONTRACT.actions.len(), ACTIONS.len());
+        for id in [
+            ActionId::PlayMove,
+            ActionId::ShowMoves,
+            ActionId::ShowHelp,
+            ActionId::Menu,
+            ActionId::NewMatch,
+        ] {
+            assert!(ACTIONS.iter().any(|a| a.id == id));
+        }
+    }
+
+    #[test]
+    fn opening_seat_gets_one_action_per_legal_move() {
+        let game = active();
+        let legal = game.state.legal_moves();
+        assert_eq!(legal.len, 7);
+        let list = actions(&game, 0);
+
+        let moves: Vec<_> = list
+            .iter()
+            .filter(|(id, _, _)| *id == ActionId::PlayMove)
+            .collect();
+        assert_eq!(moves.len(), legal.len);
+        for (index, (_, token, label)) in moves.iter().enumerate() {
+            assert_eq!(token, &(index + 1).to_string());
+            assert!(label.contains('\u{2013}'), "{label}");
+            assert_eq!(label.chars().count(), 5, "{label}");
+        }
+        assert_eq!(moves[0].2, "a3\u{2013}b4");
+
+        let tail: Vec<_> = list.iter().skip(moves.len()).collect();
+        assert_eq!(tail.len(), 3);
+        assert_eq!(tail[0].0, ActionId::ShowMoves);
+        assert_eq!(tail[0].1, "moves");
+        assert_eq!(tail[2].0, ActionId::Menu);
+        assert_eq!(tail[2].1, "q");
+    }
+
+    #[test]
+    fn after_a_move_the_other_seat_gets_its_legal_moves() {
+        let mut game = active();
+        assert!(actions(&game, 1)
+            .iter()
+            .all(|(id, _, _)| *id != ActionId::PlayMove));
+        let _ = submit(&mut game, 0, "MOVE 20 16");
+        assert!(game.can_submit(1));
+
+        let legal = game.state.legal_moves();
+        let list = actions(&game, 1);
+        let moves: Vec<_> = list
+            .iter()
+            .filter(|(id, _, _)| *id == ActionId::PlayMove)
+            .collect();
+        assert_eq!(moves.len(), legal.len);
+        assert!(moves
+            .iter()
+            .all(|(_, token, label)| { !token.is_empty() && label.contains('\u{2013}') }));
+        assert!(list.iter().any(|(id, _, _)| *id == ActionId::ShowMoves));
+    }
+
+    #[test]
+    fn continuing_jump_offers_only_the_continuation() {
+        let mut game = active();
+        game.state.board = [EMPTY; 32];
+        game.state.board[22] = RED_MAN;
+        game.state.board[17] = BLACK_MAN;
+        game.state.board[9] = BLACK_MAN;
+        game.state.turn = PLAYER_RED;
+        game.state.must_continue_from = None;
+        game.state.winner = 0;
+        let _ = submit(&mut game, 0, "MOVE 22 13");
+
+        let list = actions(&game, 0);
+        let moves: Vec<_> = list
+            .iter()
+            .filter(|(id, _, _)| *id == ActionId::PlayMove)
+            .collect();
+        // The engine already filters to continuation hops.
+        assert_eq!(moves.len(), game.state.legal_moves().len);
+        assert_eq!(moves.len(), 1);
+        assert_eq!(moves[0].1, "1");
+        assert_eq!(moves[0].2, "c5\u{2013}e7");
+    }
+
+    #[test]
+    fn over_gets_new_match_and_menu() {
+        let mut game = active();
+        game.state.board = [EMPTY; 32];
+        game.state.board[22] = RED_MAN;
+        game.state.board[17] = BLACK_MAN;
+        game.state.board[9] = BLACK_MAN;
+        game.state.turn = PLAYER_RED;
+        game.state.winner = 0;
+        let _ = submit(&mut game, 0, "MOVE 22 13");
+        let _ = submit(&mut game, 0, "MOVE 13 6");
+        assert_eq!(game.phase(), GamePhase::Over);
+        assert_eq!(
+            actions(&game, 0),
+            vec![
+                (ActionId::NewMatch, "n".to_string(), "New match".to_string()),
+                (ActionId::Menu, "q".to_string(), "Menu".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn generated_docs_include_checkers_actions_and_fingerprint() {
+        let mut manifest = String::new();
+        CONTRACT.write_manifest(&mut manifest).unwrap();
+        for action in ACTIONS {
+            assert!(manifest.contains(action.label), "{}", action.label);
+            assert!(manifest.contains(action.name), "{}", action.name);
+        }
+        assert!(manifest.contains(&format!("0x{:016x}", CONTRACT.fingerprint())));
+
+        let mut manual = String::new();
+        CONTRACT.write_manual(&mut manual).unwrap();
+        assert!(manual.contains("`play_move`"));
+        assert!(manual.contains("Turn mode: alternating"));
+        assert!(manual.contains("Visibility: open"));
     }
 
     #[test]
