@@ -58,16 +58,19 @@ into a text game menu. No networking subsystem, no framebuffer.
 
 ## UX pass (after first user test)
 
-The first appliance build read like a library log. The guest UI now:
+The first appliance build read like a library log; the second read like
+reprinting the manual every turn. The guest UI now prints the full frame,
+rules, and key legend **once per game**, then a compact status line per turn
+(round, score, seat), with `help` on demand. It:
 
 - spells out **Rock, Paper, Scissors** and the win rules;
-- names the game, round, score, and whose turn it is on every screen;
-- lists the valid keys (`[R] Rock`, `[P] Paper`, `[S] Scissors`, `[Q] Menu`);
+- names the game once, then shows round, score, and whose turn compactly;
+- lists the valid keys once and via `help`;
 - accepts full words (`rock`, `paper`, `scissors`) as well as letters;
 - never reveals a pending 2P choice before both seats submit;
 - translates resolved rounds into sentences and updated scores;
-- gives Checkers a coordinate legend, turn owner, `hint`/`?` legal moves, and
-  friendly illegal-move messages;
+- gives Checkers a coordinate legend, turn owner, `hint` for legal moves,
+  `help` for the legend, and friendly illegal-move messages;
 - accepts `c3 d4` coordinates or `20 16` indices for Checkers;
 - shows `Capture!`, `Kinged!`, and jump-continuation feedback.
 
