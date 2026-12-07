@@ -3,11 +3,8 @@
 //! `no_std` has no dynamic loading. A binary contains every game it can host
 //! and selects by contract name. Adding a game is one enum variant and one
 //! match arm per layer; there is no registration side effect.
-//!
-//! Checkers is intentionally absent from this workstream. When it lands it
-//! becomes `GameKind::Checkers(CheckersGame)` and
-//! `RefereeKind::Checkers(Referee<CheckersGame>)`.
 
+use crate::checkers::CheckersGame;
 use crate::contract::{Contract, GamePhase, Reject};
 use crate::event::{EventBatch, EventSink};
 use crate::game::Game;
@@ -18,6 +15,7 @@ use crate::umpire::UmpireGame;
 #[derive(Debug)]
 pub enum GameKind {
     Umpire(UmpireGame),
+    Checkers(CheckersGame),
 }
 
 impl GameKind {
@@ -26,6 +24,7 @@ impl GameKind {
         // One line per game.
         match name {
             "umpire" => Some(GameKind::Umpire(UmpireGame::new())),
+            "checkers" => Some(GameKind::Checkers(CheckersGame::new())),
             _ => None,
         }
     }
@@ -33,65 +32,70 @@ impl GameKind {
     pub fn contract(&self) -> &'static Contract {
         match self {
             GameKind::Umpire(game) => game.contract(),
+            GameKind::Checkers(game) => game.contract(),
         }
     }
 
     pub fn reset(&mut self, seed: u64) {
         match self {
             GameKind::Umpire(game) => game.reset(seed),
+            GameKind::Checkers(game) => game.reset(seed),
         }
     }
 
     pub fn can_submit(&self, seat: u8) -> bool {
         match self {
             GameKind::Umpire(game) => game.can_submit(seat),
+            GameKind::Checkers(game) => game.can_submit(seat),
         }
     }
 
-    pub fn submit(
-        &mut self,
-        seat: u8,
-        line: &[u8],
-        out: &mut EventSink<'_>,
-    ) -> Result<(), Reject> {
+    pub fn submit(&mut self, seat: u8, line: &[u8], out: &mut EventSink<'_>) -> Result<(), Reject> {
         match self {
             GameKind::Umpire(game) => game.submit(seat, line, out),
+            GameKind::Checkers(game) => game.submit(seat, line, out),
         }
     }
 
     pub fn view(&self, seat: u8, out: &mut EventSink<'_>) {
         match self {
             GameKind::Umpire(game) => game.view(seat, out),
+            GameKind::Checkers(game) => game.view(seat, out),
         }
     }
 
     pub fn hash(&self) -> u64 {
         match self {
             GameKind::Umpire(game) => game.hash(),
+            GameKind::Checkers(game) => game.hash(),
         }
     }
 
     pub fn phase(&self) -> GamePhase {
         match self {
             GameKind::Umpire(game) => game.phase(),
+            GameKind::Checkers(game) => game.phase(),
         }
     }
 
     pub fn winner(&self) -> Option<u8> {
         match self {
             GameKind::Umpire(game) => game.winner(),
+            GameKind::Checkers(game) => game.winner(),
         }
     }
 
     pub fn snapshot(&self, out: &mut [u8]) -> Option<usize> {
         match self {
             GameKind::Umpire(game) => game.snapshot(out),
+            GameKind::Checkers(game) => game.snapshot(out),
         }
     }
 
     pub fn restore(&mut self, bytes: &[u8]) -> bool {
         match self {
             GameKind::Umpire(game) => game.restore(bytes),
+            GameKind::Checkers(game) => game.restore(bytes),
         }
     }
 }
@@ -100,6 +104,7 @@ impl GameKind {
 #[derive(Debug)]
 pub enum RefereeKind {
     Umpire(Referee<UmpireGame>),
+    Checkers(Referee<CheckersGame>),
 }
 
 impl RefereeKind {
@@ -107,9 +112,10 @@ impl RefereeKind {
     pub fn new(name: &str, config: Config) -> Option<Self> {
         // One line per game.
         match name {
-            "umpire" => Some(RefereeKind::Umpire(Referee::new(
+            "umpire" => Some(RefereeKind::Umpire(Referee::new(config, UmpireGame::new()))),
+            "checkers" => Some(RefereeKind::Checkers(Referee::new(
                 config,
-                UmpireGame::new(),
+                CheckersGame::new(),
             ))),
             _ => None,
         }
@@ -118,90 +124,105 @@ impl RefereeKind {
     pub fn contract(&self) -> &'static Contract {
         match self {
             RefereeKind::Umpire(referee) => referee.contract(),
+            RefereeKind::Checkers(referee) => referee.contract(),
         }
     }
 
     pub fn join(&mut self, seat: u8, contract_fp: u64, name: &str) -> Result<(), Reject> {
         match self {
             RefereeKind::Umpire(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::Checkers(referee) => referee.join(seat, contract_fp, name),
         }
     }
 
     pub fn rename(&mut self, seat: u8, name: &str) -> Result<(), Reject> {
         match self {
             RefereeKind::Umpire(referee) => referee.rename(seat, name),
+            RefereeKind::Checkers(referee) => referee.rename(seat, name),
         }
     }
 
     pub fn submit(&mut self, seat: u8, line: &[u8]) -> Result<EventBatch<8192>, Reject> {
         match self {
             RefereeKind::Umpire(referee) => referee.submit(seat, line),
+            RefereeKind::Checkers(referee) => referee.submit(seat, line),
         }
     }
 
     pub fn view(&self, seat: u8) -> EventBatch<8192> {
         match self {
             RefereeKind::Umpire(referee) => referee.view(seat),
+            RefereeKind::Checkers(referee) => referee.view(seat),
         }
     }
 
     pub fn hash(&self) -> u64 {
         match self {
             RefereeKind::Umpire(referee) => referee.hash(),
+            RefereeKind::Checkers(referee) => referee.hash(),
         }
     }
 
     pub fn log_hash(&self) -> u64 {
         match self {
             RefereeKind::Umpire(referee) => referee.log_hash(),
+            RefereeKind::Checkers(referee) => referee.log_hash(),
         }
     }
 
     pub fn winner(&self) -> Option<u8> {
         match self {
             RefereeKind::Umpire(referee) => referee.winner(),
+            RefereeKind::Checkers(referee) => referee.winner(),
         }
     }
 
     pub fn phase(&self) -> RefereePhase {
         match self {
             RefereeKind::Umpire(referee) => referee.phase(),
+            RefereeKind::Checkers(referee) => referee.phase(),
         }
     }
 
     pub fn transcript(&self) -> &str {
         match self {
             RefereeKind::Umpire(referee) => referee.transcript(),
+            RefereeKind::Checkers(referee) => referee.transcript(),
         }
     }
 
     pub fn seat(&self, seat: u8) -> Option<&SeatState> {
         match self {
             RefereeKind::Umpire(referee) => referee.seat(seat),
+            RefereeKind::Checkers(referee) => referee.seat(seat),
         }
     }
 
     pub fn seat_count(&self) -> u8 {
         match self {
             RefereeKind::Umpire(referee) => referee.seat_count(),
+            RefereeKind::Checkers(referee) => referee.seat_count(),
         }
     }
 
     pub fn config(&self) -> Config {
         match self {
             RefereeKind::Umpire(referee) => referee.config(),
+            RefereeKind::Checkers(referee) => referee.config(),
         }
     }
 
     pub fn snapshot(&self, out: &mut [u8]) -> Option<usize> {
         match self {
             RefereeKind::Umpire(referee) => referee.snapshot(out),
+            RefereeKind::Checkers(referee) => referee.snapshot(out),
         }
     }
 
     pub fn restore(&mut self, bytes: &[u8]) -> bool {
         match self {
             RefereeKind::Umpire(referee) => referee.restore(bytes),
+            RefereeKind::Checkers(referee) => referee.restore(bytes),
         }
     }
 }
@@ -213,8 +234,10 @@ mod tests {
     #[test]
     fn selects_by_name_and_rejects_unknown() {
         assert!(GameKind::new("umpire").is_some());
-        assert!(GameKind::new("checkers").is_none());
+        assert!(GameKind::new("checkers").is_some());
+        assert!(GameKind::new("nope").is_none());
         assert!(RefereeKind::new("umpire", Config::new(1, 2)).is_some());
+        assert!(RefereeKind::new("checkers", Config::new(1, 2)).is_some());
         assert!(RefereeKind::new("nope", Config::new(1, 2)).is_none());
     }
 
@@ -230,5 +253,21 @@ mod tests {
         assert!(events.as_str().starts_with("ROUND 1 R S"));
         assert!(referee.transcript().contains("ROUND 1 R S"));
         assert_eq!(referee.seat_count(), 2);
+    }
+
+    #[test]
+    fn referee_kind_runs_checkers_opening() {
+        let mut referee = RefereeKind::new("checkers", Config::new(4, 42)).unwrap();
+        let fp = referee.contract().fingerprint();
+        assert_eq!(referee.contract().game, "checkers");
+        referee.join(0, fp, "red").unwrap();
+        referee.join(1, fp, "black").unwrap();
+        assert_eq!(referee.phase(), RefereePhase::Active);
+        let events = referee.submit(0, b"MOVE 20 16").unwrap();
+        assert_eq!(events.as_str(), "MOVE 0 20 16 S - -\n");
+        let events = referee.submit(1, b"MOVE 8 12").unwrap();
+        assert_eq!(events.as_str(), "MOVE 1 8 12 S - -\n");
+        assert!(referee.transcript().contains("MOVE 0 20 16 S - -"));
+        assert!(referee.transcript().contains("MOVE 1 8 12 S - -"));
     }
 }

@@ -13,18 +13,19 @@
 //! - [`game`] — the game seam.
 //! - [`referee`] — seats, lifecycle, log, hash, snapshot.
 //! - [`umpire`] — the first game: simultaneous two-player Rock/Paper/Scissors.
+//! - [`checkers`] — alternating two-player English Draughts over the vendored
+//!   [`checkers_sm`] rules engine.
 //! - [`registry`] — compile-time game selection (no dynamic loading).
 //!
 //! Hidden information is the game's responsibility. The referee only routes
 //! intents and never broadcasts a game's internal state: `submit` returns the
 //! events the submitting seat earned, and `view` is rendered per seat.
-//!
-//! Checkers is intentionally not implemented here; the registry is shaped so
-//! adding it is a one-line match arm plus a module.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod checkers;
+pub mod checkers_sm;
 pub mod contract;
 pub mod event;
 pub mod game;
@@ -33,9 +34,8 @@ pub mod registry;
 mod text;
 pub mod umpire;
 
-pub use contract::{
-    Contract, GamePhase, Reject, TurnMode, Visibility, CONTRACT_ABI, SERVER_ABI,
-};
+pub use checkers::{CheckersGame, CONTRACT as CHECKERS_CONTRACT};
+pub use contract::{Contract, GamePhase, Reject, TurnMode, Visibility, CONTRACT_ABI, SERVER_ABI};
 pub use event::{EventBatch, EventSink, MatchLog};
 pub use game::Game;
 pub use referee::{Config, Referee, RefereePhase, SeatState};

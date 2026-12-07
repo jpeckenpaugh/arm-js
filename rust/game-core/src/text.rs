@@ -54,7 +54,10 @@ mod tests {
         assert_eq!(parse_u64_hex("0"), Some(0));
         assert_eq!(parse_u64_hex("ff"), Some(255));
         assert_eq!(parse_u64_hex("FF"), Some(255));
-        assert_eq!(parse_u64_hex("a8ec5f7fa4396751"), Some(0xa8ec_5f7f_a439_6751));
+        assert_eq!(
+            parse_u64_hex("a8ec5f7fa4396751"),
+            Some(0xa8ec_5f7f_a439_6751)
+        );
         assert_eq!(parse_u64_hex(""), None);
         assert_eq!(parse_u64_hex("0x1"), None);
         assert_eq!(parse_u64_hex("10000000000000000"), None);

@@ -254,8 +254,7 @@ impl Game for UmpireGame {
         if self.pending[other].is_none() {
             // Acknowledge without echoing the move: this line is also appended
             // to the shared transcript, so it must not leak.
-            write!(out, "ACK {} SUBMITTED {}\n", seat, self.round)
-                .map_err(|_| Reject::Overflow)?;
+            write!(out, "ACK {} SUBMITTED {}\n", seat, self.round).map_err(|_| Reject::Overflow)?;
             return Ok(());
         }
 
@@ -320,7 +319,11 @@ impl Game for UmpireGame {
         let _ = writeln!(
             out,
             "SCORE 0 {}/{}/{} 1 {}/{}/{}",
-            self.wins[0], self.losses[0], self.draws[0], self.wins[1], self.losses[1],
+            self.wins[0],
+            self.losses[0],
+            self.draws[0],
+            self.wins[1],
+            self.losses[1],
             self.draws[1]
         );
         let other = if seat == 0 { 1 } else { 0 };

@@ -181,7 +181,10 @@ impl<G: Game> Referee<G> {
 
     /// Change a seat's display name (used by the `HELLO` transport extension).
     pub fn rename(&mut self, seat: u8, name: &str) -> Result<(), Reject> {
-        let slot = self.seats.get_mut(usize::from(seat)).ok_or(Reject::WrongSeat)?;
+        let slot = self
+            .seats
+            .get_mut(usize::from(seat))
+            .ok_or(Reject::WrongSeat)?;
         if !slot.occupied {
             return Err(Reject::WrongSeat);
         }
@@ -408,15 +411,9 @@ mod tests {
     #[test]
     fn wrong_seat_cannot_submit() {
         let mut referee = joined();
-        assert_eq!(
-            referee.submit(5, b"MOVE R"),
-            Err(Reject::WrongSeat)
-        );
+        assert_eq!(referee.submit(5, b"MOVE R"), Err(Reject::WrongSeat));
         assert_eq!(referee.submit(0, b"MOVE R").is_ok(), true);
-        assert_eq!(
-            referee.submit(0, b"MOVE P"),
-            Err(Reject::NotYourTurn)
-        );
+        assert_eq!(referee.submit(0, b"MOVE P"), Err(Reject::NotYourTurn));
     }
 
     #[test]
@@ -483,7 +480,10 @@ mod tests {
         referee
             .join(0, fp, "abcdefghijklmnopqrstuvwxyz0123456789")
             .unwrap();
-        assert_eq!(referee.seat(0).unwrap().name(), "abcdefghijklmnopqrstuvwxyz012345");
+        assert_eq!(
+            referee.seat(0).unwrap().name(),
+            "abcdefghijklmnopqrstuvwxyz012345"
+        );
         assert_eq!(referee.rename(0, "alice"), Ok(()));
         assert_eq!(referee.seat(0).unwrap().name(), "alice");
         assert_eq!(referee.rename(1, "nobody"), Err(Reject::WrongSeat));
