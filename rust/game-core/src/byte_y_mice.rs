@@ -91,6 +91,7 @@ creatures cat dog squirrel snake hawk owl
 friendliness dog=shield owl=quiet
 intent move(direction:up|down|left|right) jump(direction:up|down|left|right) wait step demo manual
 events move jump blocked crumb cheese shield speed boots bite hit absorb friend life cleared over
+frame presentation-only
 hash fnv1a64(seed+accepted_actions)
 snapshot none
 ";
@@ -146,6 +147,13 @@ pub const ACTIONS: &[ActionSpec] = &[
         key: "new",
         control: ControlKind::Button,
     },
+    ActionSpec {
+        id: ActionId::Frame,
+        name: "frame",
+        label: "Frame",
+        key: "",
+        control: ControlKind::Hidden,
+    },
 ];
 
 /// The Byte-Y-Mice 1P contract.
@@ -169,6 +177,7 @@ enum Command {
     Step,
     Demo,
     Manual,
+    Frame,
     Help,
     Menu,
     New,
@@ -185,6 +194,7 @@ pub struct ByteYMiceGame {
     demo: bool,
     demo_started: bool,
     demo_target: Option<u8>,
+    anim_frame: u8,
     phase: GamePhase,
 }
 
@@ -200,6 +210,7 @@ impl PartialEq for ByteYMiceGame {
             && self.demo == other.demo
             && self.demo_started == other.demo_started
             && self.demo_target == other.demo_target
+            && self.anim_frame == other.anim_frame
             && self.phase == other.phase
             && self.game.mouse() == other.game.mouse()
             && self.game.lives() == other.game.lives()
@@ -224,6 +235,7 @@ impl ByteYMiceGame {
             demo: false,
             demo_started: false,
             demo_target: None,
+            anim_frame: 0,
             phase: GamePhase::Waiting,
         }
     }
@@ -243,6 +255,7 @@ impl ByteYMiceGame {
             demo: false,
             demo_started: false,
             demo_target: None,
+            anim_frame: 0,
             phase: GamePhase::Active,
         };
         game.hash = Self::seed_hash(seed);
@@ -541,6 +554,9 @@ impl ByteYMiceGame {
         if token.eq_ignore_ascii_case("manual") || token.eq_ignore_ascii_case("m") {
             return Ok(Command::Manual);
         }
+        if token.eq_ignore_ascii_case("_frame") || token.eq_ignore_ascii_case("frame") {
+            return Ok(Command::Frame);
+        }
         if token.eq_ignore_ascii_case("help") || token.eq_ignore_ascii_case("h") {
             return Ok(Command::Help);
         }
@@ -736,6 +752,7 @@ impl Game for ByteYMiceGame {
         self.demo = false;
         self.demo_started = false;
         self.demo_target = None;
+        self.anim_frame = 0;
         self.phase = GamePhase::Active;
         self.hash = Self::seed_hash(seed);
     }
@@ -755,6 +772,10 @@ impl Game for ByteYMiceGame {
         }
 
         let command = Self::parse_command(line)?;
+        if matches!(command, Command::Frame) {
+            self.anim_frame = self.anim_frame.wrapping_add(1);
+            return Ok(());
+        }
         if self.demo
             && matches!(
                 command,
@@ -804,7 +825,9 @@ impl Game for ByteYMiceGame {
                     }
                 }
             }
-            Command::Demo | Command::Manual | Command::Help | Command::Menu => return Ok(()),
+            Command::Demo | Command::Manual | Command::Frame | Command::Help | Command::Menu => {
+                return Ok(())
+            }
             Command::New => return Err(Reject::Invalid),
         };
 
@@ -855,25 +878,49 @@ impl Game for ByteYMiceGame {
         let result = (|| -> fmt::Result {
             writeln!(out, "BYM {}x{}", ROWS, COLS)?;
 
+            // A six-frame presentation cycle: the player is on for one
+            // three-frame beat and off for the next. Enemies alternate case
+            // every frame, and power-ups toggle every frame (three flashes per
+            // player beat). None of this changes the game tick or hash.
+            let beat = self.anim_frame % 6;
+            let player_visible = beat < 3;
             for row in 0..ROWS as u8 {
                 for col in 0..COLS as u8 {
                     let pos = Pos::new(row, col);
+                    let cell = self.game.cell(pos);
                     let glyph = if pos == self.game.mouse() {
-                        match self.game.mouse_dir() {
-                            Dir::Up | Dir::None => '^',
-                            Dir::Right => '>',
-                            Dir::Down => 'v',
-                            Dir::Left => '<',
-                        }
-                    } else if let Some(kind) = self.creature_at(pos) {
-                        Self::creature_glyph(kind)
-                    } else {
-                        let cell = self.game.cell(pos);
-                        if cell == Cell::Wall {
+                        if player_visible {
+                            match self.game.mouse_dir() {
+                                Dir::Up | Dir::None => '^',
+                                Dir::Right => '>',
+                                Dir::Down => 'v',
+                                Dir::Left => '<',
+                            }
+                        } else if cell == Cell::Wall {
                             self.wall_glyph(pos)
                         } else {
                             Self::cell_glyph(cell)
                         }
+                    } else if let Some(kind) = self.creature_at(pos) {
+                        let glyph = Self::creature_glyph(kind);
+                        if beat % 2 == 0 {
+                            glyph
+                        } else {
+                            glyph.to_ascii_lowercase()
+                        }
+                    } else if cell == Cell::Wall {
+                        self.wall_glyph(pos)
+                    } else if matches!(
+                        cell,
+                        Cell::Cheese | Cell::Shield | Cell::Speed | Cell::Boots
+                    ) {
+                        if beat % 2 == 0 {
+                            Self::cell_glyph(cell)
+                        } else {
+                            ' '
+                        }
+                    } else {
+                        Self::cell_glyph(cell)
                     };
                     write!(out, "{}", glyph)?;
                 }
@@ -965,6 +1012,7 @@ impl Game for ByteYMiceGame {
                         out.push(ActionId::PlayMove, "jump-right", "Jump right");
                     }
                 }
+                out.push(ActionId::Frame, "_frame", " ");
                 out.push(ActionId::ShowHelp, "h", "Help");
                 out.push(ActionId::Menu, "q", "Menu");
             }
@@ -1051,6 +1099,7 @@ mod tests {
                 (ActionId::PlayMove, "right".to_string(), "Right".to_string()),
                 (ActionId::PlayMove, "wait".to_string(), "Wait".to_string()),
                 (ActionId::AutoStep, "step".to_string(), "Step".to_string()),
+                (ActionId::Frame, "_frame".to_string(), " ".to_string()),
                 (ActionId::ShowHelp, "h".to_string(), "Help".to_string()),
                 (ActionId::Menu, "q".to_string(), "Menu".to_string()),
             ]
@@ -1480,6 +1529,46 @@ mod tests {
             moved_text.contains("STATUS playing  LAST right\n"),
             "{moved_text}"
         );
+    }
+
+    #[test]
+    fn animation_frames_flash_the_player_and_oscillate_creatures() {
+        let mut game = active();
+        let before = game.clone();
+        let first = view(&game);
+        let first_board: Vec<&str> = first.lines().skip(1).take(15).collect();
+        assert_eq!(first_board[1].chars().nth(1), Some('^'));
+        assert!(first_board[1].contains('C'), "{first}");
+
+        // Three frames put the player in the invisible half of the six-frame
+        // beat; enemies are lowercase on odd frames.
+        for _ in 0..3 {
+            assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
+        }
+        assert_eq!(game.game().tick_count(), before.game().tick_count());
+        assert_eq!(game.hash(), before.hash());
+        let hidden = view(&game);
+        let hidden_board: Vec<&str> = hidden.lines().skip(1).take(15).collect();
+        assert_ne!(hidden_board[1].chars().nth(1), Some('^'));
+        assert!(hidden_board[1].contains('c'), "{hidden}");
+
+        // A frame is presentation-only and the next accepted tick still moves.
+        assert_eq!(submit(&mut game, 0, "right").0, Ok(()));
+        assert_eq!(game.game().tick_count(), 1);
+    }
+
+    #[test]
+    fn powerups_flash_faster_than_the_player_beat() {
+        let mut game = active();
+        let mut seen = [false; 6];
+        for frame in 0..6 {
+            let text = view(&game);
+            let board: Vec<&str> = text.lines().skip(1).take(15).collect();
+            // Shield pickup at row 4, column 7.
+            seen[frame] = board[4].chars().nth(7) == Some('S');
+            assert_eq!(submit(&mut game, 0, "_frame").0, Ok(()));
+        }
+        assert_eq!(seen, [true, false, true, false, true, false]);
     }
 
     #[test]

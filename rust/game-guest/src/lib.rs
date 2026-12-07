@@ -257,10 +257,16 @@ fn single_char(text: &str) -> Option<char> {
 
 /// Write every action in `set` as a compact key-hint run.
 fn write_action_hints(set: &ActionSet) {
-    for (index, action) in set.iter().enumerate() {
-        if index > 0 {
+    let mut first = true;
+    for action in set.iter() {
+        // A leading underscore marks a host-driven frame action.
+        if action.token().starts_with('_') {
+            continue;
+        }
+        if !first {
             write_text(" ");
         }
+        first = false;
         write_hint(action);
     }
 }

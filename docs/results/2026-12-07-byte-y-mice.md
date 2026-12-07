@@ -25,6 +25,12 @@
   lines; the mouse is drawn as a heading arrow (`^`, `>`, `v`, `<`), matching
   Theseus, rather than `@`. Walls use Theseus-style `+`/`-`/`|` runs instead
   of a field of `#` glyphs. Creatures are `C/D/Q/N/H/O`.
+- Presentation animation: the guest publishes a hidden `_frame` action. The
+  browser sends it about every 180 ms without advancing the game tick. Over a
+  six-frame cycle the player arrow is on for three frames and off for three;
+  creatures alternate uppercase/lowercase each frame; power-ups (cheese,
+  shield, speed, boots) flash on alternate frames, giving three flashes per
+  player beat.
 - Demo auto-play: a deterministic, guest-owned crumb-seeking policy. The menu
   offers `1P maze chase` and `Demo auto-play`; demo mode publishes a one-shot
   `demo` action, then a `step` stream. The browser auto-starts the demo and
@@ -35,9 +41,9 @@
   demo level consumed 35 pickups (score 430) before the third life was lost;
   it moves across the maze rather than cycling in place.
 - Contract `byte-y-mice / solo`, 1 seat, alternating, open.
-  Fingerprint **`0x5b56d3d39a39b108`**.
-- Menu option `8) Byte-Y-Mice`, mode `1P maze chase`.
-- `scripts/game-app-check.mjs` now smokes `8 → 1 → right → wait → step → q`.
+  Fingerprint **`0xa5d8e6d82c2aa0b5`**.
+- Menu option `8) Byte-Y-Mice`, modes `1P maze chase` and `Demo auto-play`.
+- `scripts/game-app-check.mjs` now smokes `8 → 2 → demo → step → manual → q`.
 
 ## Auto-step
 
@@ -60,11 +66,11 @@ ARM appliance now runs the maze-chase code without a DSP workaround.
 
 | Check | Result |
 |---|---|
-| `cargo test --manifest-path rust/game-core/Cargo.toml` | **177 passed** |
+| `cargo test --manifest-path rust/game-core/Cargo.toml` | **179 passed** |
 | `cargo test --manifest-path vendor/bym-livive-net/Cargo.toml` | **21 passed** |
 | `cargo test --manifest-path rust/arm-core/Cargo.toml` | **30 passed** |
 | `cargo build --manifest-path rust/referee-cli/Cargo.toml` | green |
-| `make game-app` | ARM ELF linked (~296 KiB) |
+| `make game-app` | ARM ELF linked (~366 KiB with all games/art) |
 | `make game-app-check` | exit 0 |
 | `make web-check` | PASS |
 | `make ci-local` | PASS (boot eval skipped; `CI_LOCAL_BOOT` not set) |

@@ -33,6 +33,7 @@ pub enum ActionId {
     Autopilot = 8,
     AutoStep = 9,
     Manual = 10,
+    Frame = 11,
 }
 
 impl ActionId {

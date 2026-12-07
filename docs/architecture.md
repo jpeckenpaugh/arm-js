@@ -222,9 +222,10 @@ Byte-Y-Mice is a deterministic 15×19 tick-driven maze chase over the
 `vendor/bym-livive-net` `bym-core` crate: crumbs, cheese, shield/speed/boots,
 and six creature behaviors with explicit friendly rules. Walls render as
 `+`/`-`/`|` runs and the mouse is drawn as a heading arrow. The adapter
-publishes direction/wait/jump actions plus a host-repeatable `step` action, and
-a guest-owned deterministic crumb-seeking demo policy for auto-play. It is
-single-player only.
+publishes direction/wait/jump actions plus a host-repeatable `step` action, a
+hidden `_frame` action for a host clock to request presentation-only animation
+frames, and a guest-owned deterministic crumb-seeking demo policy for
+auto-play. It is single-player only.
 
 `rust/referee-cli` exposes the same authority over TCP or a shared-folder
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text

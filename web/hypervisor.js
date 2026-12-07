@@ -45,6 +45,8 @@ let actionsBusy = false;
 let autoStepEnabled = false;
 let autoStepTimer = null;
 let demoAutoSent = false;
+let frameTimer = null;
+let frameInFlight = false;
 
 function hasStepAction() {
   return currentActions.some((entry) => entry.token === "step");
@@ -52,6 +54,27 @@ function hasStepAction() {
 
 function hasDemoAction() {
   return currentActions.some((entry) => entry.token === "demo");
+}
+
+function hasFrameAction() {
+  return currentActions.some((entry) => entry.token === "_frame");
+}
+
+// Presentation-only clock. Guests that publish `_frame` get a fresh view
+// about five times a second without advancing the game tick.
+function startFrameLoop() {
+  if (frameTimer !== null) return;
+  frameTimer = setInterval(() => {
+    if (exited || !machine || actionsBusy || !hasFrameAction()) return;
+    send("_frame");
+  }, 180);
+}
+
+function clearFrameLoop() {
+  if (frameTimer !== null) {
+    clearInterval(frameTimer);
+    frameTimer = null;
+  }
 }
 
 function clearAutoStep() {
@@ -191,6 +214,7 @@ function setActions(entries) {
   actionsEl.replaceChildren();
   actionButtons = [];
   for (const { token, label } of currentActions) {
+    if (token.startsWith("_")) continue; // host-driven presentation action
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.token = token;
@@ -256,7 +280,7 @@ async function pump() {
   running = true;
   actionsBusy = true;
   refreshActionState();
-  setStatus("running…");
+  if (!frameInFlight) setStatus("running…");
 
   try {
     while (!exited) {
@@ -297,11 +321,12 @@ async function pump() {
           return;
         }
         if (autoStepEnabled && hasStepAction()) {
-          setStatus("autopilot stepping…");
-          scheduleAutoStep();
-        } else {
+          if (!frameInFlight) setStatus("autopilot stepping…");
+          if (autoStepTimer === null) scheduleAutoStep();
+        } else if (!frameInFlight) {
           setStatus("waiting for input");
         }
+        frameInFlight = false;
         return;
       }
 
@@ -334,7 +359,9 @@ function send(line) {
   // Activating `auto` (enter Autopilot) or `step` starts continuous
   // auto-stepping; any other action (in particular `manual`/Take control)
   // stops it. No other token is special.
-  if (command === "step" || command === "auto" || command === "demo") {
+  if (command === "_frame") {
+    // Presentation frames must not stop an active demo/autopilot.
+  } else if (command === "step" || command === "auto" || command === "demo") {
     autoStepEnabled = true;
     if (autoStepTimer !== null) {
       clearTimeout(autoStepTimer);
@@ -343,6 +370,7 @@ function send(line) {
   } else {
     clearAutoStep();
   }
+  frameInFlight = command === "_frame";
   queue.push(command);
   actionsBusy = true;
   refreshActionState();
@@ -388,6 +416,7 @@ async function boot() {
     );
 
     // The guest prints its own menu; do not pre-seed any commands.
+    startFrameLoop();
     pump();
   } catch (error) {
     clearAutoStep();
@@ -450,6 +479,9 @@ window.addEventListener("keydown", (event) => {
 });
 
 // Drop any pending auto-step when the page goes away.
-window.addEventListener("pagehide", clearAutoStep);
+window.addEventListener("pagehide", () => {
+  clearAutoStep();
+  clearFrameLoop();
+});
 
 boot();
