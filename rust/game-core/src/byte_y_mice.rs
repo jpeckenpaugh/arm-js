@@ -184,6 +184,7 @@ pub struct ByteYMiceGame {
     last_action: Option<BymAction>,
     demo: bool,
     demo_started: bool,
+    demo_target: Option<u8>,
     phase: GamePhase,
 }
 
@@ -198,6 +199,7 @@ impl PartialEq for ByteYMiceGame {
             && self.last_action == other.last_action
             && self.demo == other.demo
             && self.demo_started == other.demo_started
+            && self.demo_target == other.demo_target
             && self.phase == other.phase
             && self.game.mouse() == other.game.mouse()
             && self.game.lives() == other.game.lives()
@@ -221,6 +223,7 @@ impl ByteYMiceGame {
             last_action: None,
             demo: false,
             demo_started: false,
+            demo_target: None,
             phase: GamePhase::Waiting,
         }
     }
@@ -239,6 +242,7 @@ impl ByteYMiceGame {
             last_action: None,
             demo: false,
             demo_started: false,
+            demo_target: None,
             phase: GamePhase::Active,
         };
         game.hash = Self::seed_hash(seed);
@@ -267,6 +271,7 @@ impl ByteYMiceGame {
     pub fn arm_demo(&mut self) {
         self.demo = true;
         self.demo_started = false;
+        self.demo_target = None;
     }
 
     pub const fn is_demo(&self) -> bool {
@@ -317,31 +322,78 @@ impl ByteYMiceGame {
         })
     }
 
-    /// Deterministic demo policy: shortest path to the nearest crumb/cheese,
-    /// avoiding cells occupied by a hostile creature. Among the remaining
-    /// first steps, prefer the one farthest from hostile neighbours. It is
-    /// intentionally simple; it is not allowed to know or mutate rules.
-    fn demo_action(game: &BymGame) -> BymAction {
+    /// Deterministic demo policy: shortest path to the nearest crumb/cheese.
+    ///
+    /// The policy intentionally searches aggressively: it does not stop for
+    /// power-ups, and it only treats cells occupied by hostile creatures as
+    /// blocked. After finding the nearest target it runs a second BFS from
+    /// that target so each candidate first step is scored by distance to the
+    /// goal, not merely by distance from the mouse. A small penalty for
+    /// stepping beside a hostile creature breaks ties without making the
+    /// mouse timid.
+    fn demo_action(&mut self) -> BymAction {
+        let game = &self.game;
         let start = game.mouse();
         let start_index = usize::from(start.r) * COLS + usize::from(start.c);
-        let mut distance = [u16::MAX; CELL_COUNT];
+
+        // Keep a target until it is consumed or becomes unreachable. Recomputing
+        // on every tick can make the mouse reverse over a freshly eaten cell;
+        // the lock makes the demo commit to a search line.
+        let mut target_index = self.demo_target.filter(|&index| {
+            let pos = Pos::new((usize::from(index) / COLS) as u8, (usize::from(index) % COLS) as u8);
+            matches!(game.cell(pos), Cell::Crumb | Cell::Cheese)
+        });
+        if target_index.is_none() {
+            let mut seen = [false; CELL_COUNT];
+            let mut queue = [0u16; CELL_COUNT];
+            let mut head = 0usize;
+            let mut tail = 1usize;
+            seen[start_index] = true;
+            queue[0] = start_index as u16;
+            while head < tail {
+                let index = usize::from(queue[head]);
+                head += 1;
+                let pos = Pos::new((index / COLS) as u8, (index % COLS) as u8);
+                if index != start_index && matches!(game.cell(pos), Cell::Crumb | Cell::Cheese) {
+                    target_index = Some(index as u8);
+                    break;
+                }
+                for dir in DEMO_DIRS {
+                    let Some(next) = Self::shifted(pos, dir) else {
+                        continue;
+                    };
+                    if !game.cell(next).is_walkable() || Self::hostile_at(game, next) {
+                        continue;
+                    }
+                    let next_index = usize::from(next.r) * COLS + usize::from(next.c);
+                    if seen[next_index] {
+                        continue;
+                    }
+                    seen[next_index] = true;
+                    queue[tail] = next_index as u16;
+                    tail += 1;
+                }
+            }
+        }
+
+        let Some(target_index) = target_index else {
+            return BymAction::Wait;
+        };
+        let target_index = usize::from(target_index);
+
+        // Distance from the target to every reachable cell. This is the score
+        // that makes the mouse actually move toward a crumb instead of merely
+        // choosing the first free direction every tick.
+        let mut to_target = [u16::MAX; CELL_COUNT];
         let mut queue = [0u16; CELL_COUNT];
         let mut head = 0usize;
         let mut tail = 1usize;
-        distance[start_index] = 0;
-        queue[0] = start_index as u16;
-
-        let mut target = None;
+        to_target[target_index] = 0;
+        queue[0] = target_index as u16;
         while head < tail {
             let index = usize::from(queue[head]);
             head += 1;
             let pos = Pos::new((index / COLS) as u8, (index % COLS) as u8);
-            if index != start_index
-                && matches!(game.cell(pos), Cell::Crumb | Cell::Cheese)
-            {
-                target = Some(index);
-                break;
-            }
             for dir in DEMO_DIRS {
                 let Some(next) = Self::shifted(pos, dir) else {
                     continue;
@@ -350,17 +402,13 @@ impl ByteYMiceGame {
                     continue;
                 }
                 let next_index = usize::from(next.r) * COLS + usize::from(next.c);
-                if distance[next_index] != u16::MAX {
+                if to_target[next_index] != u16::MAX {
                     continue;
                 }
-                distance[next_index] = distance[index].saturating_add(1);
+                to_target[next_index] = to_target[index].saturating_add(1);
                 queue[tail] = next_index as u16;
                 tail += 1;
             }
-        }
-
-        if target.is_none() {
-            return BymAction::Wait;
         }
 
         let mut best: Option<(Dir, i32)> = None;
@@ -372,10 +420,10 @@ impl ByteYMiceGame {
                 continue;
             }
             let next_index = usize::from(next.r) * COLS + usize::from(next.c);
-            if distance[next_index] == u16::MAX {
+            if to_target[next_index] == u16::MAX {
                 continue;
             }
-            let mut score = i32::from(distance[next_index]);
+            let mut score = i32::from(to_target[next_index]);
             if Self::hostile_near(game, next) {
                 score += 4;
             }
@@ -384,7 +432,16 @@ impl ByteYMiceGame {
             }
         }
 
-        best.map_or(BymAction::Wait, |(dir, _)| BymAction::Move(dir))
+        match best {
+            Some((dir, _)) => {
+                self.demo_target = Some(target_index as u8);
+                BymAction::Move(dir)
+            }
+            None => {
+                self.demo_target = None;
+                BymAction::Wait
+            }
+        }
     }
 
     fn fold(state: u64, bytes: &[u8]) -> u64 {
@@ -568,13 +625,34 @@ impl ByteYMiceGame {
 
     fn cell_glyph(cell: Cell) -> char {
         match cell {
-            Cell::Wall => '#',
+            Cell::Wall => '+',
             Cell::Empty => ' ',
             Cell::Crumb => '.',
             Cell::Cheese => 'o',
             Cell::Shield => 'S',
             Cell::Speed => 'V',
             Cell::Boots => 'J',
+        }
+    }
+
+    /// Render a wall tile as a wall run or junction, like the Theseus board.
+    ///
+    /// A wall with floor above/below is a horizontal wall (`-`); one with
+    /// floor left/right is a vertical wall (`|`); a corner/junction or a solid
+    /// wall interior is `+`.
+    fn wall_glyph(&self, pos: Pos) -> char {
+        let open = |dir| {
+            Self::shifted(pos, dir)
+                .map(|next| self.game.cell(next).is_walkable())
+                .unwrap_or(false)
+        };
+        let horizontal = open(Dir::Up) || open(Dir::Down);
+        let vertical = open(Dir::Left) || open(Dir::Right);
+        match (horizontal, vertical) {
+            (true, true) => '+',
+            (true, false) => '-',
+            (false, true) => '|',
+            (false, false) => '+',
         }
     }
 
@@ -657,6 +735,7 @@ impl Game for ByteYMiceGame {
         self.last_action = None;
         self.demo = false;
         self.demo_started = false;
+        self.demo_target = None;
         self.phase = GamePhase::Active;
         self.hash = Self::seed_hash(seed);
     }
@@ -717,7 +796,7 @@ impl Game for ByteYMiceGame {
             Command::Step => {
                 if self.demo {
                     self.demo_started = true;
-                    Self::demo_action(&self.game)
+                    self.demo_action()
                 } else {
                     match self.last_dir {
                         Dir::None => BymAction::Wait,
@@ -789,7 +868,12 @@ impl Game for ByteYMiceGame {
                     } else if let Some(kind) = self.creature_at(pos) {
                         Self::creature_glyph(kind)
                     } else {
-                        Self::cell_glyph(self.game.cell(pos))
+                        let cell = self.game.cell(pos);
+                        if cell == Cell::Wall {
+                            self.wall_glyph(pos)
+                        } else {
+                            Self::cell_glyph(cell)
+                        }
                     };
                     write!(out, "{}", glyph)?;
                 }
@@ -1373,11 +1457,12 @@ mod tests {
         let game = active();
         let text = view(&game);
         for glyph in [
-            '#', '.', 'o', 'S', 'V', 'J', '^', 'C', 'D', 'Q', 'N', 'H', 'O',
+            '-', '|', '+', '.', 'o', 'S', 'V', 'J', '^', 'C', 'D', 'Q', 'N', 'H', 'O',
         ] {
             assert!(text.contains(glyph), "missing {glyph}:\n{text}");
         }
         assert!(text.contains("SCORE 0  LIVES 3  CRUMBS "), "{text}");
+        assert!(!text.contains('#'), "wall tiles should use +|- glyphs:\n{text}");
         assert!(
             text.contains("EFFECTS BITE 0  SHIELD 0  SPEED 0  BOOTS 0  COOLDOWN 0"),
             "{text}"

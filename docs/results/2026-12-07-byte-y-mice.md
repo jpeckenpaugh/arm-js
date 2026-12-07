@@ -23,13 +23,17 @@
   absorb, friend nudge, life lost, cleared, and game over.
 - View: full 15×19 board plus score/lives/crumbs/tick/effect/friendly/status
   lines; the mouse is drawn as a heading arrow (`^`, `>`, `v`, `<`), matching
-  Theseus, rather than `@`. Creatures are `C/D/Q/N/H/O`.
+  Theseus, rather than `@`. Walls use Theseus-style `+`/`-`/`|` runs instead
+  of a field of `#` glyphs. Creatures are `C/D/Q/N/H/O`.
 - Demo auto-play: a deterministic, guest-owned crumb-seeking policy. The menu
   offers `1P maze chase` and `Demo auto-play`; demo mode publishes a one-shot
   `demo` action, then a `step` stream. The browser auto-starts the demo and
   takes control when **Take control** is selected. The policy avoids planning
-  through hostile-occupied cells and prefers first steps away from hostile
-  neighbours; it is intentionally simple, not an optimal solver.
+  through hostile-occupied cells, locks onto a target until it is consumed,
+  and prefers first steps away from hostile neighbours. It is intentionally
+  simple, not an optimal solver. A deterministic 85-tick simulation of the
+  demo level consumed 35 pickups (score 430) before the third life was lost;
+  it moves across the maze rather than cycling in place.
 - Contract `byte-y-mice / solo`, 1 seat, alternating, open.
   Fingerprint **`0x5b56d3d39a39b108`**.
 - Menu option `8) Byte-Y-Mice`, mode `1P maze chase`.

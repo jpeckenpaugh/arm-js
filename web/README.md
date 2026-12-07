@@ -53,7 +53,7 @@ a cursor board with Reveal/Flag; Colour Cube is a seeded 25-turn scramble with
 
 Byte-Y-Mice is the vendored deterministic maze-chase core: eat crumbs, use
 cheese/shield/speed/boots, and avoid or befriend the cats and other creatures.
-The mouse is drawn as a heading arrow (`^ > v <`). **Step** repeats the last
+Walls use `+`/`-`/`|` runs and the mouse is drawn as a heading arrow (`^ > v <`). **Step** repeats the last
 direction and can be host-paced by the browser's existing auto-step loop. The
 **Demo auto-play** mode starts the guest's own simple crumb-seeking policy;
 click **Take control** to return to manual play.
