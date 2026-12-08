@@ -225,6 +225,16 @@ as `Trap::Undefined` (or is rejected before decode).
 
 ## What the Rust core is missing for this boot
 
+> **Update (2026-12-08, post-B19):** This table is the **pre-implementation**
+> gap analysis from the census. The critical-path classes it lists landed
+> later in B17b–B19 — CP15 `MCR`/`MRC`, `MRS`/`MSR`, `CPS`, `PLD`, barriers,
+> exclusives, user-bank/exception `LDRT`/`STRBT` and `LDM`/`STM`, and extend-
+> and-add — and the Rust CPU now boots this image to `~ #`. See
+> [`2026-12-08-rust-linux-boot.md`](2026-12-08-rust-linux-boot.md) for what
+> was implemented and verified. WFI/WFE idle halt and `SWP`/saturating forms
+> were not on this boot's critical path and remain open (WFI is P3). Keep the
+> table as the historical record of what the JS boot executed before the port.
+
 Grouped, with observed counts.  All of these are absent from `Op`/`decode`
 unless marked partial.
 

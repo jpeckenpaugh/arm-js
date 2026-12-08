@@ -233,8 +233,10 @@ Try-again beat before the next tick. It is single-player only.
 maildir (`A/in`, `B/in`, `A/out`, `B/out`); `rust/player-cli` is the text
 client. `rust/game-guest` + `misc/game-app.c` compile the text menu and games
 into one ARM ELF (`share/game-appliance`, `web/game-appliance.elf`), which boots
-to all eight games. No framebuffer or networking subsystem is involved;
-`make referee-check` and `make game-app-check` are the gates.
+to all nine games. No framebuffer or networking subsystem is involved;
+`make referee-check`, `make game-app-check`, and `make world-maker-check` are
+the gates. Lokarta: World Maker (game 9) is the generated-table RPG port and
+needs the owner's `../lokarta` checkout for its oracle.
 
 ## Fault policy
 

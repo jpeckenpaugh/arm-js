@@ -20,7 +20,8 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a two-player referee (`rust/game-core`, `rust/referee-cli`) with UMPIRE 2P
   and Checkers 2P over TCP or a shared folder, plus an ARM appliance menu
   (`rust/game-guest`) that selects a game then mode: UMPIRE, Checkers, Theseus,
-  Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice,
+  Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta: World
+  Maker (game 9),
 - an automated eval suite, a root `Makefile` of reproducible scenarios, and
   GitHub Actions CI with pinned toolchains and mutation/determinism controls.
 
@@ -93,9 +94,13 @@ make web-check
 make referee-check
 make referee-demo
 
-# ARM appliance menu (UMPIRE 1P/2P + Checkers) and its wasm transcript
+# ARM appliance menu (UMPIRE 1P/2P + eight more games) and its wasm transcript
 make game-app
 make game-app-check
+
+# World Maker data drift + Python reference oracle (needs ../lokarta)
+make world-maker-check
+make world-maker-check WORLD_MAKER_REF=/path/to/lokarta
 
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js

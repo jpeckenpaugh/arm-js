@@ -53,6 +53,17 @@ jobs:
       - name: Rust core + device unit tests
         run: make arm-core-test arm-devs-test arm9p-native-test arm-core-diff
 
+      # The World Maker generator and oracle read the owner's ../lokarta
+      # checkout, which CI does not have. Run the gate only when it is
+      # present; otherwise state the skip explicitly (no silent pass).
+      - name: World Maker reference gate (if ../lokarta is present)
+        run: |
+          if [ -f ../lokarta/data/scenes.json ]; then
+            make world-maker-check
+          else
+            echo "world-maker-check: ../lokarta not present in CI; local-only gate"
+          fi
+
       - name: Fast eval
         run: ./eval.sh --fast
 

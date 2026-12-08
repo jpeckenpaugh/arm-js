@@ -27,6 +27,8 @@ SEED    ?= 42
 # shifts, multiply, division, and MOVT (see eval/payloads/manifest.json).
 CPU_GATE_IDS ?= 01,02,03,04,15
 GAME    ?= umpire
+# Reference Lokarta checkout for the World Maker generator/oracle gate.
+WORLD_MAKER_REF ?= ../lokarta
 
 .PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
@@ -34,7 +36,7 @@ GAME    ?= umpire
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
         arm-run-check arm-devs-test arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
         web web-check game-core-test bym-core-test referee-test referee-selftest referee-check \
-        referee-demo game-app game-app-check
+        referee-demo game-app game-app-check world-maker-check
 
 help:
 	@printf '%s\n' \
@@ -81,6 +83,7 @@ help:
 	  '  make referee-demo    two real socket clients against one referee (GAME=)' \
 	  '  make game-app        build the ARM appliance menu (Docker)' \
 	  '  make game-app-check  scripted menu/game transcript on the wasm machine' \
+	  '  make world-maker-check  World Maker data drift + reference oracle (WORLD_MAKER_REF=$(WORLD_MAKER_REF))' \
 	  '  make web            build the wasm32 browser machine + site assets' \
 	  '  make web-check      headless wasm machine + game appliance checks' \
 	  '  make external        payloads + umpire + both demos' \
@@ -88,10 +91,10 @@ help:
 
 all: check
 
-check: arm-core-test arm-devs-test arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate
+check: arm-core-test arm-devs-test arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate world-maker-check
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test arm-devs-test arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check
+ci-local: fork-delta arm-core-test arm-devs-test arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check world-maker-check
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
 		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
@@ -276,6 +279,26 @@ game-app:
 game-app-check: web
 	node scripts/game-app-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
+
+# World Maker reference gate. Requires the owner's Lokarta checkout because
+# the generated tables and the rules oracle both read its data packs. CI has
+# no ../lokarta; the workflow runs this only when the checkout is present and
+# says so explicitly. Locally, a missing checkout is an error, not a skip.
+world-maker-check:
+	@if [ ! -f "$(WORLD_MAKER_REF)/data/scenes.json" ]; then \
+	    echo "world-maker-check: reference checkout not found at $(WORLD_MAKER_REF)"; \
+	    echo "  set WORLD_MAKER_REF=/path/to/lokarta"; \
+	    exit 1; \
+	fi
+	@tmp=$$(mktemp "$${TMPDIR:-/tmp}/world-maker-data.XXXXXX"); \
+	    trap 'rm -f "$$tmp"' EXIT; \
+	    $(PYTHON) scripts/generate-world-maker.py "$(WORLD_MAKER_REF)" > "$$tmp"; \
+	    if ! diff -u rust/game-core/src/world_maker_data.rs "$$tmp"; then \
+	        echo "world-maker-check: generated data is stale; regenerate with:"; \
+	        echo "  python3 scripts/generate-world-maker.py $(WORLD_MAKER_REF) > rust/game-core/src/world_maker_data.rs"; \
+	        exit 1; \
+	    fi
+	$(PYTHON) scripts/world-maker-oracle.py "$(WORLD_MAKER_REF)"
 
 # Browser machine: arm-core + ELF loader + syscall shim compiled to wasm32.
 # The site is served from web/ (GitHub Pages, main:/web).

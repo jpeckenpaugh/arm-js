@@ -31,8 +31,9 @@ clocksource.
 | Chess (1P/2P) | vendored `chess_sm`, piece-first move selection, AI step for 1P, promotion suffixes, 121 core tests at port |
 | Minesweeper (1P) | vendored `mine-sm`, cursor board, safe first reveal, flags, masked view; 134 core tests at port |
 | Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
-| Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests |
-| ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice |
+| Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 184 core tests |
+| Lokarta: World Maker (1P) | seeded RPG port (`lokarta-world-maker` contract), generated scene/venue/foe tables, town/shop/inn/hall, forest encounters with target selection, spells/boost, inventory, loot, leveling/stat allocation, defeat recovery, snapshot/restore; 184 core tests |
+| ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta: World Maker (nine games) |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -52,6 +53,7 @@ clocksource.
 
 Latest durable snapshots:
 
+- [`results/2026-12-08-world-maker.md`](results/2026-12-08-world-maker.md) — Lokarta: World Maker appliance port
 - [`results/2026-12-08-rust-linux-boot.md`](results/2026-12-08-rust-linux-boot.md) — Rust CPU boots Linux 3.10 to `~ #`
 - [`results/2026-12-08-rust-boot-instruction-census.md`](results/2026-12-08-rust-boot-instruction-census.md) — full JS boot census
 - [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md)
