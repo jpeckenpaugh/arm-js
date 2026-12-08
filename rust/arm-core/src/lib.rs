@@ -36,12 +36,17 @@
 pub mod bus;
 pub mod cpu;
 pub mod host;
+pub mod mmu;
 pub mod trap;
 
 #[cfg(test)]
 extern crate std;
 
 pub use bus::{Bus, Memory};
-pub use cpu::{Cond, Cpsr, Cpu, Op, StepInfo, LR, PC};
+pub use cpu::{Cond, Cpsr, Cpu, Exception, Op, StepInfo, LR, PC};
 pub use host::{Host, NullHost};
+pub use mmu::{
+    Access, Cp15, MmuFault, DOMAIN_FAULT_PAGE, DOMAIN_FAULT_SECTION, PERMISSION_FAULT_PAGE,
+    PERMISSION_FAULT_SECTION, TRANS_FAULT_PAGE, TRANS_FAULT_SECTION,
+};
 pub use trap::Trap;

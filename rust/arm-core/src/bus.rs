@@ -32,6 +32,21 @@ pub trait Bus {
         }
         Ok(())
     }
+
+    /// Halfword read.  Composed from bytes by default; MMIO buses that have
+    /// native 16-bit registers should override this so a single guest access
+    /// is a single device access (important for queued registers like UART DR).
+    fn read_u16(&mut self, addr: u32) -> Result<u16, Trap> {
+        let lo = self.read_u8(addr)?;
+        let hi = self.read_u8(addr.wrapping_add(1))?;
+        Ok(u16::from(lo) | (u16::from(hi) << 8))
+    }
+
+    /// Halfword write.  See [`Bus::read_u16`] for why devices override it.
+    fn write_u16(&mut self, addr: u32, value: u16) -> Result<(), Trap> {
+        self.write_u8(addr, value as u8)?;
+        self.write_u8(addr.wrapping_add(1), (value >> 8) as u8)
+    }
 }
 
 /// A flat little-endian byte array implementing [`Bus`].

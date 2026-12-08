@@ -46,9 +46,14 @@ clocksource.
 | Rust core skeleton | `make arm-core-test` (28 tests); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
 | Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
+| **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
+| **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
+| **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 
 Latest durable snapshots:
 
+- [`results/2026-12-08-rust-linux-boot.md`](results/2026-12-08-rust-linux-boot.md) — Rust CPU boots Linux 3.10 to `~ #`
+- [`results/2026-12-08-rust-boot-instruction-census.md`](results/2026-12-08-rust-boot-instruction-census.md) — full JS boot census
 - [`results/2026-12-05-sprint0-1.md`](results/2026-12-05-sprint0-1.md)
 - [`results/2026-12-05-sprint2.md`](results/2026-12-05-sprint2.md)
 - [`results/2026-12-05-b05-blocked.md`](results/2026-12-05-b05-blocked.md)
@@ -167,8 +172,14 @@ sake; the placeholder remains documented rather than hidden.
 
 ## Deferred
 
+- Rust P2/P3: the 15-payload qemu corpus has not been run on the Rust
+  appliance, normalized JS-vs-Rust trace parity has not been published, and
+  performance numbers are not formalized. The JS core remains the oracle.
+- WFI/WFE idle halt + fast-forward so an interactive Rust boot does not burn
+  host instructions while the guest is idle.
 - Full Rust CPU/MMU/device port: the skeleton and bare-metal UMPIRE are
-  done (B16/B17a); instruction coverage, MMU, and devices remain B17–B20.
+  done (B16/B17a), Linux now boots (B17b–B19 P0) and the guest suite passes
+  over Rust 9P (P1); remaining work is B20 parity.
 - Async `HostFs` (`Step::Call` / `resume`) or browser Worker + OPFS backend.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.
@@ -189,17 +200,18 @@ sake; the placeholder remains documented rather than hidden.
 
 ## Recommended next steps (ordered)
 
-1. **B17–B20** — continue the Rust CPU port on the B16 skeleton; B17 adds the
-   wider data-processing/branch/load-store classes, then B18 MMU/CP15, B19
-   devices/boot, B20 performance. Gate each on the qemu-arm payload corpus
-   plus the JS micro-trace oracle. Plan:
-   [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md).
-2. **B24** — host-seam hardening (`realpath` containment, bounded `ShareFs`
+1. **Rust P2** — run the 15-payload qemu corpus on the Rust appliance, publish
+   normalized JS-vs-Rust boot-trace parity, and close any remaining census
+   gaps. Plan:
+   [`sprints/2026-12-08-rust-linux-boot-sow.md`](sprints/2026-12-08-rust-linux-boot-sow.md).
+2. **Rust P3 + idle** — WFI/WFE halt fast-forward, then boot time,
+   instructions/sec, 9P MiB/s, and sleep-latency benchmarks (`make parity`).
+3. **B24** — host-seam hardening (`realpath` containment, bounded `ShareFs`
    I/O, wasm malformed-input tests), from the review.
-3. **B25** — close rot vectors (generated guest-check list, time-boxed skip,
+4. **B25** — close rot vectors (generated guest-check list, time-boxed skip,
    blob provenance).
-4. **B13–B15** — async `HostFs` + OPFS browser lane.
-5. **UMPIRE** — keep as the Tier-0 authority/adapter reference; guest clients
+5. **B13–B15** — async `HostFs` + OPFS browser lane.
+6. **UMPIRE** — keep as the Tier-0 authority/adapter reference; guest clients
    already run in arm-js.
 
 See [`backlog.md`](backlog.md) for the 20-turn plan and gates, and

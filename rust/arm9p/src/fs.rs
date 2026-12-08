@@ -96,3 +96,54 @@ pub trait HostFs {
         0
     }
 }
+
+/// Forward every operation through a boxed host.
+///
+/// This lets `Machine<Box<dyn HostFs>>` drive a type-erased backend (native
+/// `fs`, a browser OPFS slot table, or a test map) without knowing its
+/// concrete type.
+impl<T: HostFs + ?Sized> HostFs for alloc::boxed::Box<T> {
+    fn root(&mut self) -> Result<Entry, Errno> {
+        (**self).root()
+    }
+
+    fn lookup(&mut self, dir: Entry, name: &[u8]) -> Result<Entry, Errno> {
+        (**self).lookup(dir, name)
+    }
+
+    fn meta(&mut self, entry: Entry) -> Result<Meta, Errno> {
+        (**self).meta(entry)
+    }
+
+    fn read(&mut self, entry: Entry, offset: u64, count: u32) -> Result<Vec<u8>, Errno> {
+        (**self).read(entry, offset, count)
+    }
+
+    fn write(&mut self, entry: Entry, offset: u64, data: &[u8]) -> Result<u32, Errno> {
+        (**self).write(entry, offset, data)
+    }
+
+    fn read_dir(&mut self, entry: Entry) -> Result<Vec<DirEntry>, Errno> {
+        (**self).read_dir(entry)
+    }
+
+    fn create(&mut self, dir: Entry, name: &[u8], is_dir: bool) -> Result<Entry, Errno> {
+        (**self).create(dir, name, is_dir)
+    }
+
+    fn remove(&mut self, entry: Entry) -> Result<(), Errno> {
+        (**self).remove(entry)
+    }
+
+    fn rename(&mut self, dir: Entry, old: &[u8], new: &[u8]) -> Result<Entry, Errno> {
+        (**self).rename(dir, old, new)
+    }
+
+    fn truncate(&mut self, entry: Entry) -> Result<Entry, Errno> {
+        (**self).truncate(entry)
+    }
+
+    fn now_ms(&self) -> u32 {
+        (**self).now_ms()
+    }
+}

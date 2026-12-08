@@ -1,0 +1,12 @@
+[package]
+name = "arm9p-native"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "std HostFs backend for arm9p: a host directory exported as a 9P2000.u share"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+arm9p = { path = "../arm9p" }

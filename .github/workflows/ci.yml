@@ -50,6 +50,9 @@ jobs:
       - name: Two-player game/referee gate
         run: make referee-check
 
+      - name: Rust core + device unit tests
+        run: make arm-core-test arm-devs-test arm9p-native-test arm-core-diff
+
       - name: Fast eval
         run: ./eval.sh --fast
 
@@ -94,6 +97,18 @@ jobs:
       - name: Boot + guest eval suite
         timeout-minutes: 15
         run: ./eval.sh --boot
+
+      - name: Rust CPU boots Linux to a shell
+        timeout-minutes: 10
+        run: make rust-boot-check
+
+      - name: Rust virtio-9p mounts /v9fs
+        timeout-minutes: 10
+        run: make rust-9p-check
+
+      - name: Full guest eval on the Rust boot
+        timeout-minutes: 15
+        run: make rust-eval
 
       - name: Determinism envelope
         timeout-minutes: 10

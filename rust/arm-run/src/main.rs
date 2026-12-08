@@ -1,16 +1,21 @@
-//! `arm-run` — loader and bare-metal runner for the Rust port.
+//! `arm-run` — loader and runners for the Rust port.
 //!
-//! Two modes:
+//! Three modes:
 //!
 //! ```text
 //! arm-run [--root DIR] [--check]            # boot-image loader (Sprint 4.5)
 //! arm-run --baremetal FILE [--input FILE]   # flat-RAM ELF runner (B17a)
+//! arm-run --boot [--root DIR] [opts]        # Linux 3.10 boot runner (B19)
 //! ```
 //!
 //! The loader mode validates the three stock vexpress blobs the same way the
 //! JS harness uses them.  `--check` is the CI gate: it exits 0 only if every
 //! blob exists, fits in the 32-bit address space, does not overlap another
 //! blob, and the DTB carries the `0xd00dfeed` magic at its load address.
+//!
+//! `--boot` loads those blobs into [`arm_devs::Machine`], applies the Linux
+//! ARM boot protocol, and runs the core with UART, timer, GIC IRQs, and guest
+//! exception delivery.  See [`boot`] and `rust/arm-run/BOOT.md`.
 //!
 //! The bare-metal mode loads an ELF32 `ET_EXEC` image into a flat RAM, sets
 //! `PC` to `e_entry` and `SP` to [`STACK_TOP`], and services the Linux syscall
@@ -32,6 +37,8 @@ use std::process::ExitCode;
 use arm_core::bus::Bus;
 use arm_core::Trap;
 
+mod boot;
+
 /// Load addresses, matching `misc/headless.js` / the vexpress layout.
 const DTB_BASE: u32 = 0x0000_0100;
 const IMAGE_BASE: u32 = 0x0000_8000;
@@ -50,6 +57,8 @@ const EXIT_GUEST_FAULT: u8 = 4;
 const RAM_SIZE: usize = 0x0040_0000; // 4 MiB flat RAM
 const STACK_TOP: u32 = 0x0020_0000;
 const DEFAULT_MAX_STEPS: u64 = 50_000_000;
+/// Boot mode needs far more instructions than a bare-metal micro-program.
+const DEFAULT_BOOT_MAX_STEPS: u64 = 500_000_000;
 const MAX_IO_CHUNK: usize = 1 << 20;
 
 struct BlobSpec {
@@ -297,10 +306,7 @@ impl FlatBus {
 
 impl Bus for FlatBus {
     fn read_u8(&mut self, addr: u32) -> Result<u8, Trap> {
-        self.data
-            .get(addr as usize)
-            .copied()
-            .ok_or(Trap::DataAbort)
+        self.data.get(addr as usize).copied().ok_or(Trap::DataAbort)
     }
 
     fn write_u8(&mut self, addr: u32, value: u8) -> Result<(), Trap> {
@@ -339,9 +345,7 @@ fn parse_elf32(bytes: &[u8]) -> Result<ElfImage, String> {
         return Err(format!("expected little-endian ELF, got data {}", bytes[5]));
     }
 
-    let read_u16 = |off: usize| -> u16 {
-        u16::from_le_bytes([bytes[off], bytes[off + 1]])
-    };
+    let read_u16 = |off: usize| -> u16 { u16::from_le_bytes([bytes[off], bytes[off + 1]]) };
     let read_u32 = |off: usize| -> u32 {
         u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
     };
@@ -366,7 +370,11 @@ fn parse_elf32(bytes: &[u8]) -> Result<ElfImage, String> {
         return Err(format!("unexpected program-header size {}", phentsize));
     }
     let table_end = phoff
-        .checked_add(phnum.checked_mul(phentsize).ok_or("program header table overflows")?)
+        .checked_add(
+            phnum
+                .checked_mul(phentsize)
+                .ok_or("program header table overflows")?,
+        )
         .ok_or("program header table overflows")?;
     if table_end > bytes.len() {
         return Err("program header table runs past the end of the file".into());
@@ -568,10 +576,7 @@ fn run_baremetal(path: &Path, input: Option<PathBuf>, max_steps: u64) -> ExitCod
                         return ExitCode::from((status & 0xff) as u8);
                     }
                     other => {
-                        eprintln!(
-                            "arm-run: unsupported syscall {} at pc {:#010x}",
-                            other, pc
-                        );
+                        eprintln!("arm-run: unsupported syscall {} at pc {:#010x}", other, pc);
                         -38 // ENOSYS
                     }
                 };
@@ -596,23 +601,45 @@ fn run_baremetal(path: &Path, input: Option<PathBuf>, max_steps: u64) -> ExitCod
 
 fn usage(program: &str) {
     eprintln!("usage: {} [--root DIR] [--check]", program);
-    eprintln!("       {} --baremetal FILE [--input FILE] [--max-steps N]", program);
+    eprintln!(
+        "       {} --baremetal FILE [--input FILE] [--max-steps N]",
+        program
+    );
+    eprintln!("       {} --boot [--root DIR] [--9p DIR] [--max-steps N] [--trace-pc [N]] [--realtime] [--trace-irq] [--stop-at-shell]", program);
     eprintln!("  --root DIR       directory holding Image-3.10.29, initramfs.cpio.lzo,");
     eprintln!("                   and vexpress-armjs.dtb (default: current directory)");
     eprintln!("  --check          validate the images and exit 0 (CI gate)");
     eprintln!("  --baremetal FILE load an ELF32 ET_EXEC image into flat RAM and run it");
+    eprintln!("  --boot           boot the stock Linux image on arm-core + arm-devs");
     eprintln!("  --input FILE     feed the guest's stdin from FILE (scripted runs)");
-    eprintln!("  --max-steps N    stop after N instructions (default: {})", DEFAULT_MAX_STEPS);
+    eprintln!(
+        "  --max-steps N    stop after N instructions (default: baremetal {}, boot {})",
+        DEFAULT_MAX_STEPS, DEFAULT_BOOT_MAX_STEPS
+    );
+    eprintln!(
+        "  --trace-pc [N]   boot mode: log PC every N instructions (default {})",
+        boot::DEFAULT_TRACE_PC_STRIDE
+    );
+    eprintln!("  --realtime       boot mode: use a host clock instead of 1 us/instruction");
+    eprintln!("  --trace-irq      boot mode: log each delivered IRQ (steps and pc)");
+    eprintln!("  --stop-at-shell  boot mode: exit 0 as soon as the guest prints ~ #");
+    eprintln!("  --9p DIR         boot mode: export DIR to the guest as /v9fs (tag armjs)");
 }
 
 fn main() -> ExitCode {
-    let mut args = std::env::args();
+    let mut args = std::env::args().peekable();
     let program = args.next().unwrap_or_else(|| "arm-run".to_string());
     let mut root = PathBuf::from(".");
     let mut check = false;
+    let mut boot_mode = false;
     let mut baremetal: Option<PathBuf> = None;
     let mut input: Option<PathBuf> = None;
-    let mut max_steps = DEFAULT_MAX_STEPS;
+    let mut max_steps: Option<u64> = None;
+    let mut trace_pc: Option<u64> = None;
+    let mut realtime = false;
+    let mut trace_irq = false;
+    let mut stop_at_shell = false;
+    let mut share: Option<PathBuf> = None;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -624,6 +651,7 @@ fn main() -> ExitCode {
                 }
             },
             "--check" => check = true,
+            "--boot" => boot_mode = true,
             "--baremetal" => match args.next() {
                 Some(path) => baremetal = Some(PathBuf::from(path)),
                 None => {
@@ -639,9 +667,29 @@ fn main() -> ExitCode {
                 }
             },
             "--max-steps" => match args.next().and_then(|value| value.parse::<u64>().ok()) {
-                Some(value) => max_steps = value,
+                Some(value) => max_steps = Some(value),
                 None => {
                     eprintln!("arm-run: --max-steps needs a non-negative integer");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
+            "--trace-pc" => {
+                let mut stride = boot::DEFAULT_TRACE_PC_STRIDE;
+                if let Some(next) = args.peek() {
+                    if let Ok(value) = next.as_str().parse::<u64>() {
+                        stride = value.max(1);
+                        args.next();
+                    }
+                }
+                trace_pc = Some(stride);
+            }
+            "--realtime" => realtime = true,
+            "--trace-irq" => trace_irq = true,
+            "--stop-at-shell" => stop_at_shell = true,
+            "--9p" => match args.next() {
+                Some(dir) => share = Some(PathBuf::from(dir)),
+                None => {
+                    eprintln!("arm-run: --9p needs a directory");
                     return ExitCode::from(EXIT_ERROR);
                 }
             },
@@ -656,6 +704,34 @@ fn main() -> ExitCode {
             }
         }
     }
+
+    if boot_mode {
+        if check || baremetal.is_some() {
+            eprintln!("arm-run: --boot is mutually exclusive with --check and --baremetal");
+            return ExitCode::from(EXIT_ERROR);
+        }
+        if input.is_some() {
+            eprintln!("arm-run: --input is only valid with --baremetal");
+            return ExitCode::from(EXIT_ERROR);
+        }
+        let options = boot::BootOptions {
+            root,
+            max_steps: max_steps.unwrap_or(DEFAULT_BOOT_MAX_STEPS),
+            trace_pc,
+            realtime,
+            trace_irq,
+            share,
+            stop_at_shell,
+        };
+        return ExitCode::from(boot::run(&options));
+    }
+    if trace_pc.is_some() || realtime || trace_irq || stop_at_shell || share.is_some() {
+        eprintln!(
+            "arm-run: --trace-pc, --realtime, --trace-irq, --stop-at-shell, and --9p are only valid with --boot"
+        );
+        return ExitCode::from(EXIT_ERROR);
+    }
+    let max_steps = max_steps.unwrap_or(DEFAULT_MAX_STEPS);
 
     if let Some(path) = baremetal {
         if check {
@@ -692,8 +768,8 @@ fn main() -> ExitCode {
     }
 
     eprintln!(
-        "arm-run: images loaded, but CPU/MMU/devices are not yet ported (B17–B19); \
-         refusing to fake a boot"
+        "arm-run: images loaded, but this loader mode does not execute them; \
+         use --boot for the CPU/device boot path (B19)"
     );
     ExitCode::from(EXIT_NOT_PORTED)
 }

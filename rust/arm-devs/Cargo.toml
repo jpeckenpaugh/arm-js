@@ -1,0 +1,13 @@
+[package]
+name = "arm-devs"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "no_std Versatile Express devices for the arm-js Rust core"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+arm-core = { path = "../arm-core" }
+arm9p = { path = "../arm9p" }

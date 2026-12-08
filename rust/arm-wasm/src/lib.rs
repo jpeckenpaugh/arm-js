@@ -241,6 +241,7 @@ fn trap_code(trap: Trap) -> i32 {
         Trap::Breakpoint => 4,
         Trap::Unaligned => 5,
         Trap::Syscall(_) => 6,
+        Trap::Coprocessor { .. } => 7,
     }
 }
 

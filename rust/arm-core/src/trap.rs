@@ -3,8 +3,11 @@
  *
  * The core never performs I/O and never aborts the process.  Anything that
  * would stop the JS emulator (undefined instruction, memory fault) is returned
- * to the caller as a value.  Delivering the guest's exception vector (CP15
- * VBAR + 0x04/0x0c/0x10) is a later slice; B16 only reports the trap.
+ * to the caller as a value.  Vector delivery itself is implemented by
+ * [`crate::Cpu::deliver_trap`] / [`crate::Cpu::take_exception`]; a host runner
+ * chooses when to vector a trap (for example it services [`Trap::Syscall`]
+ * itself and resumes at `PC + 4`, while an undefined instruction is normally
+ * vectored to the guest's Undefined handler).
  */
 
 /// A reason an instruction could not retire normally.
@@ -24,6 +27,20 @@ pub enum Trap {
     /// host can service the call and resume at `PC + 4`; the payload is the
     /// 24-bit SVC immediate.
     Syscall(u32),
+    /// A coprocessor transfer (`MCR`/`MRC`) reached the core.  The core does
+    /// not model coprocessors itself; a runner supplies CP15 (and any other
+    /// coprocessor) and resumes, or declines and vectors an Undefined
+    /// instruction.  `read` is true for `MRC` (coprocessor -> ARM register)
+    /// and false for `MCR` (ARM register -> coprocessor).
+    Coprocessor {
+        coproc: u8,
+        opc1: u8,
+        crn: u8,
+        crm: u8,
+        opc2: u8,
+        rd: u8,
+        read: bool,
+    },
 }
 
 impl Trap {
@@ -36,6 +53,7 @@ impl Trap {
             Trap::Breakpoint => "breakpoint",
             Trap::Unaligned => "unaligned",
             Trap::Syscall(_) => "syscall",
+            Trap::Coprocessor { .. } => "coprocessor",
         }
     }
 }

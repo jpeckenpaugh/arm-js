@@ -32,7 +32,8 @@ GAME    ?= umpire
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
-        arm-run-check web web-check game-core-test bym-core-test referee-test referee-selftest referee-check \
+        arm-run-check arm-devs-test arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
+        web web-check game-core-test bym-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check
 
 help:
@@ -50,6 +51,13 @@ help:
 	  '  make arm-core-test   cargo test rust/arm-core (fast; in ci-local/check)' \
 	  '  make arm-core-diff   Rust core micro-traces vs the JS CPU oracle' \
 	  '  make arm-run-check   validate boot images load at the vexpress addresses (fast)' \
+	  '  make arm-devs-test   cargo test the Rust VExpress device models (fast)' \
+	  '  make arm9p-native-test  cargo test the native 9P HostFs (fast)' \
+	  '  make rust-boot       boot Linux 3.10 on the Rust CPU (interactive; B19)' \
+	  '  make rust-boot-check scripted boot to the guest shell on the Rust CPU' \
+	  '  make rust-9p-check   boot with a host share and read/write /v9fs on the Rust CPU' \
+	  '  make rust-eval       run the full 46-check guest suite on the Rust boot + /v9fs' \
+	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
 	  '  make run9p           boot with $(SHARE) exported as /v9fs' \
 	  '  make scenarios       determinism + timer + KI-8 checks' \
@@ -80,10 +88,10 @@ help:
 
 all: check
 
-check: arm-core-test game-core-test referee-check fast eval cpu-gate
+check: arm-core-test arm-devs-test arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test arm-run-check game-core-test referee-check web-check
+ci-local: fork-delta arm-core-test arm-devs-test arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
 		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
@@ -143,6 +151,40 @@ arm-core-diff:
 # vexpress load addresses. Fast, Docker-free, part of `make ci-local`.
 arm-run-check:
 	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --check
+
+# Rust VExpress device models (PL011, GIC-400, SP804, sysregs, sysctl).
+arm-devs-test:
+	cargo test --manifest-path rust/arm-devs/Cargo.toml
+
+# Native (std) HostFs backing the Rust virtio-9p device.
+arm9p-native-test:
+	cargo test --manifest-path rust/arm9p-native/Cargo.toml
+
+# Boot the stock Linux image on the Rust CPU. Interactive; pass extra flags in
+# RUST_BOOT_ARGS (e.g. RUST_BOOT_ARGS="--max-steps 2000000 --trace-pc 100000").
+RUST_BOOT_ARGS ?=
+rust-boot:
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- --boot $(RUST_BOOT_ARGS)
+
+# Scripted P0 gate: boot to `~ #` on the Rust CPU and echo a marker.
+rust-boot-check:
+	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-240}
+
+# P1 gate: boot with a temporary host share, then read and write /v9fs.
+rust-9p-check:
+	$(PYTHON) scripts/rust_9p_check.py --timeout $${RUST_BOOT_TIMEOUT:-240}
+
+# P1 full gate: the same guest suite the JS boot runs, on the Rust appliance.
+rust-eval:
+	$(PYTHON) scripts/rust_guest_eval.py --timeout $${RUST_EVAL_TIMEOUT:-300}
+
+# Decode census: boot the real kernel/initramfs/dtb and histogram every
+# decoded A32 mnemonic until the guest shell prompt. Docker-free; writes
+# eval/instruction-census.json (override with CENSUS_OUT=).
+instruction-census:
+	HEADLESS_DETERMINISTIC_TIME=1 $(NODE) misc/instruction-census.js \
+	    --max-insns $${HEADLESS_CENSUS_MAX_INSNS:-600000000} \
+	    --out $${CENSUS_OUT:-eval/instruction-census.json} --quiet
 
 run9p:
 	./run-9p.sh --share $(SHARE)

@@ -17,7 +17,10 @@ and constraints, then use this index.
 | [`decisions/`](decisions/) | Architecture Decision Records (ADRs 0001–0014) |
 | [`reviews/2026-12-06-arm-js-review-synthesis.md`](reviews/2026-12-06-arm-js-review-synthesis.md) | Third-party review synthesis (traditional + academic lenses) |
 | [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md) | Sprint 4 "Gated Core" SOW (B21–B23, B16) |
-| [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md) | Sprint 5+ plan: Rust boot to Linux at arm-js parity |
+| [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md) | Sprint 5+ plan: Rust boot to Linux at arm-js parity (superseded) |
+| [`results/2026-12-08-rust-boot-instruction-census.md`](results/2026-12-08-rust-boot-instruction-census.md) | Full JS boot decode census + Rust gap analysis |
+| [`results/2026-12-08-rust-linux-boot.md`](results/2026-12-08-rust-linux-boot.md) | **Rust core + devices boot Linux 3.10 to `~ #`** |
+| [`sprints/2026-12-08-rust-linux-boot-sow.md`](sprints/2026-12-08-rust-linux-boot-sow.md) | Execution-ready SOW: B17b–B20 boot Linux on the Rust core |
 | [`journal/2026-12-05-headless-9p-eval.md`](journal/2026-12-05-headless-9p-eval.md) | Session provenance and discoveries |
 | [`journal/2026-12-05-virtio-chain-fix.md`](journal/2026-12-05-virtio-chain-fix.md) | Root cause and fix for 9P write failures |
 | [`journal/2026-12-06-ki8-used-ring-wrap.md`](journal/2026-12-06-ki8-used-ring-wrap.md) | KI-8: used-ring index wrap caused the large-file tty oops |
@@ -48,6 +51,7 @@ and constraints, then use this index.
 | [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md) | Sprint 4 "Gated Core" record (turn records `-t1`..`-t4`) |
 | [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md) | Sprint 4.5 preconditions: KI-12, required payload gate, `arm-run` loader |
 | [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md) | Bare-metal UMPIRE on `arm-core` vs qemu-arm |
+| [`research/2026-12-08-appliance-application-scan.md`](research/2026-12-08-appliance-application-scan.md) | Scan of `~/git` for appliance candidates: TINY, LodaLiteWeb, Lodolite, OCR, Lokarta |
 | [`research/2026-12-06-wasm-fb-time-model.md`](research/2026-12-06-wasm-fb-time-model.md) | wasm-fb deterministic time model: lessons for B05 |
 | [`research/2026-12-06-entangled-time-random.md`](research/2026-12-06-entangled-time-random.md) | Start/tick/entropy model for entangled vs diverging randomness |
 | [`research/2026-12-06-llm-determinism.md`](research/2026-12-06-llm-determinism.md) | Problem-space probe and diagnostic protocol for local LLM determinism |

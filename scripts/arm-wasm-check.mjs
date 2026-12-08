@@ -121,6 +121,9 @@ async function main() {
         `guest fault ${e.arm_fault()} at pc 0x${e.arm_pc().toString(16)}`,
       );
     }
+    if (status === 7) {
+      throw new Error("guest coprocessor trap");
+    }
     throw new Error(`unknown status ${status}`);
   }
   throw new Error("step budget exceeded");

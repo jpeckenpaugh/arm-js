@@ -7,8 +7,29 @@ name = "arm-core"
 version = "0.1.0"
 
 [[package]]
+name = "arm-devs"
+version = "0.1.0"
+dependencies = [
+ "arm-core",
+ "arm9p",
+]
+
+[[package]]
 name = "arm-run"
 version = "0.1.0"
 dependencies = [
  "arm-core",
+ "arm-devs",
+ "arm9p-native",
+]
+
+[[package]]
+name = "arm9p"
+version = "0.1.0"
+
+[[package]]
+name = "arm9p-native"
+version = "0.1.0"
+dependencies = [
+ "arm9p",
 ]

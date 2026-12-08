@@ -11,3 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 arm-core = { path = "../arm-core" }
+arm-devs = { path = "../arm-devs" }
+arm9p-native = { path = "../arm9p-native" }
+
+# The boot loop is the performance-sensitive artifact; give it whole-program
+# optimization so instruction dispatch and device access inline across crates.
+[profile.release]
+lto = "thin"
+codegen-units = 1

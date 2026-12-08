@@ -69,6 +69,18 @@ make payload-gate
 # Rust boot loader seam (refuses to fake a boot until B19)
 make arm-run-check
 
+# Boot the stock Linux image on the Rust CPU (P0) and its scripted gate
+make rust-boot
+make rust-boot-check
+
+# Full guest suite on the Rust boot over the Rust virtio-9p share (P1)
+make rust-9p-check
+make rust-eval
+
+# Rust VExpress device models and native 9P host filesystem
+make arm-devs-test
+make arm9p-native-test
+
 # Play UMPIRE on the Rust CPU (bare-metal) and diff vs qemu-arm
 make umpire-core
 make umpire-core-check
@@ -165,8 +177,10 @@ scripts/mutation_test.py     CPU mutation negative control
 scripts/armcore_diff.py      Rust core micro-programs vs the JS oracle
 scripts/umpire_core_diff.py  bare-metal UMPIRE vs qemu-arm
 rust/arm9p/              no_std 9P2000.u protocol engine (11 protocol tests)
+rust/arm9p-native/       std HostFs over a host directory (virtio-9p backing)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
-rust/arm-core/           no_std A32 CPU/Bus/Trap/Host skeleton
+rust/arm-core/           no_std A32 CPU/Bus/Trap/Host + CP15/MMU (mmu.rs)
+rust/arm-devs/           no_std VExpress devices: PL011, GIC, SP804, sysregs, virtio-9p, Machine
 rust/arm-wasm/           wasm32 machine: arm-core + ELF loader + syscall shim
 rust/game-core/          no_std games + contract + two-player referee
 rust/referee-cli/        one authority, two clients (TCP / shared folder)
