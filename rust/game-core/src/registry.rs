@@ -5,6 +5,7 @@
 //! match arm per layer; there is no registration side effect.
 
 use crate::action::ActionSet;
+use crate::world_maker::WorldMakerGame;
 use crate::byte_y_mice::ByteYMiceGame;
 use crate::checkers::CheckersGame;
 use crate::chess::ChessGame;
@@ -28,6 +29,7 @@ pub enum GameKind {
     Lokarta(TextcoreGame),
     Minesweeper(MinesweeperGame),
     ColorCube(ColorCubeGame),
+    WorldMaker(WorldMakerGame),
     ByteYMice(ByteYMiceGame),
 }
 
@@ -43,6 +45,7 @@ impl GameKind {
             "lokarta" => Some(GameKind::Lokarta(TextcoreGame::new())),
             "minesweeper" => Some(GameKind::Minesweeper(MinesweeperGame::new())),
             "colour-cube" => Some(GameKind::ColorCube(ColorCubeGame::new())),
+            "lokarta-world-maker" => Some(GameKind::WorldMaker(WorldMakerGame::new())),
             "byte-y-mice" => Some(GameKind::ByteYMice(ByteYMiceGame::new())),
             _ => None,
         }
@@ -57,6 +60,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.contract(),
             GameKind::Minesweeper(game) => game.contract(),
             GameKind::ColorCube(game) => game.contract(),
+            GameKind::WorldMaker(game) => game.contract(),
             GameKind::ByteYMice(game) => game.contract(),
         }
     }
@@ -70,6 +74,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.reset(seed),
             GameKind::Minesweeper(game) => game.reset(seed),
             GameKind::ColorCube(game) => game.reset(seed),
+            GameKind::WorldMaker(game) => game.reset(seed),
             GameKind::ByteYMice(game) => game.reset(seed),
         }
     }
@@ -83,6 +88,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.can_submit(seat),
             GameKind::Minesweeper(game) => game.can_submit(seat),
             GameKind::ColorCube(game) => game.can_submit(seat),
+            GameKind::WorldMaker(game) => game.can_submit(seat),
             GameKind::ByteYMice(game) => game.can_submit(seat),
         }
     }
@@ -96,6 +102,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.submit(seat, line, out),
             GameKind::Minesweeper(game) => game.submit(seat, line, out),
             GameKind::ColorCube(game) => game.submit(seat, line, out),
+            GameKind::WorldMaker(game) => game.submit(seat, line, out),
             GameKind::ByteYMice(game) => game.submit(seat, line, out),
         }
     }
@@ -109,6 +116,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.view(seat, out),
             GameKind::Minesweeper(game) => game.view(seat, out),
             GameKind::ColorCube(game) => game.view(seat, out),
+            GameKind::WorldMaker(game) => game.view(seat, out),
             GameKind::ByteYMice(game) => game.view(seat, out),
         }
     }
@@ -123,6 +131,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.actions(seat, out),
             GameKind::Minesweeper(game) => game.actions(seat, out),
             GameKind::ColorCube(game) => game.actions(seat, out),
+            GameKind::WorldMaker(game) => game.actions(seat, out),
             GameKind::ByteYMice(game) => game.actions(seat, out),
         }
     }
@@ -136,6 +145,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.hash(),
             GameKind::Minesweeper(game) => game.hash(),
             GameKind::ColorCube(game) => game.hash(),
+            GameKind::WorldMaker(game) => game.hash(),
             GameKind::ByteYMice(game) => game.hash(),
         }
     }
@@ -149,6 +159,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.phase(),
             GameKind::Minesweeper(game) => game.phase(),
             GameKind::ColorCube(game) => game.phase(),
+            GameKind::WorldMaker(game) => game.phase(),
             GameKind::ByteYMice(game) => game.phase(),
         }
     }
@@ -162,6 +173,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.winner(),
             GameKind::Minesweeper(game) => game.winner(),
             GameKind::ColorCube(game) => game.winner(),
+            GameKind::WorldMaker(game) => game.winner(),
             GameKind::ByteYMice(game) => game.winner(),
         }
     }
@@ -175,6 +187,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.snapshot(out),
             GameKind::Minesweeper(game) => game.snapshot(out),
             GameKind::ColorCube(game) => game.snapshot(out),
+            GameKind::WorldMaker(game) => game.snapshot(out),
             GameKind::ByteYMice(game) => game.snapshot(out),
         }
     }
@@ -188,6 +201,7 @@ impl GameKind {
             GameKind::Lokarta(game) => game.restore(bytes),
             GameKind::Minesweeper(game) => game.restore(bytes),
             GameKind::ColorCube(game) => game.restore(bytes),
+            GameKind::WorldMaker(game) => game.restore(bytes),
             GameKind::ByteYMice(game) => game.restore(bytes),
         }
     }
@@ -203,6 +217,7 @@ pub enum RefereeKind {
     Lokarta(Referee<TextcoreGame>),
     Minesweeper(Referee<MinesweeperGame>),
     ColorCube(Referee<ColorCubeGame>),
+    WorldMaker(Referee<WorldMakerGame>),
     ByteYMice(Referee<ByteYMiceGame>),
 }
 
@@ -233,6 +248,10 @@ impl RefereeKind {
                 config,
                 ColorCubeGame::new(),
             ))),
+            "lokarta-world-maker" => Some(RefereeKind::WorldMaker(Referee::new(
+                config,
+                WorldMakerGame::new(),
+            ))),
             "byte-y-mice" => Some(RefereeKind::ByteYMice(Referee::new(
                 config,
                 ByteYMiceGame::new(),
@@ -250,6 +269,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.contract(),
             RefereeKind::Minesweeper(referee) => referee.contract(),
             RefereeKind::ColorCube(referee) => referee.contract(),
+            RefereeKind::WorldMaker(referee) => referee.contract(),
             RefereeKind::ByteYMice(referee) => referee.contract(),
         }
     }
@@ -263,6 +283,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::Minesweeper(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::ColorCube(referee) => referee.join(seat, contract_fp, name),
+            RefereeKind::WorldMaker(referee) => referee.join(seat, contract_fp, name),
             RefereeKind::ByteYMice(referee) => referee.join(seat, contract_fp, name),
         }
     }
@@ -276,6 +297,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.rename(seat, name),
             RefereeKind::Minesweeper(referee) => referee.rename(seat, name),
             RefereeKind::ColorCube(referee) => referee.rename(seat, name),
+            RefereeKind::WorldMaker(referee) => referee.rename(seat, name),
             RefereeKind::ByteYMice(referee) => referee.rename(seat, name),
         }
     }
@@ -289,6 +311,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.submit(seat, line),
             RefereeKind::Minesweeper(referee) => referee.submit(seat, line),
             RefereeKind::ColorCube(referee) => referee.submit(seat, line),
+            RefereeKind::WorldMaker(referee) => referee.submit(seat, line),
             RefereeKind::ByteYMice(referee) => referee.submit(seat, line),
         }
     }
@@ -302,6 +325,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.view(seat),
             RefereeKind::Minesweeper(referee) => referee.view(seat),
             RefereeKind::ColorCube(referee) => referee.view(seat),
+            RefereeKind::WorldMaker(referee) => referee.view(seat),
             RefereeKind::ByteYMice(referee) => referee.view(seat),
         }
     }
@@ -315,6 +339,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.hash(),
             RefereeKind::Minesweeper(referee) => referee.hash(),
             RefereeKind::ColorCube(referee) => referee.hash(),
+            RefereeKind::WorldMaker(referee) => referee.hash(),
             RefereeKind::ByteYMice(referee) => referee.hash(),
         }
     }
@@ -328,6 +353,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.log_hash(),
             RefereeKind::Minesweeper(referee) => referee.log_hash(),
             RefereeKind::ColorCube(referee) => referee.log_hash(),
+            RefereeKind::WorldMaker(referee) => referee.log_hash(),
             RefereeKind::ByteYMice(referee) => referee.log_hash(),
         }
     }
@@ -341,6 +367,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.winner(),
             RefereeKind::Minesweeper(referee) => referee.winner(),
             RefereeKind::ColorCube(referee) => referee.winner(),
+            RefereeKind::WorldMaker(referee) => referee.winner(),
             RefereeKind::ByteYMice(referee) => referee.winner(),
         }
     }
@@ -354,6 +381,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.phase(),
             RefereeKind::Minesweeper(referee) => referee.phase(),
             RefereeKind::ColorCube(referee) => referee.phase(),
+            RefereeKind::WorldMaker(referee) => referee.phase(),
             RefereeKind::ByteYMice(referee) => referee.phase(),
         }
     }
@@ -367,6 +395,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.transcript(),
             RefereeKind::Minesweeper(referee) => referee.transcript(),
             RefereeKind::ColorCube(referee) => referee.transcript(),
+            RefereeKind::WorldMaker(referee) => referee.transcript(),
             RefereeKind::ByteYMice(referee) => referee.transcript(),
         }
     }
@@ -380,6 +409,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.seat(seat),
             RefereeKind::Minesweeper(referee) => referee.seat(seat),
             RefereeKind::ColorCube(referee) => referee.seat(seat),
+            RefereeKind::WorldMaker(referee) => referee.seat(seat),
             RefereeKind::ByteYMice(referee) => referee.seat(seat),
         }
     }
@@ -393,6 +423,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.seat_count(),
             RefereeKind::Minesweeper(referee) => referee.seat_count(),
             RefereeKind::ColorCube(referee) => referee.seat_count(),
+            RefereeKind::WorldMaker(referee) => referee.seat_count(),
             RefereeKind::ByteYMice(referee) => referee.seat_count(),
         }
     }
@@ -406,6 +437,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.config(),
             RefereeKind::Minesweeper(referee) => referee.config(),
             RefereeKind::ColorCube(referee) => referee.config(),
+            RefereeKind::WorldMaker(referee) => referee.config(),
             RefereeKind::ByteYMice(referee) => referee.config(),
         }
     }
@@ -419,6 +451,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.snapshot(out),
             RefereeKind::Minesweeper(referee) => referee.snapshot(out),
             RefereeKind::ColorCube(referee) => referee.snapshot(out),
+            RefereeKind::WorldMaker(referee) => referee.snapshot(out),
             RefereeKind::ByteYMice(referee) => referee.snapshot(out),
         }
     }
@@ -432,6 +465,7 @@ impl RefereeKind {
             RefereeKind::Lokarta(referee) => referee.restore(bytes),
             RefereeKind::Minesweeper(referee) => referee.restore(bytes),
             RefereeKind::ColorCube(referee) => referee.restore(bytes),
+            RefereeKind::WorldMaker(referee) => referee.restore(bytes),
             RefereeKind::ByteYMice(referee) => referee.restore(bytes),
         }
     }

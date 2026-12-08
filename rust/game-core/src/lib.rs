@@ -62,6 +62,7 @@ pub mod textcore_sm;
 pub mod theseus;
 pub mod theseus_sm;
 pub mod umpire;
+pub mod world_maker;
 
 pub use action::{
     ActionId, ActionInstance, ActionSet, ActionSpec, ControlKind, ACTION_CAP, ACTION_LABEL_CAP,

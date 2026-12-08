@@ -523,6 +523,7 @@ enum GameChoice {
     Minesweeper,
     ColourCube,
     ByteYMice,
+    WorldMaker,
 }
 
 const RPS_MODES: &[(&str, &str)] = &[("1", "1P vs computer"), ("2", "2P hot-seat")];
@@ -544,6 +545,7 @@ impl GameChoice {
             Self::Chess => "Chess",
             Self::Minesweeper => "Minesweeper",
             Self::ColourCube => "Colour Cube",
+            Self::WorldMaker => "Lokarta: World Maker",
             Self::ByteYMice => "Byte-Y-Mice",
         }
     }
@@ -557,6 +559,7 @@ impl GameChoice {
             Self::Chess => CHESS_MODES,
             Self::Minesweeper => MINESWEEPER_MODES,
             Self::ColourCube => COLOUR_CUBE_MODES,
+            Self::WorldMaker => &[("1", "1P adventure")],
             Self::ByteYMice => BYTE_Y_MICE_MODES,
         }
     }
@@ -572,6 +575,7 @@ fn game_menu_actions() -> ActionSet {
     push_action(&mut set, ActionId::SelectGame, "6", "Minesweeper");
     push_action(&mut set, ActionId::SelectGame, "7", "Colour Cube");
     push_action(&mut set, ActionId::SelectGame, "8", "Byte-Y-Mice");
+    push_action(&mut set, ActionId::SelectGame, "9", "Lokarta: World Maker");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -588,7 +592,7 @@ fn print_game_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-8 or Q): ");
+    write_text("\n  Choose a game (1-9 or Q): ");
 }
 
 fn mode_actions(choice: GameChoice) -> ActionSet {
@@ -644,11 +648,12 @@ fn choose_mode(choice: GameChoice) -> Option<u8> {
     }
 }
 
-fn run_game_choice(choice: GameChoice) {
+fn run_game_choice(choice: GameChoice, world: &mut game_core::world_maker::WorldMakerGame) {
     let Some(mode) = choose_mode(choice) else {
         return;
     };
     match choice {
+        GameChoice::WorldMaker => run_world_maker(world),
         GameChoice::Rps => {
             if mode == 1 {
                 run_umpire_1p();
@@ -676,6 +681,7 @@ fn run_game_choice(choice: GameChoice) {
 /// returned status.
 #[no_mangle]
 pub extern "C" fn game_app_main() -> i32 {
+    let mut world = game_core::world_maker::WorldMakerGame::new();
     let mut line = [0u8; LINE_CAP + 1];
     loop {
         let set = game_menu_actions();
@@ -686,16 +692,17 @@ pub extern "C" fn game_app_main() -> i32 {
             return 0;
         };
         match first_token(&line[..len]) {
-            Some(b'1') => run_game_choice(GameChoice::Rps),
-            Some(b'2') => run_game_choice(GameChoice::Checkers),
-            Some(b'3') => run_game_choice(GameChoice::Theseus),
-            Some(b'4') => run_game_choice(GameChoice::Lokarta),
-            Some(b'5') => run_game_choice(GameChoice::Chess),
-            Some(b'6') => run_game_choice(GameChoice::Minesweeper),
-            Some(b'7') => run_game_choice(GameChoice::ColourCube),
-            Some(b'8') => run_game_choice(GameChoice::ByteYMice),
+            Some(b'1') => run_game_choice(GameChoice::Rps, &mut world),
+            Some(b'2') => run_game_choice(GameChoice::Checkers, &mut world),
+            Some(b'3') => run_game_choice(GameChoice::Theseus, &mut world),
+            Some(b'4') => run_game_choice(GameChoice::Lokarta, &mut world),
+            Some(b'5') => run_game_choice(GameChoice::Chess, &mut world),
+            Some(b'6') => run_game_choice(GameChoice::Minesweeper, &mut world),
+            Some(b'7') => run_game_choice(GameChoice::ColourCube, &mut world),
+            Some(b'9') => run_game_choice(GameChoice::WorldMaker, &mut world),
+            Some(b'8') => run_game_choice(GameChoice::ByteYMice, &mut world),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1-8 or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1-9 or Q.\n"),
             None => {}
         }
     }
@@ -2028,5 +2035,29 @@ fn run_lokarta() {
                 );
             }
         }
+    }
+}
+
+fn run_world_maker(game: &mut game_core::world_maker::WorldMakerGame) {
+    reset_allocator();
+    game.return_to_title();
+    let mut line = [0; LINE_CAP + 1];
+    let mut frame = [0; 3200];
+    loop {
+        let mut actions = ActionSet::new();
+        game.actions(0, &mut actions);
+        push_action(&mut actions, ActionId::Menu, "q", "Appliance menu");
+        clear_screen();
+        emit_actions(&actions);
+        let mut out = EventSink::new(&mut frame);
+        game.view(0, &mut out);
+        write_text(out.as_str());
+        write_action_hints(&actions);
+        write_text(" > ");
+        let Some(len) = read_line(&mut line) else { return; };
+        let input = &line[..len];
+        if input.eq_ignore_ascii_case(b"q") { return; }
+        out.clear();
+        let _ = game.submit(0, input, &mut out);
     }
 }

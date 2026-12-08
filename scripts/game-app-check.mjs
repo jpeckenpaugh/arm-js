@@ -69,6 +69,8 @@ const DEFAULT_INPUT = [
   "43", // generated (non-demo) board
   "manual", // take control back
   "q", // back to game menu
+  "9", "1", "n", "s", "1", "b", "f", "f", "m", "2", "y", "t", "q",
+  "9", "1", "c", "o", "1", "q", // World Maker combat and resume
   "q", // quit
 ].join("\n") + "\n";
 
@@ -96,6 +98,12 @@ const EXPECT = {
     "Minesweeper",
     "Colour Cube",
     "Byte-Y-Mice",
+    "Lokarta: World Maker | Town Shop",
+    "Lokarta: World Maker | Forest",
+    "Purchased.",
+    "Boost Spark?",
+    "Victory! Loot collected.",
+    "Used item.",
     "0x48f2082f6ae60e09",
   ],
 };
@@ -205,6 +213,9 @@ async function main() {
       throw new Error(
         `guest fault ${e.arm_fault()} at pc 0x${e.arm_pc().toString(16)}`,
       );
+    }
+    if (status === 7) {
+      throw new Error("guest coprocessor trap");
     }
     throw new Error(`unknown status ${status}`);
   }

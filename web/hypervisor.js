@@ -353,6 +353,11 @@ async function pump() {
         return;
       }
 
+      if (status === 7) {
+        stop("guest coprocessor trap");
+        return;
+      }
+
       stop(`unknown machine status ${status}`);
       return;
     }
