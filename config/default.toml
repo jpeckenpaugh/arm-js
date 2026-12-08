@@ -1,0 +1,11 @@
+# Default runtime configuration for arm-rs-livive-net
+
+[harness]
+boot_timeout_secs = 180
+script_timeout_secs = 240
+deterministic_time = true
+share_dir = "./share"
+
+[web]
+port = 8181
+entry = "arm-js.html"
