@@ -1,5 +1,16 @@
 # HANDOFF — 2026-12-06
 
+> **Update (2026-12-08, wrap-up): the Rust CPU boots Linux 3.10 and the
+> appliance now has nine games.** Linux 3.10 reaches `~ #` on
+> `arm-core` + `arm-devs` + `arm-run`; Rust virtio-9p mounts `/v9fs`; the full
+> guest suite passes **46/46**. Lokarta: World Maker is game **9**
+> (`lokarta-world-maker`), with generated data, a Python rules oracle and
+> `make world-maker-check`. Everything is committed and pushed on `main`
+> (arm-js `b7ab708`; lokarta `1b9c69c`). Next: Rust P2 differential parity,
+> then P3 + WFI/WFE idle. Read
+> [`docs/journal/2026-12-08-wrap.md`](docs/journal/2026-12-08-wrap.md) for the
+> full state, verification table, commands and gotchas.
+
 > **Update (2026-12-06, later session): B05/KI-1 and the SP804 time model are
 > resolved.** `sleep` was FPA/NWFPE plus a missing `LDRT` writeback, not a
 > frozen clocksource. The SP804 now derives a free-running counter from
