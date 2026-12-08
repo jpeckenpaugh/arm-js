@@ -585,6 +585,29 @@ input.addEventListener("keydown", (event) => {
 window.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement) return;
+  if (document.querySelector("dialog[open]")) return;
+
+  // Physical arrow keys map to the guest's directional vocabulary when that
+  // action is currently valid. Byte-Y-Mice/Minesweeper use up/down/left/right;
+  // Theseus and other games use compass letters.
+  const arrowTokens = {
+    ArrowUp: ["up", "n", "north"],
+    ArrowDown: ["down", "s", "south"],
+    ArrowLeft: ["left", "w", "west"],
+    ArrowRight: ["right", "e", "east"],
+  };
+  const directions = arrowTokens[event.key];
+  if (directions) {
+    const action = currentActions.find((entry) =>
+      directions.includes(entry.token.toLowerCase()),
+    );
+    if (action) {
+      event.preventDefault();
+      send(action.token);
+      return;
+    }
+  }
+
   if (event.key === " " || event.key === "Spacebar" || event.code === "Space") {
     const step = currentActions.find((entry) => entry.token === "step");
     if (!step) return;

@@ -32,9 +32,10 @@ for the dialog; there is no framework or build step.
 There is no pre-seeded match and no game logic in JavaScript. After each screen
 the guest publishes the actions that are valid right now in a hidden OSC
 sequence (`ESC ] 777 ; token|label ; ... BEL`); the hypervisor strips it from
-the visible terminal and rebuilds the action row from it. Typed input is hidden
-behind a small `⌨ debug` toggle and accepts raw lines such as `MOVE R|P|S` and
-`MOVE <from> <to>`.
+the visible terminal and rebuilds the action row from it. Arrow keys control
+up/down/left/right when the guest offers those actions; Space advances a guest
+Step action. Typed input is hidden behind a small `⌨ debug` toggle and accepts
+raw lines such as `MOVE R|P|S` and `MOVE <from> <to>`.
 
 In Theseus autopilot, activating **Autopilot** starts host-paced continuous
 stepping (700 ms); **Step** also advances/starts it, and **Take control** stops

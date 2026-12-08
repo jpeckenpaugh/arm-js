@@ -176,8 +176,10 @@
         <p>
           After each screen the guest publishes the actions that are valid right
           now in a hidden OSC manifest. The action dock is rebuilt from it, and
-          only those buttons plus their single-key shortcuts are active. The
-          keyboard icon reveals a raw-line input for names and unusual commands.
+          only those buttons plus their single-key shortcuts are active. Arrow
+          keys control up/down/left/right when offered, and Space advances a
+          guest Step action. The keyboard icon reveals a raw-line input for names
+          and unusual commands.
           The reboot button next to About reloads the ARM machine and returns the
           guest to its menu without refreshing the page. The power button fully
           powers the appliance off/on, with an explicit off status. The CPU runs
@@ -217,6 +219,6 @@
         }
       })();
     </script>
-    <script type="module" src="./hypervisor.js?v=20261207k"></script>
+    <script type="module" src="./hypervisor.js?v=20261207l"></script>
   </body>
 </html>
