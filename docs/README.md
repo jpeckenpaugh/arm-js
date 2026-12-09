@@ -14,7 +14,7 @@ and constraints, then use this index.
 | [`status.md`](status.md) | Ready / blocked / deferred, with next steps |
 | [`known-issues.md`](known-issues.md) | Reproducible defects and investigation notes |
 | [`eval.md`](eval.md) | How to run and extend the eval suite; artifact policy |
-| [`decisions/`](decisions/) | Architecture Decision Records (ADRs 0001–0014) |
+| [`decisions/`](decisions/) | Architecture Decision Records (ADRs 0001–0015) |
 | [`reviews/2026-12-06-arm-js-review-synthesis.md`](reviews/2026-12-06-arm-js-review-synthesis.md) | Third-party review synthesis (traditional + academic lenses) |
 | [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md) | Sprint 4 "Gated Core" SOW (B21–B23, B16) |
 | [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md) | Sprint 5+ plan: Rust boot to Linux at arm-js parity (superseded) |
@@ -47,9 +47,11 @@ and constraints, then use this index.
 | [`results/2026-12-07-lokarta-port.md`](results/2026-12-07-lokarta-port.md) | Lokarta / textcore 1P RPG port |
 | [`results/2026-12-07-remaining-cores-menu.md`](results/2026-12-07-remaining-cores-menu.md) | Chess/Minesweeper/Colour Cube ports + game-first menu |
 | [`results/2026-12-07-byte-y-mice-port.md`](results/2026-12-07-byte-y-mice-port.md) | Byte-Y-Mice maze chase port |
+| [`results/2026-12-08-gpu-appliance.md`](results/2026-12-08-gpu-appliance.md) | GPU appliance (B28): syscall 400, vendored GLES device, menu item 10 |
 | [`protocols/gap-1.md`](protocols/gap-1.md) | Game Authority Protocol v1 |
 | [`sprints/game-port-template.md`](sprints/game-port-template.md) | Reusable port SOW/checklist |
 | [`sprints/2026-12-07-action-contract-ui.md`](sprints/2026-12-07-action-contract-ui.md) | Sprint SOW: action contracts and dynamic UI |
+| [`sprints/2026-12-08-gpu-appliance-sow.md`](sprints/2026-12-08-gpu-appliance-sow.md) | Sprint SOW: GPU hypercall + deterministic GLES device in the appliance |
 | [`results/2026-12-06-sprint4.md`](results/2026-12-06-sprint4.md) | Sprint 4 "Gated Core" record (turn records `-t1`..`-t4`) |
 | [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md) | Sprint 4.5 preconditions: KI-12, required payload gate, `arm-run` loader |
 | [`results/2026-12-06-b17a-umpire-core.md`](results/2026-12-06-b17a-umpire-core.md) | Bare-metal UMPIRE on `arm-core` vs qemu-arm |

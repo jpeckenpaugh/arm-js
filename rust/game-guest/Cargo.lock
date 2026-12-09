@@ -24,8 +24,13 @@ name = "game-guest"
 version = "0.1.0"
 dependencies = [
  "game-core",
+ "gpu-protocol",
  "umpire-core",
 ]
+
+[[package]]
+name = "gpu-protocol"
+version = "0.1.0"
 
 [[package]]
 name = "umpire-core"

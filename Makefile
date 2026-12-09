@@ -29,6 +29,8 @@ CPU_GATE_IDS ?= 01,02,03,04,15
 GAME    ?= umpire
 # Reference Lokarta checkout for the World Maker generator/oracle gate.
 WORLD_MAKER_REF ?= ../lokarta
+# Pinned 128x128 GPU demo hash from arm-run --gpu-selftest (B28).
+GPU_HASH ?= 0x09bf7db223e17525
 
 .PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
@@ -36,7 +38,9 @@ WORLD_MAKER_REF ?= ../lokarta
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
         arm-run-check arm-devs-test arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
         web web-check game-core-test bym-core-test referee-test referee-selftest referee-check \
-        referee-demo game-app game-app-check world-maker-check
+        referee-demo game-app game-app-check world-maker-check \
+        gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
+        gpu-app gpu-check gpu-check-negative
 
 help:
 	@printf '%s\n' \
@@ -84,6 +88,12 @@ help:
 	  '  make game-app        build the ARM appliance menu (Docker)' \
 	  '  make game-app-check  scripted menu/game transcript on the wasm machine' \
 	  '  make world-maker-check  World Maker data drift + reference oracle (WORLD_MAKER_REF=$(WORLD_MAKER_REF))' \
+	  '  make gpu-protocol-test  GPU command protocol unit tests (fast)' \
+	  '  make gpu-device-test    GPU device + reference scene tests (fast)' \
+	  '  make gpu-selftest       host-only 128x128 reference render + hash' \
+	  '  make gpu-app         run the appliance and choose menu item 10 (GPU demo)' \
+	  '  make gpu-check       build the appliance and assert the pinned GPU hash (Docker)' \
+	  '  make gpu-check-negative  corrupt-stream control must fail loudly' \
 	  '  make web            build the wasm32 browser machine + site assets' \
 	  '  make web-check      headless wasm machine + game appliance checks' \
 	  '  make external        payloads + umpire + both demos' \
@@ -91,10 +101,11 @@ help:
 
 all: check
 
-check: arm-core-test arm-devs-test arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate world-maker-check
+check: arm-core-test arm-devs-test arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate world-maker-check gpu-check
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test arm-devs-test arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check world-maker-check
+ci-local: fork-delta arm-core-test arm-devs-test arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check world-maker-check \
+          gpu-protocol-test gpu-device-test gpu-selftest
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
 		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
@@ -299,6 +310,38 @@ world-maker-check:
 	        exit 1; \
 	    fi
 	$(PYTHON) scripts/world-maker-oracle.py "$(WORLD_MAKER_REF)"
+
+# GPU appliance (B28): syscall 400 + vendored lodolite GLES device.
+gpu-protocol-test:
+	cargo test --manifest-path rust/gpu-protocol/Cargo.toml
+
+gpu-device-test:
+	cargo test --manifest-path rust/gpu-device/Cargo.toml
+
+gpu-selftest:
+	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --gpu-selftest
+
+gpu-selftest-negative:
+	@if cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --gpu-selftest-negative; then \
+	    echo "gpu-selftest-negative: FAIL (corrupt stream was accepted)" >&2; \
+	    exit 1; \
+	else \
+	    echo "gpu-selftest-negative: PASS (corrupt stream rejected)"; \
+	fi
+
+gpu-app: game-app
+	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --baremetal share/game-appliance
+
+gpu-check: game-app
+	@if [ "$${GPU_EXPECT_NEGATIVE:-0}" = "1" ]; then \
+	    $(PYTHON) scripts/gpu-check.py --negative; \
+	else \
+	    $(PYTHON) scripts/gpu-check.py --elf share/game-appliance --hash $(GPU_HASH); \
+	fi
+
+gpu-check-negative:
+	$(PYTHON) scripts/gpu-check.py --negative
 
 # Browser machine: arm-core + ELF loader + syscall shim compiled to wasm32.
 # The site is served from web/ (GitHub Pages, main:/web).

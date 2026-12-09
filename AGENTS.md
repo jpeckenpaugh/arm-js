@@ -102,6 +102,11 @@ make game-app-check
 make world-maker-check
 make world-maker-check WORLD_MAKER_REF=/path/to/lokarta
 
+# GPU appliance (syscall 400 + vendored lodolite GLES): menu item 10
+make gpu-app
+make gpu-check
+make gpu-check-negative
+
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js
 
@@ -193,6 +198,10 @@ rust/player-cli/         terminal client for the referee
 rust/game-guest/         no_std ARM appliance menu staticlib
 rust/arm-cli/            micro-program trace driver
 rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
+rust/gpu-protocol/       no_std GPU hypercall ABI, writer and parser (B28)
+rust/gpu-device/         deterministic lodolite GLES device for syscall 400 (B28)
+rust/lodolite-gles/      vendored renderer source at lodolite f64a596
+scripts/gpu-check.py     scripted GPU appliance hash gate
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner
 eval/test_boot.py        unittest boot/eval suite

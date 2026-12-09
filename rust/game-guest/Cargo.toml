@@ -15,6 +15,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 game-core = { path = "../game-core" }
+gpu-protocol = { path = "../gpu-protocol" }
 umpire-core = { path = "../../vendor/umpire-livive-net/core" }
 
 [profile.release]

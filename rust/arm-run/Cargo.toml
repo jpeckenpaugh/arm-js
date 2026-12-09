@@ -13,6 +13,8 @@ path = "src/main.rs"
 arm-core = { path = "../arm-core" }
 arm-devs = { path = "../arm-devs" }
 arm9p-native = { path = "../arm9p-native" }
+gpu-device = { path = "../gpu-device" }
+gpu-protocol = { path = "../gpu-protocol" }
 
 # The boot loop is the performance-sensitive artifact; give it whole-program
 # optimization so instruction dispatch and device access inline across crates.

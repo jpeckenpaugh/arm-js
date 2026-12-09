@@ -23,6 +23,7 @@
 //! 6) Minesweeper             -> 1P classic
 //! 7) Colour Cube             -> 1P puzzle
 //! 8) Byte-Y-Mice             -> 1P maze chase
+//! 9) GPU demo                -> one deterministic 128×128 frame
 //! Q) Quit
 //! ```
 //!
@@ -33,6 +34,8 @@
 //! serves it on this freestanding target.
 
 #![no_std]
+
+mod gpu_demo;
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
@@ -313,6 +316,13 @@ fn first_token(line: &[u8]) -> Option<u8> {
         .find(|byte| !byte.is_ascii_whitespace())
 }
 
+/// The GPU demo is menu item 10, the only two-digit choice. It must be checked
+/// before `first_token`, which would otherwise route "10" to game 1.
+fn menu_is_10(line: &[u8]) -> bool {
+    let mut chars = line.iter().copied().filter(|byte| !byte.is_ascii_whitespace());
+    chars.next() == Some(b'1') && chars.next() == Some(b'0') && chars.next().is_none()
+}
+
 // ---------------------------------------------------------------------------
 // Shared game words
 // ---------------------------------------------------------------------------
@@ -576,6 +586,7 @@ fn game_menu_actions() -> ActionSet {
     push_action(&mut set, ActionId::SelectGame, "7", "Colour Cube");
     push_action(&mut set, ActionId::SelectGame, "8", "Byte-Y-Mice");
     push_action(&mut set, ActionId::SelectGame, "9", "Lokarta: World Maker");
+    push_action(&mut set, ActionId::SelectGame, "10", "GPU demo");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -592,7 +603,7 @@ fn print_game_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-9 or Q): ");
+    write_text("\n  Choose a game (1-10 or Q): ");
 }
 
 fn mode_actions(choice: GameChoice) -> ActionSet {
@@ -691,6 +702,10 @@ pub extern "C" fn game_app_main() -> i32 {
         let Some(len) = read_line(&mut line) else {
             return 0;
         };
+        if menu_is_10(&line[..len]) {
+            gpu_demo::run_gpu_demo();
+            continue;
+        }
         match first_token(&line[..len]) {
             Some(b'1') => run_game_choice(GameChoice::Rps, &mut world),
             Some(b'2') => run_game_choice(GameChoice::Checkers, &mut world),
@@ -699,10 +714,10 @@ pub extern "C" fn game_app_main() -> i32 {
             Some(b'5') => run_game_choice(GameChoice::Chess, &mut world),
             Some(b'6') => run_game_choice(GameChoice::Minesweeper, &mut world),
             Some(b'7') => run_game_choice(GameChoice::ColourCube, &mut world),
-            Some(b'9') => run_game_choice(GameChoice::WorldMaker, &mut world),
             Some(b'8') => run_game_choice(GameChoice::ByteYMice, &mut world),
+            Some(b'9') => run_game_choice(GameChoice::WorldMaker, &mut world),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1-9 or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1-10 or Q.\n"),
             None => {}
         }
     }

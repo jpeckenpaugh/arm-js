@@ -21,6 +21,8 @@ dependencies = [
  "arm-core",
  "arm-devs",
  "arm9p-native",
+ "gpu-device",
+ "gpu-protocol",
 ]
 
 [[package]]
@@ -33,3 +35,19 @@ version = "0.1.0"
 dependencies = [
  "arm9p",
 ]
+
+[[package]]
+name = "gpu-device"
+version = "0.1.0"
+dependencies = [
+ "gpu-protocol",
+ "lodolite-gles",
+]
+
+[[package]]
+name = "gpu-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "lodolite-gles"
+version = "0.1.0"
