@@ -1,30 +1,100 @@
-[![livive](docs/assets/livive-banner.png)](https://www.livive.net/)
+<p align="center">
+  <a href="https://www.livive.net/">
+    <img src="docs/assets/livive-banner.png" alt="Livive — interactive portfolio of games, AI/ML, vision, language, and dev tools" width="100%">
+  </a>
+</p>
 
 # arm-rs-livive-net
 
-**An ARMv7-A Versatile Express emulator, a Rust `no_std` CPU port, and a deterministic UMPIRE / game appliance.**
+An ARMv7-A Versatile Express emulator in JavaScript, reborn as a Rust `no_std`
+state machine — a CPU and 9P engine that boot Linux, plus a nine-game bare-metal
+appliance you can play in the browser.
 
-[![arm-rs-livive-net demo](docs/assets/demos/latest/demo.gif)](https://arm-rs.livive.net/)
+[![CI](https://github.com/jpeckenpaugh/arm-rs-livive-net/actions/workflows/ci.yml/badge.svg)](https://github.com/jpeckenpaugh/arm-rs-livive-net/actions/workflows/ci.yml)
+[![Pages](https://github.com/jpeckenpaugh/arm-rs-livive-net/actions/workflows/pages.yml/badge.svg)](https://arm-rs.livive.net/)
 
-This repository is a fork of [ozaki-r/arm-js](https://github.com/ozaki-r/arm-js), adding a headless Node terminal harness, a Rust `no_std` 9P engine (`rust/arm9p`), a Rust `no_std` ARMv7-A CPU core (`rust/arm-core`) compiled to `wasm32`, a two-player referee/game appliance, a deterministic GPU hypercall backed by a vendored lodolite GLES device, and an automated evaluation & differential-testing suite.
+**▶ [Play in the browser](https://arm-rs.livive.net/)** — boot the real ARM
+appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
 
-## Quick Start
+<p align="center">
+  <a href="https://arm-rs.livive.net/">
+    <img src="docs/assets/demos/latest/demo.gif" alt="30-second arm-rs appliance demo: boot the wasm32 machine, select a game, and play" width="100%">
+  </a>
+</p>
+<p align="center"><sub>30-second appliance demo · <a href="https://arm-rs.livive.net/">Play live</a> · <a href="https://www.livive.net/p/arm-rs-livive-net/">Livive project page</a></sub></p>
+
+## What it is
+
+- **Two machines, one image.** Based on upstream
+  [`ozaki-r/arm-js`](https://github.com/ozaki-r/arm-js) at `5afce12`, the
+  JavaScript ARMv7-A VExpress emulator runs beside a Rust `no_std` A32 core
+  (`rust/arm-core`) with CP15/MMU and modelled PL011, GIC, SP804, virtio-9p,
+  and sysreg devices; every intentional JS patch is enumerated in
+  [`docs/fork-delta.md`](docs/fork-delta.md) and guarded by `make fork-delta`.
+- **Linux boots on the Rust CPU.** Stock Linux 3.10.29 reaches `~ #` in about
+  0.4 s, virtio-9p mounts a host directory at `/v9fs`, and the full 46-check
+  guest suite passes on that boot.
+- **Nine-game appliance.** A freestanding ARM menu serves UMPIRE, Checkers,
+  Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta:
+  World Maker, with 1P autopilot and 2P TCP or shared-folder referees.
+- **Deterministic by construction.** Same inputs produce the same trace; a
+  free-running SP804 clock, a deterministic time mode, and a seeded GPU
+  hypercall keep frames and transcripts hash-stable.
+- **Gated against an oracle.** CI diffs 15 ARM payloads against `qemu-arm`, runs
+  mutation and determinism negative controls, and pins the 128×128 GLES frame
+  hash.
+
+## Quick start
 
 ```sh
-make help                    # list targets
-make ci-local                # fork-delta + fast eval (no Docker)
-make check                   # fast + boot + 5-payload CPU gate (needs Docker)
-make umpire-core             # play UMPIRE bare-metal on the Rust CPU
-make gpu-app                 # ARM appliance menu -> item 10 renders the GPU demo
-make gpu-check               # build the appliance and pin the 128x128 frame hash
-node misc/headless.js        # boot Linux 3.10.29 headlessly
+make help             # list every reproducible scenario
+make ci-local         # fork-delta + fast eval (no Docker)
+make fast             # ./eval.sh --fast (Docker-free)
+make check            # fast + boot + 5-payload CPU gate (needs Docker)
+make rust-boot        # boot Linux 3.10 interactively on the Rust CPU
+node misc/headless.js # boot the stock image headlessly on the JS core
+```
+
+Browser machine and headless checks:
+
+```sh
+make web              # build the wasm32 machine and site assets
+make web-check        # run the wasm machine and appliance transcript checks
 ```
 
 ## Documentation
 
-- [Documentation Index](docs/README.md) — architecture, decisions, journal, and research notes
-- [Project Status](docs/status.md) — current readiness, blockers, and test state
-- [Handoff Notes](HANDOFF.md) — detailed context and next steps
+| Doc | Contents |
+| --- | --- |
+| [Architecture](docs/architecture.md) | components, data flow, host seams, 9P engine design |
+| [Status](docs/status.md) | ready, blocked, and deferred capabilities with evidence |
+| [Eval](docs/eval.md) | how the test suite works and the artifact policy |
+| [Fork delta](docs/fork-delta.md) | intentional JS patches and their covering artifacts |
+| [Known issues](docs/known-issues.md) | reproducible defects, fixes, and repros |
+| [Decisions](docs/decisions/README.md) | architecture decision records 0001–0015 |
+| [Handoff](HANDOFF.md) | last-day manual: ground vs air, traps, first hour |
+| [Web demo](web/README.md) | browser appliance shell, games, and input contract |
+| [Docs index](docs/README.md) | all documentation and related projects |
+
+## Project layout
+
+```
+js/        upstream ARMv7-A emulator core (ES5 global scripts)
+misc/      headless Node harness, guest C clients, scenario drivers
+rust/      no_std CPU, devices, 9P, wasm machine, games, referee, GPU
+eval/      boot/eval suites and the static ARM payload corpus
+scripts/   fork-delta, mutation, CPU/GPU differential checks
+web/       wasm browser machine and Pages site (arm-rs.livive.net)
+docs/      architecture, ADRs, results, reviews, sprints, journal
+vendor/    game cores and research submodules
+docker/    payload and appliance build images
+```
+
+## License
+
+No `LICENSE` file is present in this repository, and upstream `ozaki-r/arm-js`
+does not declare one either. Absent a license, default copyright applies; add a
+`LICENSE` before redistributing or reusing this code.
 
 -----
 
