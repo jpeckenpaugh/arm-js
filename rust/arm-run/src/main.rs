@@ -31,6 +31,8 @@ use std::process::ExitCode;
 
 use arm_core::bus::Bus;
 use arm_core::Trap;
+use gpu_device::{GpuDevice, Stats};
+use gpu_protocol::{errno, validate_request};
 
 /// Load addresses, matching `misc/headless.js` / the vexpress layout.
 const DTB_BASE: u32 = 0x0000_0100;
@@ -177,7 +179,7 @@ fn human_len(len: usize) -> String {
     let digits = len.to_string();
     let bytes = digits.as_bytes();
     for (i, b) in bytes.iter().enumerate() {
-        if i != 0 && (bytes.len() - i) % 3 == 0 {
+        if i != 0 && (bytes.len() - i).is_multiple_of(3) {
             s.push(',');
         }
         s.push(*b as char);
@@ -284,6 +286,12 @@ impl FlatBus {
         Ok(slot.to_vec())
     }
 
+    fn check_range(&self, addr: u32, len: usize) -> Result<(), Trap> {
+        let start = addr as usize;
+        let end = start.checked_add(len).ok_or(Trap::DataAbort)?;
+        self.data.get(start..end).map(|_| ()).ok_or(Trap::DataAbort)
+    }
+
     fn zero(&mut self, addr: u32, len: usize) -> Result<(), Trap> {
         let start = addr as usize;
         let end = start.checked_add(len).ok_or(Trap::DataAbort)?;
@@ -297,10 +305,7 @@ impl FlatBus {
 
 impl Bus for FlatBus {
     fn read_u8(&mut self, addr: u32) -> Result<u8, Trap> {
-        self.data
-            .get(addr as usize)
-            .copied()
-            .ok_or(Trap::DataAbort)
+        self.data.get(addr as usize).copied().ok_or(Trap::DataAbort)
     }
 
     fn write_u8(&mut self, addr: u32, value: u8) -> Result<(), Trap> {
@@ -339,9 +344,7 @@ fn parse_elf32(bytes: &[u8]) -> Result<ElfImage, String> {
         return Err(format!("expected little-endian ELF, got data {}", bytes[5]));
     }
 
-    let read_u16 = |off: usize| -> u16 {
-        u16::from_le_bytes([bytes[off], bytes[off + 1]])
-    };
+    let read_u16 = |off: usize| -> u16 { u16::from_le_bytes([bytes[off], bytes[off + 1]]) };
     let read_u32 = |off: usize| -> u32 {
         u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
     };
@@ -366,7 +369,11 @@ fn parse_elf32(bytes: &[u8]) -> Result<ElfImage, String> {
         return Err(format!("unexpected program-header size {}", phentsize));
     }
     let table_end = phoff
-        .checked_add(phnum.checked_mul(phentsize).ok_or("program header table overflows")?)
+        .checked_add(
+            phnum
+                .checked_mul(phentsize)
+                .ok_or("program header table overflows")?,
+        )
         .ok_or("program header table overflows")?;
     if table_end > bytes.len() {
         return Err("program header table runs past the end of the file".into());
@@ -501,6 +508,9 @@ fn run_baremetal(path: &Path, input: Option<PathBuf>, max_steps: u64) -> ExitCod
     cpu.regs[1] = 0;
     cpu.regs[2] = 0;
 
+    let mut gpu: Option<GpuDevice> = None;
+    let mut retired_gpu_stats = Stats::default();
+
     let mut steps: u64 = 0;
     loop {
         if max_steps != 0 && steps >= max_steps {
@@ -563,15 +573,30 @@ fn run_baremetal(path: &Path, input: Option<PathBuf>, max_steps: u64) -> ExitCod
                             Err(_) => -14, // EFAULT
                         }
                     }
+                    400 => service_gpu(
+                        &mut bus,
+                        &mut gpu,
+                        &mut retired_gpu_stats,
+                        cpu.regs[0],
+                        cpu.regs[1] as usize,
+                        cpu.regs[2],
+                        cpu.regs[3] as usize,
+                        cpu.regs[4],
+                        cpu.regs[5],
+                    ) as i64,
                     248 => {
                         let status = cpu.regs[0];
+                        if gpu_stats_enabled() {
+                            let mut total = retired_gpu_stats;
+                            if let Some(device) = &gpu {
+                                total.accumulate(device.stats());
+                            }
+                            eprintln!("{}", format_gpu_stats("GPU stats", &total));
+                        }
                         return ExitCode::from((status & 0xff) as u8);
                     }
                     other => {
-                        eprintln!(
-                            "arm-run: unsupported syscall {} at pc {:#010x}",
-                            other, pc
-                        );
+                        eprintln!("arm-run: unsupported syscall {} at pc {:#010x}", other, pc);
                         -38 // ENOSYS
                     }
                 };
@@ -591,18 +616,159 @@ fn run_baremetal(path: &Path, input: Option<PathBuf>, max_steps: u64) -> ExitCod
 }
 
 // ---------------------------------------------------------------------------
+// GPU hypercall + host self-test
+// ---------------------------------------------------------------------------
+
+/// Validate and service `SYS_GPU_SUBMIT`. Returns the positive framebuffer
+/// length or a negative errno exactly as it should be placed in `r0`.
+#[allow(clippy::too_many_arguments)]
+fn service_gpu(
+    bus: &mut FlatBus,
+    gpu: &mut Option<GpuDevice>,
+    retired: &mut Stats,
+    cmd_ptr: u32,
+    cmd_len: usize,
+    fb_ptr: u32,
+    fb_len: usize,
+    width: u32,
+    height: u32,
+) -> i32 {
+    // Frozen validation order: caps -> length shape -> dimensions -> fb_len.
+    if let Err(error) = validate_request(cmd_len, fb_len, width, height) {
+        return error.errno();
+    }
+    let cmd = match bus.read_bytes(cmd_ptr, cmd_len) {
+        Ok(bytes) => bytes,
+        Err(_) => return -errno::EFAULT,
+    };
+    if bus.check_range(fb_ptr, fb_len).is_err() {
+        return -errno::EFAULT;
+    }
+
+    // Recreate only when the requested dimensions change; keep cumulative
+    // counters across recreations.
+    if gpu.as_ref().map(GpuDevice::dimensions) != Some((width, height)) {
+        if let Some(previous) = gpu.take() {
+            retired.accumulate(previous.stats());
+        }
+        match GpuDevice::new(width, height) {
+            Ok(device) => *gpu = Some(device),
+            Err(error) => return error.errno(),
+        }
+    }
+
+    let mut fb = vec![0u8; fb_len];
+    let device = match gpu.as_mut() {
+        Some(device) => device,
+        None => return -errno::EIO,
+    };
+    match device.submit(&cmd, &mut fb) {
+        Ok(written) => match bus.write_bytes(fb_ptr, &fb) {
+            Ok(()) => written as i32,
+            Err(_) => -errno::EFAULT,
+        },
+        Err(error) => error.errno(),
+    }
+}
+
+fn gpu_stats_enabled() -> bool {
+    std::env::var("ARM_RUN_GPU_STATS")
+        .map(|value| value == "1")
+        .unwrap_or(false)
+}
+
+fn format_gpu_stats(prefix: &str, stats: &Stats) -> String {
+    format!(
+        "{prefix} submits={} frames={} draws={} vertices={} fragments={} bytes={} cycles={}",
+        stats.submits,
+        stats.frames,
+        stats.draws,
+        stats.vertices,
+        stats.fragments,
+        stats.bytes,
+        stats.cycles
+    )
+}
+
+fn run_gpu_selftest(negative: bool) -> ExitCode {
+    let mut writer = gpu_protocol::Writer::<512>::new();
+    if gpu_protocol::write_reference_scene(&mut writer).is_err() {
+        eprintln!("arm-run: GPU self-test command buffer is unexpectedly full");
+        return ExitCode::from(EXIT_ERROR);
+    }
+    let mut cmd = writer.as_bytes().to_vec();
+    if negative {
+        // Corrupt the header RECT width (word index 8: CLEAR + op/x/y) to 129,
+        // which is one pixel past the 128-wide framebuffer.
+        let offset = (gpu_protocol::CLEAR_WORDS + 3) * 4;
+        cmd[offset..offset + 4].copy_from_slice(&129u32.to_le_bytes());
+    }
+
+    let mut device = match GpuDevice::new(128, 128) {
+        Ok(device) => device,
+        Err(error) => {
+            eprintln!("arm-run: GPU self-test device creation failed: {error}");
+            return ExitCode::from(EXIT_ERROR);
+        }
+    };
+    let mut fb = vec![0u8; 128 * 128 * 4];
+    match device.submit(&cmd, &mut fb) {
+        Ok(written) => {
+            if negative {
+                eprintln!(
+                    "arm-run: GPU negative self-test FAILED: corrupt stream was accepted ({written} bytes)"
+                );
+                return ExitCode::from(EXIT_ERROR);
+            }
+            let hash = gpu_device::fnv1a64(&fb);
+            println!("GPU bytes={written} frame hash 0x{hash:016x}");
+            println!("GPU OK");
+            println!("{}", format_gpu_stats("GPU stats", &device.stats()));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            if negative {
+                eprintln!(
+                    "arm-run: GPU negative self-test correctly rejected the corrupt stream (errno {})",
+                    error.errno()
+                );
+                // The negative gate expects a non-zero exit from this mode.
+                return ExitCode::from(EXIT_ERROR);
+            }
+            eprintln!(
+                "arm-run: GPU self-test failed: {error} (errno {})",
+                error.errno()
+            );
+            ExitCode::from(EXIT_ERROR)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
 
 fn usage(program: &str) {
     eprintln!("usage: {} [--root DIR] [--check]", program);
-    eprintln!("       {} --baremetal FILE [--input FILE] [--max-steps N]", program);
+    eprintln!(
+        "       {} --baremetal FILE [--input FILE] [--max-steps N]",
+        program
+    );
+    eprintln!(
+        "       {} --gpu-selftest | --gpu-selftest-negative",
+        program
+    );
     eprintln!("  --root DIR       directory holding Image-3.10.29, initramfs.cpio.lzo,");
     eprintln!("                   and vexpress-armjs.dtb (default: current directory)");
     eprintln!("  --check          validate the images and exit 0 (CI gate)");
     eprintln!("  --baremetal FILE load an ELF32 ET_EXEC image into flat RAM and run it");
     eprintln!("  --input FILE     feed the guest's stdin from FILE (scripted runs)");
-    eprintln!("  --max-steps N    stop after N instructions (default: {})", DEFAULT_MAX_STEPS);
+    eprintln!(
+        "  --max-steps N    stop after N instructions (default: {})",
+        DEFAULT_MAX_STEPS
+    );
+    eprintln!("  --gpu-selftest   render the host-only 128x128 reference scene and exit");
+    eprintln!("  --gpu-selftest-negative  corrupt one command; must exit non-zero");
 }
 
 fn main() -> ExitCode {
@@ -613,6 +779,8 @@ fn main() -> ExitCode {
     let mut baremetal: Option<PathBuf> = None;
     let mut input: Option<PathBuf> = None;
     let mut max_steps = DEFAULT_MAX_STEPS;
+    let mut gpu_selftest = false;
+    let mut gpu_selftest_negative = false;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -624,6 +792,8 @@ fn main() -> ExitCode {
                 }
             },
             "--check" => check = true,
+            "--gpu-selftest" => gpu_selftest = true,
+            "--gpu-selftest-negative" => gpu_selftest_negative = true,
             "--baremetal" => match args.next() {
                 Some(path) => baremetal = Some(PathBuf::from(path)),
                 None => {
@@ -657,6 +827,17 @@ fn main() -> ExitCode {
         }
     }
 
+    if gpu_selftest && gpu_selftest_negative {
+        eprintln!("arm-run: --gpu-selftest and --gpu-selftest-negative are mutually exclusive");
+        return ExitCode::from(EXIT_ERROR);
+    }
+    if gpu_selftest || gpu_selftest_negative {
+        if baremetal.is_some() || check || input.is_some() {
+            eprintln!("arm-run: GPU self-test modes do not accept other run modes");
+            return ExitCode::from(EXIT_ERROR);
+        }
+        return run_gpu_selftest(gpu_selftest_negative);
+    }
     if let Some(path) = baremetal {
         if check {
             eprintln!("arm-run: --check and --baremetal are mutually exclusive");

@@ -11,4 +11,22 @@ name = "arm-run"
 version = "0.1.0"
 dependencies = [
  "arm-core",
+ "gpu-device",
+ "gpu-protocol",
 ]
+
+[[package]]
+name = "gpu-device"
+version = "0.1.0"
+dependencies = [
+ "gpu-protocol",
+ "lodolite-gles",
+]
+
+[[package]]
+name = "gpu-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "lodolite-gles"
+version = "0.1.0"

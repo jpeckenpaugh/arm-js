@@ -1,7 +1,7 @@
 # Backlog and sprint plan
 
 **Owner:** Project Manager (agent)
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-08
 **Base:** upstream `5afce12` + committed local work on `main`
 
 ## Objectives (ordered)
@@ -82,6 +82,7 @@
 | B25 | 18 | 5 Hardening | Close rot vectors: generated guest-check list, time-boxed skip, blob provenance | S | B12 | set equality; hashes recorded | queued |
 | B26 | 16.5 | 4.5 Preconditions | Fix KI-12, require the 15-payload gate, add `arm-run` loader | M | B16 | `make arm-core-diff` 15/15; `make payload-gate`; `make arm-run-check` | **done** |
 | B27 | 16.6 | 4.6 Bare-metal | Run `share/umpire-play` on `arm-core` via ELF loader + SVC shim | M | B16 | `make umpire-core-check` 8/8 vs qemu-arm | **done** |
+| B28 | 21 | 6 GPU | GPU appliance: `syscall 400` hypercall + vendored `lodolite-gles` device + guest demo | L | B27 | `make gpu-check` pins the 128×128 frame hash; `make game-app-check` stays green | **done** (native; B28d browser deferred-feasible) |
 
 ## Sprint gates
 
@@ -155,6 +156,17 @@ Gate: the freestanding UMPIRE menu client executes on `arm-core` with a flat
 ELF loader and `read`/`write`/`exit_group` shim; 8 scripted transcripts match
 `qemu-arm` byte-for-byte; the five-round game reports hash
 `0x48f2082f6ae60e09`. Status: **done (2026-12-06)**.
+
+### Sprint 6 — GPU appliance (B28)
+
+Gate: the ARM appliance renders a deterministic 128×128 frame through
+`syscall 400` on `arm-run --baremetal`; the guest previews it as ANSI truecolor
+and prints a pinned frame hash; `make gpu-check` fails on a hash mismatch and
+`make game-app-check` remains green. The browser path is deferred, not blocked
+(see the wasm feasibility spike in the SOW). Design:
+[`sprints/2026-12-08-gpu-appliance-sow.md`](sprints/2026-12-08-gpu-appliance-sow.md),
+[`decisions/0015-gpu-hypercall.md`](decisions/0015-gpu-hypercall.md).
+Status: **ready (native)**.
 
 ## Item specs
 
@@ -367,6 +379,37 @@ ELF loader and `read`/`write`/`exit_group` shim; 8 scripted transcripts match
 - **Validation:** `./eval.sh --perf` (or equivalent) passes thresholds and
   trace checks.
 - **Exit:** published `docs/results` report; gate in CI.
+
+### B28 — GPU appliance (`syscall 400` + vendored `lodolite-gles`)
+
+- **Goal:** exercise the accepted lodolite GLES profile from the bare-metal ARM
+  appliance, natively first, with a deterministic hash-pinned gate.
+- **Design:** [`sprints/2026-12-08-gpu-appliance-sow.md`](sprints/2026-12-08-gpu-appliance-sow.md),
+  [`decisions/0015-gpu-hypercall.md`](decisions/0015-gpu-hypercall.md).
+- **Work (stages):**
+  - **B28a foundation:** vendor `rust/lodolite-gles` at `f64a596` with
+    `VENDORED.md`; add `rust/gpu-protocol` (opcodes, fixed writer, parser) and
+    the `rust/gpu-device` skeleton.
+  - **B28b host:** `gpu-device` validates/renders `CLEAR`, `RECT`,
+    `ALPHA_RECT`, `SPRITE`, `PRESENT`; `arm-run` adds lazy syscall 400,
+    bounds-checked guest buffers, errno mapping, counters.
+  - **B28c guest:** menu item 9, `sys6` C shim, 128×128 RGBA8 framebuffer,
+    32×16 ANSI truecolor preview, FNV-1a 64 frame hash; `make gpu-check` pins
+    the hash.
+  - **B28d browser (deferred):** `arm-wasm` static bump allocator + syscall
+    400 + wasm transcript. Feasibility proven (20 KB wasm spike); not the user
+    gate.
+- **Validation:** `make gpu-check` (Docker + ARM target) builds the appliance,
+  runs the scripted demo on `arm-run --baremetal`, and asserts the pinned hash;
+  `make gpu-device-test` and `make gpu-protocol-test` are Docker-free and in
+  `ci-local`; `make game-app-check` stays green; three runs produce the same
+  hash; a wrong expected hash fails.
+- **Exit:** native GPU demo with a pinned frame hash; browser feasibility and
+  follow-up documented; result snapshot in `docs/results/2026-12-08-gpu-appliance.md`.
+- **Status:** **done** (native B28a–c); B28d deferred-feasible. The native
+  gate is `make gpu-check` (hash `0x09bf7db223e17525`); `make gpu-app` opens
+  the appliance menu, where item 9 renders the demo. The browser machine
+  returns `ENOSYS` until B28d.
 
 ## Prompt template for each turn
 

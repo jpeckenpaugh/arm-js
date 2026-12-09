@@ -1,0 +1,14 @@
+[package]
+name = "gpu-device"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Deterministic lodolite GLES device for the arm-rs GPU appliance"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+gpu-protocol = { path = "../gpu-protocol" }
+lodolite-gles = { path = "../lodolite-gles" }

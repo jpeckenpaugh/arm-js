@@ -19,3 +19,4 @@ Decision / Alternatives / Consequences.
 | [0012](0012-arm-core-skeleton.md) | `arm-core` `no_std` skeleton and JS micro-oracle differential | accepted |
 | [0013](0013-arm-run-loader.md) | `arm-run` boot loader seam before CPU/devices | accepted |
 | [0014](0014-baremetal-umpire.md) | Bare-metal UMPIRE on `arm-core` via ELF loader + syscall shim | accepted |
+| [0015](0015-gpu-hypercall.md) | GPU hypercall (`syscall 400`) with a vendored deterministic GLES device | proposed |

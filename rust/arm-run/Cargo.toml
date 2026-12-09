@@ -11,3 +11,5 @@ path = "src/main.rs"
 
 [dependencies]
 arm-core = { path = "../arm-core" }
+gpu-device = { path = "../gpu-device" }
+gpu-protocol = { path = "../gpu-protocol" }

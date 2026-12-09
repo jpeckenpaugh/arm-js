@@ -33,6 +33,7 @@ clocksource.
 | Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
 | Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests |
 | ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice |
+| GPU appliance (B28) | `syscall 400` hypercall serviced by `arm-run`; menu item 9 renders a 128×128 lodolite GLES frame, prints an ANSI preview and FNV hash. `make gpu-check` → `0x09bf7db223e17525`; `make gpu-check-negative` rejects a corrupt stream. Browser returns `ENOSYS` until B28d. |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -173,6 +174,8 @@ sake; the placeholder remains documented rather than hidden.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.
 - Non-`alloc` `no_std` variant.
+- Browser GPU renderer (B28d): `arm-wasm` needs a static allocator and the
+  syscall 400 implementation; the native appliance is complete.
 
 ## Completed since handoff
 
@@ -186,6 +189,10 @@ sake; the placeholder remains documented rather than hidden.
   SMULL, ROR, MOVT, DSP halfword multiply, PKH, Number64 borrow).
 - UMPIRE JSONL/menu guest clients against the real `umpire-core`.
 - Root `Makefile` with `make check` / `make scenarios` / `make external`.
+- GPU appliance (B28): `syscall 400` hypercall, vendored `lodolite-gles`
+  device, host/guest reference-scene hash `0x09bf7db223e17525`, and
+  `make gpu-app` / `make gpu-check`. `arm-wasm` returns `ENOSYS` for the
+  hypercall until B28d.
 
 ## Recommended next steps (ordered)
 

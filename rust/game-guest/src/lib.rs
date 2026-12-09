@@ -23,6 +23,7 @@
 //! 6) Minesweeper             -> 1P classic
 //! 7) Colour Cube             -> 1P puzzle
 //! 8) Byte-Y-Mice             -> 1P maze chase
+//! 9) GPU demo                -> one deterministic 128×128 frame
 //! Q) Quit
 //! ```
 //!
@@ -33,6 +34,8 @@
 //! serves it on this freestanding target.
 
 #![no_std]
+
+mod gpu_demo;
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
@@ -572,6 +575,7 @@ fn game_menu_actions() -> ActionSet {
     push_action(&mut set, ActionId::SelectGame, "6", "Minesweeper");
     push_action(&mut set, ActionId::SelectGame, "7", "Colour Cube");
     push_action(&mut set, ActionId::SelectGame, "8", "Byte-Y-Mice");
+    push_action(&mut set, ActionId::SelectGame, "9", "GPU demo");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -588,7 +592,7 @@ fn print_game_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-8 or Q): ");
+    write_text("\n  Choose a game (1-9 or Q): ");
 }
 
 fn mode_actions(choice: GameChoice) -> ActionSet {
@@ -694,8 +698,9 @@ pub extern "C" fn game_app_main() -> i32 {
             Some(b'6') => run_game_choice(GameChoice::Minesweeper),
             Some(b'7') => run_game_choice(GameChoice::ColourCube),
             Some(b'8') => run_game_choice(GameChoice::ByteYMice),
+            Some(b'9') => gpu_demo::run_gpu_demo(),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1-8 or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1-9 or Q.\n"),
             None => {}
         }
     }

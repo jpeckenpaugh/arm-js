@@ -1,0 +1,10 @@
+[package]
+name = "gpu-protocol"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Frozen command stream for the arm-rs GPU appliance (syscall 400)"
+publish = false
+
+[lib]
+path = "src/lib.rs"

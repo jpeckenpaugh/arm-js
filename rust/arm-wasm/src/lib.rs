@@ -49,6 +49,10 @@ const STATUS_DRAIN: i32 = 4;
 const SYSCALL_READ: u32 = 3;
 const SYSCALL_WRITE: u32 = 4;
 const SYSCALL_EXIT_GROUP: u32 = 248;
+/// GPU hypercall reserved by the native appliance (B28). The browser machine
+/// implements it in the deferred B28d follow-up; until then, return ENOSYS so
+/// the guest's GPU menu item degrades cleanly instead of faulting.
+const SYSCALL_GPU_SUBMIT: u32 = 400;
 
 static mut RAM: [u8; RAM_SIZE] = [0; RAM_SIZE];
 static mut ELF: [u8; ELF_CAP] = [0; ELF_CAP];
@@ -392,6 +396,12 @@ pub extern "C" fn arm_run(max_steps: u32) -> i32 {
                             EXIT_CODE = (cpu.regs[0] & 0xff) as i32;
                         }
                         return STATUS_EXITED;
+                    }
+                    SYSCALL_GPU_SUBMIT => {
+                        // B28d: attach the wasm GPU device. For now the guest
+                        // prints "GPU unavailable (ENOSYS)" and returns.
+                        cpu.regs[0] = (-38i32) as u32;
+                        cpu.resume_at(pc.wrapping_add(4));
                     }
                     other => {
                         unsafe {

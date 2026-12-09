@@ -19,6 +19,7 @@ typedef unsigned long long u64;
 #define SYS_READ 3
 #define SYS_WRITE 4
 #define SYS_EXIT_GROUP 248
+#define SYS_GPU_SUBMIT 400
 
 static inline long sys3(long n, long a, long b, long c) {
     register long r0 __asm__("r0") = a;
@@ -39,6 +40,21 @@ static inline long sys1(long n, long a) {
     return r0;
 }
 
+static inline long sys6(long n, long a, long b, long c, long d, long e, long f) {
+    register long r0 __asm__("r0") = a;
+    register long r1 __asm__("r1") = b;
+    register long r2 __asm__("r2") = c;
+    register long r3 __asm__("r3") = d;
+    register long r4 __asm__("r4") = e;
+    register long r5 __asm__("r5") = f;
+    register long r7 __asm__("r7") = n;
+    __asm__ volatile("svc #0"
+                     : "+r"(r0)
+                     : "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5), "r"(r7)
+                     : "memory");
+    return r0;
+}
+
 /* ---- syscall ABI consumed by rust/game-guest ---------------------------- */
 
 long guest_read(int fd, unsigned char *buf, ulong len) {
@@ -47,6 +63,13 @@ long guest_read(int fd, unsigned char *buf, ulong len) {
 
 long guest_write(int fd, const unsigned char *buf, ulong len) {
     return sys3(SYS_WRITE, fd, (long)buf, (long)len);
+}
+
+long guest_gpu_submit(unsigned int cmd_ptr, unsigned int cmd_len,
+                      unsigned int fb_ptr, unsigned int fb_len,
+                      unsigned int width, unsigned int height) {
+    return sys6(SYS_GPU_SUBMIT, (long)cmd_ptr, (long)cmd_len, (long)fb_ptr,
+                (long)fb_len, (long)width, (long)height);
 }
 
 __attribute__((noreturn)) void guest_exit(int code) {
