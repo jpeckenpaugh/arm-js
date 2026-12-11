@@ -192,8 +192,9 @@ guest; `umpire-play` also runs bare-metal on `arm-core`
 contracts. `Referee<G>` owns seats, phases, the append-only log, and the hash;
 the `Game` trait owns rules, views, and state. UMPIRE 2P is simultaneous/hidden
 (the referee holds both moves and never broadcasts a pending move); Checkers 2P
-is alternating/open (vendored `checkers_sm`). The compile-time registry selects
-a game by contract.
+is alternating/open (published `ldlt-checkers` 0.1.0). The rules engines for
+Checkers, Chess, and Minesweeper now come from crates.io. The compile-time
+registry selects a game by contract.
 
 The contract also carries an `ActionSpec` table and a state-conditioned
 `ActionSet`: each game publishes the valid actions for the current seat/phase
@@ -211,12 +212,13 @@ renderer (logo, portraits, scenes, creatures, numbered actions, trimmed log).
 The presentation is compiled into `game-core`; no JSON parser or UI logic runs
 in JavaScript.
 
-Chess is a Tier-A 2P/open port (vendored `chess_sm`) with piece-first action
-selection: the first action set is legal origin squares, then destinations for
-the selected piece. The same adapter supports 1P vs the deterministic search at
-the host layer. Minesweeper is a masked 1P cursor board (`mine-sm`), and Colour
-Cube is a seeded 1P 18-face-turn puzzle (`color-cube-core`). The appliance menu
-selects a game first, then a mode.
+Chess is a Tier-A 2P/open port (published `ldlt-chess` 0.1.0) with piece-first
+action selection: the first action set is legal origin squares, then
+destinations for the selected piece. The same adapter supports 1P vs the
+deterministic search at the host layer. Minesweeper is a masked 1P cursor board
+(published `ldlt-mines` 0.1.0), and Colour Cube is a seeded 1P 18-face-turn
+puzzle (`color-cube-core`). The appliance menu selects a game first, then a
+mode.
 
 Byte-Y-Mice is a deterministic 15×19 tick-driven maze chase over the
 `vendor/bym-livive-net` `bym-core` crate: crumbs, cheese, shield/speed/boots,
