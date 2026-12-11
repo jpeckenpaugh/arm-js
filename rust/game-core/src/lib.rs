@@ -43,15 +43,16 @@ extern crate alloc;
 
 pub mod action;
 pub mod byte_y_mice;
+pub use ldlt_checkers as checkers_sm;
+pub use ldlt_chess as chess_sm;
+pub use ldlt_mines as mine_sm;
+
 pub mod checkers;
-pub mod checkers_sm;
 pub mod chess;
-pub mod chess_sm;
 pub mod color_cube;
 pub mod contract;
 pub mod event;
 pub mod game;
-pub mod mine_sm;
 pub mod minesweeper;
 pub mod referee;
 pub mod registry;

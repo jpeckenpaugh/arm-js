@@ -16,8 +16,29 @@ version = "0.1.0"
 dependencies = [
  "bym-core",
  "color-cube-core",
+ "ldlt-checkers",
+ "ldlt-chess",
+ "ldlt-mines",
  "umpire-core",
 ]
+
+[[package]]
+name = "ldlt-checkers"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b5e71248629bb6683343737c50e44449bff0ceb62cd853988903ca632928e35"
+
+[[package]]
+name = "ldlt-chess"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce1a682a0c67d0041aba62261f9560d8f234a27950572713652b6c8d370cc05e"
+
+[[package]]
+name = "ldlt-mines"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c59d499c3bb77969d11efb121b49c63f387f3434369e6ee8fe1d123891fb38c1"
 
 [[package]]
 name = "umpire-core"
