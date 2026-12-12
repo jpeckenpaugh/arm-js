@@ -193,8 +193,7 @@ rust/player-cli/         terminal client for the referee
 rust/game-guest/         no_std ARM appliance menu staticlib
 rust/arm-cli/            micro-program trace driver
 rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
-rust/gpu-device/         deterministic lodolite GLES device for syscall 400 (B28)
-rust/lodolite-gles/      vendored renderer source at lodolite f64a596
+rust/gpu-device/         deterministic GLES device for syscall 400 (B28; ldlt-gles)
 scripts/gpu-check.py     scripted GPU appliance hash gate
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner

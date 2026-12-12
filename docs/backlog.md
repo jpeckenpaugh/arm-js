@@ -82,7 +82,7 @@
 | B25 | 18 | 5 Hardening | Close rot vectors: generated guest-check list, time-boxed skip, blob provenance | S | B12 | set equality; hashes recorded | queued |
 | B26 | 16.5 | 4.5 Preconditions | Fix KI-12, require the 15-payload gate, add `arm-run` loader | M | B16 | `make arm-core-diff` 15/15; `make payload-gate`; `make arm-run-check` | **done** |
 | B27 | 16.6 | 4.6 Bare-metal | Run `share/umpire-play` on `arm-core` via ELF loader + SVC shim | M | B16 | `make umpire-core-check` 8/8 vs qemu-arm | **done** |
-| B28 | 21 | 6 GPU | GPU appliance: `syscall 400` hypercall + vendored `lodolite-gles` device + guest demo | L | B27 | `make gpu-check` pins the 128×128 frame hash; `make game-app-check` stays green | **done** (native; B28d browser deferred-feasible) |
+| B28 | 21 | 6 GPU | GPU appliance: `syscall 400` hypercall + `ldlt-gles` device + guest demo | L | B27 | `make gpu-check` pins the 128×128 frame hash; `make game-app-check` stays green | **done** (native; B28d browser deferred-feasible) |
 
 ## Sprint gates
 
@@ -380,16 +380,17 @@ Status: **ready (native)**.
   trace checks.
 - **Exit:** published `docs/results` report; gate in CI.
 
-### B28 — GPU appliance (`syscall 400` + vendored `lodolite-gles`)
+### B28 — GPU appliance (`syscall 400` + `ldlt-gles`)
 
 - **Goal:** exercise the accepted lodolite GLES profile from the bare-metal ARM
   appliance, natively first, with a deterministic hash-pinned gate.
 - **Design:** [`sprints/2026-12-08-gpu-appliance-sow.md`](sprints/2026-12-08-gpu-appliance-sow.md),
   [`decisions/0015-gpu-hypercall.md`](decisions/0015-gpu-hypercall.md).
 - **Work (stages):**
-  - **B28a foundation:** vendor `rust/lodolite-gles` at `f64a596` with
-    `VENDORED.md`; add `rust/gpu-protocol` (opcodes, fixed writer, parser) and
-    the `rust/gpu-device` skeleton.
+  - **B28a foundation:** extract `ldlt-gles` 0.1.0 (upstream lodolite
+    `f64a596` profile) and consume it through the `lodolite-gles` package
+    alias; add the `ldlt-gpu-protocol` crate (opcodes, fixed writer, parser)
+    and the `rust/gpu-device` skeleton.
   - **B28b host:** `gpu-device` validates/renders `CLEAR`, `RECT`,
     `ALPHA_RECT`, `SPRITE`, `PRESENT`; `arm-run` adds lazy syscall 400,
     bounds-checked guest buffers, errno mapping, counters.

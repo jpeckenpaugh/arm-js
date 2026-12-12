@@ -297,7 +297,7 @@ world-maker-check:
 	    fi
 	$(PYTHON) scripts/world-maker-oracle.py "$(WORLD_MAKER_REF)"
 
-# GPU appliance (B28): syscall 400 + vendored lodolite GLES device.
+# GPU appliance (B28): syscall 400 + published ldlt-gles device.
 # The protocol now lives in the standalone ldlt-gpu-protocol crate. Point this
 # at the sibling checkout (override GPU_PROTOCOL_DIR if it lives elsewhere).
 GPU_PROTOCOL_DIR ?= ../ldlt-gpu-protocol

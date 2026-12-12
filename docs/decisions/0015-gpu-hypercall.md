@@ -3,6 +3,9 @@
 **Status:** accepted (native scope implemented 2026-12-08; B28d browser
 renderer deferred-feasible)
 **Date:** 2026-12-08
+**Update (2026-12-11):** the renderer is now the published `ldlt-gles` 0.1.0
+crate, consumed through the `lodolite-gles` package alias; the vendored tree
+was removed. The decision below records the original vendoring rationale.
 **Related:** [`../sprints/2026-12-08-gpu-appliance-sow.md`](../sprints/2026-12-08-gpu-appliance-sow.md),
 B28, ADR 0014 (bare-metal UMPIRE), lodolite GLES profile `f64a596`.
 

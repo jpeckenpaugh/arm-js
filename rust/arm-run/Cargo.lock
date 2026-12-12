@@ -24,8 +24,8 @@ dependencies = [
 name = "gpu-device"
 version = "0.1.0"
 dependencies = [
+ "ldlt-gles",
  "ldlt-gpu-protocol",
- "lodolite-gles",
 ]
 
 [[package]]
@@ -51,9 +51,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ff1b4a7e45422153a24edc9db5ce57da6538158765b212761b72b19a4cdb442"
 
 [[package]]
-name = "ldlt-gpu-protocol"
+name = "ldlt-gles"
 version = "0.1.0"
 
 [[package]]
-name = "lodolite-gles"
+name = "ldlt-gpu-protocol"
 version = "0.1.0"

@@ -34,7 +34,7 @@ clocksource.
 | Byte-Y-Mice (1P) | published `ldlt-bym` 0.1.0, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests at port |
 | Lokarta: World Maker (1P) | seeded RPG port (`lokarta-world-maker` contract), generated scene/venue/foe tables, town/shop/inn/hall, forest encounters with target selection, spells/boost, inventory, loot, leveling/stat allocation, defeat recovery, snapshot/restore; 184 core tests (suite total) |
 | ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta: World Maker (nine games) |
-| GPU appliance (B28) | `syscall 400` hypercall serviced by `arm-run`; menu item 10 renders a 128×128 lodolite GLES frame, prints an ANSI preview and FNV hash. `make gpu-check` → `0x09bf7db223e17525`; `make gpu-check-negative` rejects a corrupt stream. Browser returns `ENOSYS` until B28d. |
+| GPU appliance (B28) | `syscall 400` hypercall serviced by `arm-run`; menu item 10 renders a 128×128 GLES frame with published `ldlt-gles` 0.1.0, prints an ANSI preview and FNV hash. `make gpu-check` → `0x09bf7db223e17525`; `make gpu-check-negative` rejects a corrupt stream. Browser returns `ENOSYS` until B28d. |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 | published `ldlt-umpire` 0.1.0; 44 core tests + 28/28 conformance; scenario fixtures remain under `vendor/umpire-livive-net/` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -202,8 +202,9 @@ sake; the placeholder remains documented rather than hidden.
   SMULL, ROR, MOVT, DSP halfword multiply, PKH, Number64 borrow).
 - UMPIRE JSONL/menu guest clients against the real `umpire-core`.
 - Root `Makefile` with `make check` / `make scenarios` / `make external`.
-- GPU appliance (B28): `syscall 400` hypercall, vendored `lodolite-gles`
-  device, host/guest reference-scene hash `0x09bf7db223e17525`, and
+- GPU appliance (B28): `syscall 400` hypercall, published `ldlt-gles` device
+  (consumed via the `lodolite-gles` package alias), host/guest reference-scene
+  hash `0x09bf7db223e17525`, and
   `make gpu-app` / `make gpu-check`. `arm-wasm` returns `ENOSYS` for the
   hypercall until B28d.
 
