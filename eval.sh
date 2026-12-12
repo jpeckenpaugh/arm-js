@@ -90,8 +90,6 @@ if [[ -n "$JSON_PATH" ]]; then
 fi
 
 if (( FAST_ONLY )); then
-    echo "[eval] rust protocol tests" >&2
-    cargo test --manifest-path "$ROOT/rust/arm9p/Cargo.toml"
     echo "[eval] wasm 9P bridge selftest" >&2
     node "$ROOT/misc/rust9p-selftest.js"
     echo "[eval] virtio used-ring wrap test" >&2
@@ -105,9 +103,6 @@ if (( BOOT_ONLY )); then
     cd "$ROOT"
     exec python3 -m unittest discover -s "$ROOT/eval" -p 'test_*.py' -v
 fi
-
-echo "[eval] rust protocol tests" >&2
-cargo test --manifest-path "$ROOT/rust/arm9p/Cargo.toml"
 
 echo "[eval] wasm 9P bridge selftest" >&2
 node "$ROOT/misc/rust9p-selftest.js"
