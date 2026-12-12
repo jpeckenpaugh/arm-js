@@ -54,6 +54,9 @@ const tokenEl = document.getElementById("spin-token");
 const modelsEl = document.getElementById("spin-models");
 const guestLogEl = document.getElementById("spin-guest-log");
 const armErrorEl = document.getElementById("spin-arm-error");
+const inputFormEl = document.getElementById("spin-input-form");
+const inputEl = document.getElementById("spin-input");
+const sendButtonEl = inputFormEl ? inputFormEl.querySelector('button[type="submit"]') : null;
 
 const canvas = document.getElementById("spin-canvas");
 const modelNameEl = document.getElementById("spin-model-name");
@@ -345,7 +348,6 @@ let armGeneration = 0;
 let armAssetsPromise = null;
 const inputQueue = [];
 const seenSpinTokens = [];
-let autoSelected = false;
 let navSent = false;
 let buttonsSignature = "";
 let guestLogText = "";
@@ -387,6 +389,11 @@ function pushInput(machine, line) {
   u8(machine.memory, machine.arm_in_ptr(), chunk.length).set(chunk);
   const pushed = machine.arm_in_push(chunk.length);
   if (pushed !== 0) throw new Error(`arm_in_push failed (${pushed})`);
+}
+
+function setInputEnabled(enabled) {
+  if (inputEl) inputEl.disabled = !enabled;
+  if (sendButtonEl) sendButtonEl.disabled = !enabled;
 }
 
 function updateModelButtons(menu) {
@@ -446,12 +453,10 @@ function handleActions(entries) {
   const menu = modelMenu(entries);
   if (menu.length === MODELS.length) {
     updateModelButtons(menu);
-    if (!autoSelected) {
-      autoSelected = true;
-      setStatus(statusEl, "3D Workloads menu · auto-selecting Gem (model 0)");
-      sendLine("1");
-    } else if (statusEl.textContent.startsWith("starting")) {
-      setStatus(statusEl, "3D Workloads menu · choose a model");
+    setInputEnabled(true);
+    setStatus(statusEl, "3D Workloads menu · type 1–4 (or Q) and press Enter");
+    if (!document.activeElement || document.activeElement === document.body) {
+      inputEl.focus();
     }
   }
 
@@ -471,6 +476,7 @@ function feedOutput(machine) {
   guestLogText = (guestLogText + text).slice(-4000);
   const clean = stripAnsi(guestLogText).trim();
   guestLogEl.textContent = clean.slice(-1800) || "(no guest output)";
+  guestLogEl.scrollTop = guestLogEl.scrollHeight;
 
   oscPending += text;
   const marker = "\x1b]777;";
@@ -557,6 +563,18 @@ async function runArm() {
 /* ── Wiring ────────────────────────────────────────────────────────────── */
 
 toggleEl.addEventListener("click", toggleRendering);
+
+if (inputFormEl) {
+  inputFormEl.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = inputEl.value.trim();
+    if (!value) return;
+    setStatus(statusEl, `sent ${JSON.stringify(value)} to the ARM guest`);
+    sendLine(value);
+    inputEl.value = "";
+    inputEl.focus();
+  });
+}
 
 window.addEventListener("pagehide", () => {
   armGeneration += 1;

@@ -106,3 +106,51 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.spin-input-row {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: #07110c;
+}
+
+.spin-input-row label {
+  display: block;
+  margin: 0 0 8px;
+  color: #a7c8b5;
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.spin-input-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.spin-input-controls input {
+  min-width: 0;
+  flex: 1;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #040a07;
+  color: var(--fg);
+  font: inherit;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+.spin-input-controls input:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.spin-input-controls input:disabled,
+.spin-input-controls button:disabled {
+  opacity: 0.5;
+}
+
+.spin-input-row .gpu-hint {
+  margin: 8px 0 0;
+}

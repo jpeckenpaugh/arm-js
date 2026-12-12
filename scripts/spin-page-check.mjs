@@ -228,17 +228,32 @@ try {
   await send("Page.navigate", { url: `${base}/spin.html` });
   await waitFor('document.readyState === "complete"', 15_000, "page load");
 
-  // The guest menu has four model buttons after auto-navigating to item 11.
+  // The guest menu has four model shortcuts after auto-navigating to item 11.
   await waitFor(
     'document.querySelectorAll("#spin-models button[data-model]").length === 4',
     45_000,
-    "four guest model buttons",
+    "four guest model shortcuts",
   );
-  // Auto-select Gem once, then wait for the full pinned Gem loop.
+  await waitFor(
+    'document.getElementById("spin-input") && !document.getElementById("spin-input").disabled',
+    10_000,
+    "ARM input enabled",
+  );
+
+  async function sendArmInput(value) {
+    await evaluate(`(() => {
+      const input = document.getElementById("spin-input");
+      input.value = ${JSON.stringify(value)};
+      input.form.requestSubmit();
+    })()`);
+  }
+
+  // Drive the ARM guest the primary way: type menu item 1 and press Enter.
+  await sendArmInput("1");
   await waitFor(
     'document.getElementById("spin-selection").textContent.includes("Gem (model 0)")',
     45_000,
-    "auto-selected Gem",
+    "Gem selected by ARM input",
   );
   await waitFor(
     `document.getElementById("spin-sequence").textContent === "${GEM_SEQUENCE}"`,
@@ -262,9 +277,9 @@ try {
     })),
   }))()`);
 
-  // Operator switches models. The click sends token 3 to the ARM guest; only the
-  // guest's `_spin:2` reply may drive the sidecar.
-  await evaluate('document.querySelector(\'button[data-model="2"]\').click()');
+  // Switch to Human by typing menu item 3. Only the guest's `_spin:2` reply
+  // may drive the sidecar.
+  await sendArmInput("3");
   await waitFor(
     'document.getElementById("spin-selection").textContent.includes("Human-in-the-Loop (model 2)")',
     45_000,
@@ -332,6 +347,10 @@ try {
   check(/^[0-9a-f]{64}$/.test(gem.frameHash), `Gem frame hash: ${gem.frameHash}`);
   check(/Gem/.test(gem.name), `Gem model label: ${gem.name}`);
   check(/3D Workloads/.test(gem.log), "guest log does not show the 3D Workloads menu");
+  check(
+    gem.log.includes("3D Workloads") && gem.log.includes("Choose"),
+    `guest log does not show an input prompt: ${gem.log.slice(-300)}`,
+  );
 
   check(human.selection.includes("Human-in-the-Loop (model 2)"), `Human selection: ${human.selection}`);
   check(human.token === "_spin:2", `Human host token: ${human.token}`);
@@ -360,10 +379,10 @@ try {
   });
   writeFileSync(outPath, Buffer.from(shot.data, "base64"));
 
-  // Exercise every remaining model button: each click sends an ordinary token
-  // to the ARM guest, and the guest must answer with its own `_spin:<index>`.
-  for (const index of [1, 3, 0]) {
-    await evaluate(`document.querySelector('button[data-model="${index}"]').click()`);
+  // Exercise the remaining models through the ARM input, then verify the
+  // optional shortcut buttons still send the same guest tokens.
+  for (const [value, index] of [["2", 1], ["4", 3]]) {
+    await sendArmInput(value);
     await waitFor(
       `document.body.dataset.spinTokens.includes("_spin:${index}")`,
       20_000,
@@ -375,6 +394,12 @@ try {
       `model ${index} activated`,
     );
   }
+  await evaluate('document.querySelector(\'button[data-model="0"]\').click()');
+  await waitFor(
+    'document.body.dataset.model === "0"',
+    20_000,
+    "model 0 activated by optional shortcut",
+  );
   const allTokens = await evaluate(
     '({ tokens: document.body.dataset.spinTokens || "", selection: document.getElementById("spin-selection").textContent })',
   );

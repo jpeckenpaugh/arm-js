@@ -48,11 +48,12 @@
           <p>
             The <strong>real ARM appliance</strong> boots on the Rust A32 core in
             wasm32, navigates to menu item <code>11) 3D Workloads</code>, and
-            publishes the four model buttons through its ordinary OSC action
-            manifest. The selected model is rendered by the
+            prints the four model choices. Type <code>1</code>–<code>4</code>
+            (or <code>Q</code>) into the ARM input and press Enter. The selected
+            model is rendered by the
             <strong>host GLES wasm sidecar, selected by the ARM app</strong> —
             not by the ARM guest. No model assets or framebuffers live in the
-            ARM ELF.
+            ARM ELF. The model cards below are optional shortcuts.
           </p>
         </section>
 
@@ -67,13 +68,34 @@
             </header>
 
             <p class="gpu-note">
-              The guest owns the choice. Its <code>1</code>–<code>4</code> tokens
-              are sent to the running appliance; the guest replies with a hidden
+              The guest owns the choice. Type <code>1</code>–<code>4</code> into
+              the ARM input; the guest replies with a hidden
               <code>_spin:&lt;index&gt;</code> host-control token that names the
-              workload for the sidecar.
+              workload for the sidecar. Clicking a card is an optional shortcut
+              that sends the same menu token.
             </p>
 
-            <div id="spin-models" class="spin-models" role="group" aria-label="3D workload models">
+            <form id="spin-input-form" class="spin-input-row" autocomplete="off">
+              <label for="spin-input">ARM guest input</label>
+              <div class="spin-input-controls">
+                <input
+                  id="spin-input"
+                  name="command"
+                  type="text"
+                  inputmode="text"
+                  spellcheck="false"
+                  placeholder="type 1–4 or Q"
+                  disabled
+                />
+                <button type="submit" class="gpu-button" disabled>Send</button>
+              </div>
+              <p class="gpu-hint">
+                Type the menu item and press Enter. This is fed to the running
+                ARM appliance, not interpreted locally.
+              </p>
+            </form>
+
+            <div id="spin-models" class="spin-models" role="group" aria-label="Optional 3D workload shortcuts">
               <p class="spin-models-wait">waiting for the guest menu…</p>
             </div>
 
@@ -185,6 +207,6 @@
       </main>
     </div>
 
-    <script type="module" src="./spin-demo.js?v=20261212a"></script>
+    <script type="module" src="./spin-demo.js?v=20261212b"></script>
   </body>
 </html>
