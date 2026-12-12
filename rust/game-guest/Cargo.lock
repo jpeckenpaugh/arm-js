@@ -3,23 +3,16 @@
 version = 4
 
 [[package]]
-name = "bym-core"
-version = "0.1.0"
-
-[[package]]
-name = "color-cube-core"
-version = "0.1.0"
-
-[[package]]
 name = "game-core"
 version = "0.1.0"
 dependencies = [
- "bym-core",
- "color-cube-core",
+ "ldlt-bym",
  "ldlt-checkers",
  "ldlt-chess",
+ "ldlt-color-cube",
  "ldlt-mines",
- "umpire-core",
+ "ldlt-theseus",
+ "ldlt-umpire",
 ]
 
 [[package]]
@@ -28,12 +21,18 @@ version = "0.1.0"
 dependencies = [
  "game-core",
  "gpu-protocol",
- "umpire-core",
+ "ldlt-umpire",
 ]
 
 [[package]]
 name = "gpu-protocol"
 version = "0.1.0"
+
+[[package]]
+name = "ldlt-bym"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39ab4dc0fb8dbc006539d4aff66e961701f01110510d5375b427d5214f13b9df"
 
 [[package]]
 name = "ldlt-checkers"
@@ -48,11 +47,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce1a682a0c67d0041aba62261f9560d8f234a27950572713652b6c8d370cc05e"
 
 [[package]]
+name = "ldlt-color-cube"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9ef3ec0088ac1038619d0fc2af6a4917dc42e040902aaf816ce0bc596be8d81"
+
+[[package]]
 name = "ldlt-mines"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c59d499c3bb77969d11efb121b49c63f387f3434369e6ee8fe1d123891fb38c1"
 
 [[package]]
-name = "umpire-core"
+name = "ldlt-theseus"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32246e97fc7200bbf2028d6c6cd40b0a8afe8fb27bf8f4c0ab891f617e519ef2"
+
+[[package]]
+name = "ldlt-umpire"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "516446550ae3a9512ebdd3f0fa26c87c8ed7ad1aabf9df8eb26901628e02312d"

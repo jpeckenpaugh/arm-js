@@ -26,17 +26,17 @@ clocksource.
 | Browser UMPIRE demo | real ARM ELF on the Rust CPU in wasm32 (`rust/arm-wasm`, `web/`), <https://arm-rs.livive.net/> |
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P (published `ldlt-checkers` 0.1.0); TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
-| Theseus (1P maze) | `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
+| Theseus (1P maze) | published `ldlt-theseus` 0.1.0, `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
 | Lokarta (1P RPG) | `textcore` vendored, 1 MiB bump allocator, sidecar ASCII art, numbered action menu/player view, dynamic action sets; 174 core tests |
 | Chess (1P/2P) | published `ldlt-chess` 0.1.0, piece-first move selection, AI step for 1P, promotion suffixes, 121 core tests at port |
 | Minesweeper (1P) | published `ldlt-mines` 0.1.0, cursor board, safe first reveal, flags, masked view; 134 core tests at port |
-| Colour Cube (1P) | vendored `color-cube-core`, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
-| Byte-Y-Mice (1P) | vendored `bym-core` submodule, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests at port |
+| Colour Cube (1P) | published `ldlt-color-cube` 0.1.0, 18 face turns, seeded 25-turn scramble, facelet view; 147 core tests |
+| Byte-Y-Mice (1P) | published `ldlt-bym` 0.1.0, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests at port |
 | Lokarta: World Maker (1P) | seeded RPG port (`lokarta-world-maker` contract), generated scene/venue/foe tables, town/shop/inn/hall, forest encounters with target selection, spells/boost, inventory, loot, leveling/stat allocation, defeat recovery, snapshot/restore; 184 core tests (suite total) |
 | ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta: World Maker (nine games) |
 | GPU appliance (B28) | `syscall 400` hypercall serviced by `arm-run`; menu item 10 renders a 128×128 lodolite GLES frame, prints an ANSI preview and FNV hash. `make gpu-check` → `0x09bf7db223e17525`; `make gpu-check-negative` rejects a corrupt stream. Browser returns `ENOSYS` until B28d. |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
-| UMPIRE RPS-0 (submodule) | implemented; 44 core tests + 28/28 conformance; see `vendor/umpire-livive-net/README.md` |
+| UMPIRE RPS-0 | published `ldlt-umpire` 0.1.0; 44 core tests + 28/28 conformance; scenario fixtures remain under `vendor/umpire-livive-net/` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
 | Automated eval | `./eval.sh` → 21 tests, 20 passed, 1 skipped; 46/46 guest checks |
 | Fast eval | `./eval.sh --fast` |

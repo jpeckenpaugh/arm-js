@@ -1479,7 +1479,7 @@ fn run_minesweeper() {
 }
 
 // ---------------------------------------------------------------------------
-// Colour Cube 1P (game-core / vendored color-cube)
+// Colour Cube 1P (game-core / published ldlt-color-cube)
 // ---------------------------------------------------------------------------
 
 fn print_colour_cube_intro() {
@@ -1596,7 +1596,7 @@ fn run_colour_cube() {
 }
 
 // ---------------------------------------------------------------------------
-// Byte-Y-Mice 1P maze chase (game-core / vendored bym-core)
+// Byte-Y-Mice 1P maze chase (game-core / published ldlt-bym)
 // ---------------------------------------------------------------------------
 
 fn print_byte_y_mice_intro() {

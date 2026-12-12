@@ -16,7 +16,7 @@ crate-type = ["staticlib"]
 [dependencies]
 game-core = { path = "../game-core" }
 gpu-protocol = { path = "../gpu-protocol" }
-umpire-core = { path = "../../vendor/umpire-livive-net/core" }
+umpire-core = { package = "ldlt-umpire", version = "0.1.0" }
 
 [profile.release]
 panic = "abort"

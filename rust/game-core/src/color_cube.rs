@@ -1,8 +1,8 @@
-//! Colour Cube — single-player 3×3×3 puzzle over the vendored
-//! [`color_cube_core`] engine.
+//! Colour Cube — single-player 3×3×3 puzzle over the published
+//! `ldlt-color-cube` engine.
 //!
-//! A thin, transport-neutral GAP/1 adapter. The vendored engine owns the cubie
-//! state, the 18 face turns, seeded scrambles, facelet projection, and solved
+//! A thin, transport-neutral GAP/1 adapter. The engine owns the cubie state,
+//! the 18 face turns, seeded scrambles, facelet projection, and solved
 //! detection. This adapter owns only the intent grammar, the canonical event
 //! lines, the text view, and the match hash. It never reimplements a rule.
 //!

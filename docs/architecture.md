@@ -178,8 +178,8 @@ bare-metal qemu-arm differential for the UMPIRE client
 
 ## Guest clients
 
-`rust/umpire-guest` is a `no_std` Rust staticlib (C ABI shim over
-`vendor/umpire-livive-net/core`) linked into two freestanding ARM adapters:
+`rust/umpire-guest` is a `no_std` Rust staticlib (C ABI shim over the published
+`ldlt-umpire` crate) linked into two freestanding ARM adapters:
 `misc/umpire-guest.c` (canonical JSONL) and `misc/umpire-play.c` (menu). The
 authority owns rules; the C clients only map keys/lines to intents and render
 events/state. `misc/build-umpire-guest.sh` builds both. Both run in the Linux
@@ -217,11 +217,11 @@ action selection: the first action set is legal origin squares, then
 destinations for the selected piece. The same adapter supports 1P vs the
 deterministic search at the host layer. Minesweeper is a masked 1P cursor board
 (published `ldlt-mines` 0.1.0), and Colour Cube is a seeded 1P 18-face-turn
-puzzle (`color-cube-core`). The appliance menu selects a game first, then a
-mode.
+puzzle (published `ldlt-color-cube` 0.1.0). The appliance menu selects a game
+first, then a mode.
 
-Byte-Y-Mice is a deterministic 15×19 tick-driven maze chase over the
-`vendor/bym-livive-net` `bym-core` crate: crumbs, cheese, shield/speed/boots,
+Byte-Y-Mice is a deterministic 15×19 tick-driven maze chase over the published
+`ldlt-bym` crate: crumbs, cheese, shield/speed/boots,
 and six creature behaviors with explicit friendly rules. Walls render as
 `+`/`-`/`|` runs and the mouse is drawn as a heading arrow. The adapter
 publishes direction/wait/jump actions plus a host-repeatable `step` action, a

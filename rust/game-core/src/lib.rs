@@ -15,18 +15,18 @@
 //! - [`game`] — the game seam.
 //! - [`referee`] — seats, lifecycle, log, hash, snapshot.
 //! - [`umpire`] — the first game: simultaneous two-player Rock/Paper/Scissors.
-//! - [`checkers`] — alternating two-player English Draughts over the vendored
-//!   [`checkers_sm`] rules engine.
-//! - [`chess`] — alternating two-player Chess over the vendored [`chess_sm`]
+//! - [`checkers`] — alternating two-player English Draughts over the published
+//!   `ldlt-checkers` rules engine.
+//! - [`chess`] — alternating two-player Chess over the published `ldlt-chess`
 //!   rules engine, with a piece-first action projection and a 1P AI step.
-//! - [`byte_y_mice`] — single-player Byte-Y-Mice maze-chase over the vendored
-//!   [`bym_core`] engine.
+//! - [`byte_y_mice`] — single-player Byte-Y-Mice maze-chase over the published
+//!   `ldlt-bym` engine.
 //! - [`minesweeper`] — single-player Minesweeper with a cursor UI over the
-//!   vendored [`mine_sm`] engine.
-//! - [`color_cube`] — single-player Colour Cube over the vendored
-//!   [`color_cube_core`] 3×3×3 engine.
-//! - [`theseus`] — single-player Theseus maze over the vendored [`theseus_sm`]
-//!   machine.
+//!   published `ldlt-mines` engine.
+//! - [`color_cube`] — single-player Colour Cube over the published
+//!   `ldlt-color-cube` 3×3×3 engine.
+//! - [`theseus`] — single-player Theseus maze over the published
+//!   `ldlt-theseus` machine.
 //! - [`textcore`] — single-player Lokarta: Crow's Curse over the vendored
 //!   [`textcore_sm`] state machine. This adapter is the one place the crate
 //!   relies on `alloc` (`String`/`Vec` from the vendored core).
@@ -61,7 +61,7 @@ pub mod textcore;
 pub mod textcore_art;
 pub mod textcore_sm;
 pub mod theseus;
-pub mod theseus_sm;
+pub use ldlt_theseus as theseus_sm;
 pub mod umpire;
 pub mod world_maker;
 

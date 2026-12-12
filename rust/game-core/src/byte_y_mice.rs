@@ -1,11 +1,10 @@
-//! Byte-Y-Mice — single-player maze-chase over the vendored [`bym_core`]
+//! Byte-Y-Mice — single-player maze-chase over the published `ldlt-bym`
 //! engine.
 //!
-//! A thin, transport-neutral GAP/1 adapter. The vendored engine owns the maze,
-//! ticks, movement, pickups, creature AI, friendly conditions, lives, and the
-//! win/loss rules. This adapter owns only the intent grammar, the canonical
-//! event lines, the text projection, and the match hash. It never reimplements
-//! a rule.
+//! A thin, transport-neutral GAP/1 adapter. The engine owns the maze, ticks,
+//! movement, pickups, creature AI, friendly conditions, lives, and the win/loss
+//! rules. This adapter owns only the intent grammar, the canonical event lines,
+//! the text projection, and the match hash. It never reimplements a rule.
 //!
 //! ## Board
 //!

@@ -12,6 +12,7 @@ path = "src/lib.rs"
 ldlt-mines = "0.1.0"
 ldlt-chess = "0.1.0"
 ldlt-checkers = "0.1.0"
-bym-core = { path = "../../vendor/bym-livive-net/core" }
-color-cube-core = { path = "../color-cube-core" }
-umpire-core = { path = "../../vendor/umpire-livive-net/core" }
+ldlt-theseus = "0.1.0"
+bym-core = { package = "ldlt-bym", version = "0.1.0" }
+color-cube-core = { package = "ldlt-color-cube", version = "0.1.0" }
+umpire-core = { package = "ldlt-umpire", version = "0.1.0" }

@@ -3,12 +3,14 @@
 version = 4
 
 [[package]]
-name = "umpire-core"
+name = "ldlt-umpire"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "516446550ae3a9512ebdd3f0fa26c87c8ed7ad1aabf9df8eb26901628e02312d"
 
 [[package]]
 name = "umpire-guest"
 version = "0.1.0"
 dependencies = [
- "umpire-core",
+ "ldlt-umpire",
 ]

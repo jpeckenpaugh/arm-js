@@ -1,7 +1,7 @@
 //! Theseus — Claude Shannon's maze-solving mouse, single player.
 //!
-//! A thin, transport-neutral GAP/1 adapter over the vendored pure rules engine
-//! in [`crate::theseus_sm`]. The adapter owns no rules: it parses the four
+//! A thin, transport-neutral GAP/1 adapter over the published `ldlt-theseus`
+//! pure rules engine in [`crate::theseus_sm`]. The adapter owns no rules: it parses the four
 //! direction intents, walks the machine with [`Theseus::apply`], and projects
 //! the resulting `StepResult` into canonical lines, a text view, and an action
 //! set.
