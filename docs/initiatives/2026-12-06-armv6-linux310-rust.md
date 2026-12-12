@@ -17,7 +17,8 @@ trace.
 
 ## Why this reduction
 
-The current arm-js experiment is ARMv7-A + Versatile Express + Linux 3.10.29.
+The current arm-js experiment is ARMv7-A + Versatile Express with Linux
+3.10.29 and 3.19.8; this proposal keeps the 3.10 era for the ARMv6 target.
 This initiative holds the **kernel version/era** and the **peripheral
 families** (PL011 UART, SP804 timer, GIC) nearly constant while changing the
 **CPU/ISA**, **MMU**, **board memory map**, and **boot protocol**. That isolates

@@ -1,6 +1,6 @@
 # Status
 
-As of **2026-12-07**, local work is based on upstream `5afce12` and is
+As of **2026-12-12**, local work is based on upstream `5afce12` and is
 committed on `main` (fork: `jpeckenpaugh/arm-rs-livive-net`). The 2026-12-06
 session resolved the long-standing `sleep`/timer blocker (KI-1): it was a
 userspace FPA coprocessor trap plus a missing `LDRT` writeback, not a frozen
@@ -24,7 +24,7 @@ clocksource.
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
 | UMPIRE guest clients | `umpire-guest-demo.py` (JSONL) and `umpire-play-demo.py` (menu) |
 | Browser UMPIRE demo | real ARM ELF on the Rust CPU in wasm32 (`rust/arm-wasm`, `web/`), <https://arm-rs.livive.net/> |
-| Browser Linux 3.19 demo | `make linux-wasm-serve`; wasm32 VExpress machine + `lterm`, BusyBox 1.38.0 shell, in-memory 9P at `/v9fs`; `make linux-wasm-check` |
+| Browser Linux 3.19 demo | `make linux-wasm-serve`; wasm32 VExpress machine + `lterm`, BusyBox 1.38.0 shell, optional packed host `share/` at `/v9fs` (`web/linux/v9fs.bin`, read-only `ArchiveFs`) with `DemoFs` fallback; `make linux-wasm-check` |
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P (published `ldlt-checkers` 0.1.0); TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
 | Theseus (1P maze) | published `ldlt-theseus` 0.1.0, `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
@@ -46,16 +46,19 @@ clocksource.
 | CPU corpus in the green gate | `make check` → 5/5 subset; CI/push → `make payload-gate` 15/15 vs `qemu-arm` |
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
-| Rust core | published `ldlt-arm-core` 0.1.0; `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
-| Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
+| Rust core | `ldlt-arm-core` 0.1.1 (the wasm console patches `crates-io` to the sibling checkout for the 3.19 ID/barrier fixes); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
+| Rust loader + boot | `make arm-run-check` validates the DTB and load ranges; `make rust-boot` and `make linux-3.19-check` boot real kernels to `~ #` |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
-| **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 kernel, musl-static BusyBox 1.38.0, gzip initramfs, `/v9fs` share, shell + marker (~46.5M steps) |
+| **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 kernel, musl-static BusyBox 1.38.0 (133 applets incl. `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`, `nc`), 64 MiB RAM, gzip initramfs, `/v9fs` share, shell + marker |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 
 Latest durable snapshots:
 
+- [`results/2026-12-12-linux-3.19-wasm.md`](results/2026-12-12-linux-3.19-wasm.md) — initial browser boot (superseded by `-toolbox` and `-wasm-share`)
+- [`results/2026-12-12-linux-3.19-wasm-share.md`](results/2026-12-12-linux-3.19-wasm-share.md) — browser console packs host `share/` into `/v9fs`
+- [`results/2026-12-12-linux-3.19-toolbox.md`](results/2026-12-12-linux-3.19-toolbox.md) — 64 MiB RAM + 133-applet console/network toolbox
 - [`results/2026-12-12-linux-3.19-boot.md`](results/2026-12-12-linux-3.19-boot.md) — Linux 3.19.8 boots to `~ #`
 - [`results/2026-12-08-world-maker.md`](results/2026-12-08-world-maker.md) — Lokarta: World Maker appliance port
 - [`results/2026-12-08-rust-linux-boot.md`](results/2026-12-08-rust-linux-boot.md) — Rust CPU boots Linux 3.10 to `~ #`
@@ -113,7 +116,8 @@ SOW: [`sprints/2026-12-06-sprint4-sow.md`](sprints/2026-12-06-sprint4-sow.md).
 - **Full payload lane promoted**: `make payload-gate` runs all 15 payloads and
   is required on push in CI; `make cpu-gate` stays the 5-payload local subset.
 - **`rust/arm-run` loader seam**: `make arm-run-check` validates the DTB magic
-  and the image/initrd load ranges; boot is deliberately refused until B17–B19.
+  and the image/initrd load ranges; `--boot` then runs 3.10 or 3.19 to the
+  guest shell.
 
 Record: [`results/2026-12-06-sprint4-5.md`](results/2026-12-06-sprint4-5.md).
 Sprint 5+ plan: [`sprints/2026-12-06-rust-boot-sow.md`](sprints/2026-12-06-rust-boot-sow.md).
@@ -181,11 +185,15 @@ sake; the placeholder remains documented rather than hidden.
 - Rust P2/P3: the 15-payload qemu corpus has not been run on the Rust
   appliance, normalized JS-vs-Rust trace parity has not been published, and
   performance numbers are not formalized. The JS core remains the oracle.
-- WFI/WFE idle halt + fast-forward so an interactive Rust boot does not burn
-  host instructions while the guest is idle.
-- Full Rust CPU/MMU/device port: the skeleton and bare-metal UMPIRE are
-  done (B16/B17a), Linux now boots (B17b–B19 P0) and the guest suite passes
-  over Rust 9P (P1); remaining work is B20 parity.
+- WFI/WFE idle halt + fast-forward so a native interactive Rust boot does not
+  burn host instructions while the guest is idle. The wasm console throttles
+  idle slices in JavaScript.
+- Virtio-net (the 3.19 BusyBox has network applets but no NIC) and virtio-rng.
+- Browser save/restore + writable host filesystem; the 3.19 console currently
+  ships a read-only packed `ArchiveFs`.
+- Rust CPU/MMU/device port: B16/B17a are done, Linux 3.10 and 3.19 boot on the
+  Rust CPU, and the guest suite passes over Rust 9P; remaining work is B20
+  parity.
 - Async `HostFs` (`Step::Call` / `resume`) or browser Worker + OPFS backend.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.

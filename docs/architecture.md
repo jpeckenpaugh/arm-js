@@ -2,11 +2,11 @@
 
 ## Goal
 
-Run the existing arm-js guest (Linux 3.10.29 + busybox) headlessly, expose a
-host directory over 9P, and port the JavaScript components to Rust behind
-differential gates. The 9P server is already Rust; the CPU/MMU/device port is
-in progress. `ldlt-arm-core` runs the freestanding UMPIRE client bare-metal,
-while the full Linux boot remains B17–B19.
+Run the arm-js guests headlessly, expose a host directory over 9P, and port
+the JavaScript components to Rust behind differential gates. The 9P server is
+Rust; `ldlt-arm-core` + `ldlt-arm-devs` boot Linux 3.10.29 and 3.19.8 on the
+Rust CPU, run the freestanding UMPIRE client bare-metal, and drive the wasm32
+game appliance and Linux console in the browser.
 
 ## Layers
 
@@ -37,8 +37,10 @@ while the full Linux boot remains B17–B19.
 
 In the browser path, `js/9p.js` (`Net9p` + `Protocol9P2000u` +
 `HTML5FileSystem`) still exists, but is bypassed when the headless harness
-attaches `Rust9p`. The browser path is currently broken because
-`window.webkitStorageInfo` was removed from Chrome.
+attaches `Rust9p`. The upstream JS browser path is broken because
+`window.webkitStorageInfo` was removed from Chrome. The Rust 3.19 browser
+console bypasses it: `/linux/` uses `ArchiveFs` over a packed `v9fs.bin`
+(read-only), with `DemoFs` as the fallback.
 
 ## Headless harness
 
@@ -96,19 +98,20 @@ Design choices:
 `ldlt-arm-core` is the first slice of the CPU port. It is `no_std`,
 `#![forbid(unsafe_code)]`, and pure: `Bus` for memory, `Host` for time, `Cpu`
 for architectural state, and `step()` returning `Trap` on unsupported input.
-It currently covers the A32 subset exercised by the UMPIRE client plus the B16
-micro-programs, and compares against the JS core per step.
+It covers the A32 subset exercised by the UMPIRE client, the B16
+micro-programs, CP15/MMU, exceptions, and the Linux boot paths, and compares
+against the JS core per step.
 
-`rust/arm-run` is the std harness. It has two modes:
+`rust/arm-run` is the std harness. It has three modes:
 
-- `--check` / default: load the real boot blobs (image, initrd, DTB) and
-  validate them; deliberately refuse to fake a Linux boot until B19.
+- `--check` / default: load the boot blobs (image, initrd, DTB) and validate
+  them without running Linux.
+- `--boot`: boot Linux 3.10.29 or 3.19.8 against `arm-devs` (PL011, GIC,
+  SP804, sysregs, virtio-9p). Use `--image/--dtb/--initramfs` for the 3.19
+  names; `--stop-at-shell` gates the prompt.
 - `--baremetal FILE [--input FILE]`: parse an ELF32 `PT_LOAD` image, zero BSS,
   set `SP`, and run it with a three-syscall shim (`read`/`write`/`exit_group`).
   This is how `share/umpire-play` runs on the Rust CPU (`make umpire-core`).
-
-The Linux boot target is `rust/arm-run` + `arm-devs` (PL011, GIC, SP804,
-sysregs) after B17/B18. See `docs/sprints/2026-12-06-rust-boot-sow.md`.
 
 ## Browser machine
 
@@ -119,6 +122,13 @@ stdin/stdout, and schedules bounded CPU slices; it contains no game rules. The
 site is deployed from `web/` to <https://arm-rs.livive.net/> by
 `.github/workflows/pages.yml`; `make web` rebuilds the module and assets, and
 `make web-check` runs the headless transcript.
+
+`rust/arm-linux-wasm` is the Linux sibling: the same A32 core plus the VExpress
+machine and `lterm`, compiled into one wasm32 module. It boots the 3.19.8 image
+with 64 MiB RAM, streams `ttyAMA0` into the terminal, and serves `/v9fs` from a
+packed `ArchiveFs` (`web/linux/v9fs.bin`) or the built-in `DemoFs`.
+`web/linux/` is the `/linux/` page; `make linux-wasm` stages it and
+`make linux-wasm-check` boots it headlessly.
 
 ## Virtio detail that matters
 
@@ -254,16 +264,17 @@ needs the owner's `../lokarta` checkout for its oracle.
 
 ## Boot / teardown flow
 
-The JS boot path below is current. The Rust boot path is `rust/arm-run` +
-`arm-devs` at B19; today `arm-run` loads and validates the same blobs and runs
-bare-metal ELF images, but refuses to fake a Linux boot.
+The JS boot path below and the Rust `arm-run --boot` path are both current.
+The Rust path boots the same layout for 3.10 and 3.19 and vectors SVC/abort
+traps back into the guest.
 
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at
    `0x100`, sets `r2 = 0x100`, and starts the loop.
 2. `/init` mounts procfs and `mount -t 9p -o trans=virtio armjs /v9fs`, then
    execs `sh`.
-3. PID 1 is the shell. `exit` kills init → kernel panic; the harness detects
-   the panic text and detaches.
+3. The harness intercepts a bare `exit`/`logout` host-side and detaches
+   cleanly; otherwise the guest would kill PID 1 (init is `sh`) and print a
+   kernel panic.
 
 ## Eval architecture
 

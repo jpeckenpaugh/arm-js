@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Headless gate for the wasm32 Linux boot: load the three blobs, drive the
-// machine until the BusyBox prompt, then run a couple of commands.
+// machine until the BusyBox prompt, then run a couple of commands.  If
+// DIR/v9fs.bin exists it is loaded as the read-only /v9fs share; otherwise
+// the built-in DemoFs (README + hello.txt) is used.
 //
 //   node scripts/linux-wasm-check.mjs [--dir build/linux-wasm]
 //
 // Exits 0 only if the guest reaches `~ #` and answers `busybox` and shell
 // arithmetic correctly.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,6 +86,20 @@ async function main() {
     if (rc !== 0) throw new Error(`${asset.label}: linux_load returned ${rc}`);
   }
 
+  let shareLoaded = false;
+  const sharePath = off("v9fs.bin");
+  if (existsSync(sharePath) && typeof w.linux_share_cap === "function") {
+    const bytes = readFileSync(sharePath);
+    if (bytes.length > w.linux_share_cap()) {
+      throw new Error(`v9fs.bin is ${bytes.length} bytes (cap ${w.linux_share_cap()})`);
+    }
+    mem().set(bytes, w.linux_share_ptr());
+    const rc = w.linux_share_load(bytes.length);
+    if (rc !== 0) throw new Error(`linux_share_load returned ${rc}`);
+    shareLoaded = true;
+    console.log(`v9fs: loaded ${bytes.length} bytes from ${sharePath}`);
+  }
+
   if (w.linux_boot() !== 0) throw new Error("linux_boot failed");
 
   const started = Date.now();
@@ -123,8 +139,15 @@ async function main() {
   const expectations = [
     { input: "busybox 2>&1 | head -n 1\r", want: /BusyBox v1\.38\.0/ },
     { input: "echo MATH=$((2+3*4))\r", want: /MATH=14/ },
-    { input: "ls /v9fs\r", want: /hello\.txt/ },
-    { input: "cat /v9fs/hello.txt\r", want: /Hello from the wasm32 host share!/ },
+    ...(shareLoaded
+      ? [
+          { input: "ls /v9fs\r", want: /mcroot/ },
+          { input: "ls /v9fs/mcroot/usr/bin/mc\r", want: /usr\/bin\/mc/ },
+        ]
+      : [
+          { input: "ls /v9fs\r", want: /hello\.txt/ },
+          { input: "cat /v9fs/hello.txt\r", want: /Hello from the wasm32 host share!/ },
+        ]),
     { input: "echo RUST_WASM_OK\r", want: /RUST_WASM_OK/ },
   ];
 

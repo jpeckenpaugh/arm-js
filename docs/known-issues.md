@@ -10,7 +10,8 @@ Status as of **2026-12-06**.
 ## KI-1 — `sleep` never expires / `MCR p1` on the sleep path — **resolved**
 
 **Severity:** high. Blocked timer/scheduler evals and any guest command using
-`sleep`.
+`sleep`. **Scope:** the stock 3.10.29 guest; the 3.19.8 initramfs is an EABI
+BusyBox 1.38.0 build and does not take this FPA path.
 
 **Root cause (two independent bugs)**
 
@@ -167,9 +168,12 @@ always byte-correct.
 
 ---
 
-## KI-4 — Browser 9P and save/restore are dead
+## KI-4 — Upstream browser 9P and save/restore are dead
 
-**Severity:** medium (browser feature parity).
+**Severity:** medium (browser feature parity). **Current workaround:** the
+Rust 3.19 console serves a read-only packed `web/linux/v9fs.bin` through
+`ArchiveFs`; the upstream JS appliance path and browser save/restore remain
+broken.
 
 **Cause**
 
@@ -188,9 +192,11 @@ also dead.
 
 ---
 
-## KI-5 — Guest `ash` has no arithmetic expansion
+## KI-5 — Stock 3.10 guest `ash` has no arithmetic expansion
 
-**Severity:** low (constraint, not a bug).
+**Severity:** low (constraint, not a bug). **Scope:** the stock 3.10.29
+BusyBox 1.20.2 image; the 3.19.8 BusyBox 1.38.0 guest supports
+`$((...))`.
 
 **Observed**
 

@@ -67,6 +67,14 @@ Lodolite terminal (`lterm`) into one module; the page only schedules
 `linux_run` slices, maps keys, and blits the framebuffer. The kernel is served
 gzipped (`Image-3.19.8.gz`) and decompressed with `DecompressionStream`.
 
+To make the browser `/v9fs` show the host `share/` directory, `make
+linux-wasm` packs it into `web/linux/v9fs.bin`. `linux.js` fetches that bundle
+and copies it into the module's `ArchiveFs` before boot. Without it, the page
+falls back to the built-in two-file `DemoFs` (`README`, `hello.txt`). The
+bundle is read-only and committed under `web/linux/` for the Pages deploy; set
+`LINUX_WASM_SHARE=DIR` to choose a different directory, or
+`LINUX_WASM_SHARE=/nonexistent` to skip it.
+
 Rebuild and check it with:
 
 ```sh
@@ -74,8 +82,9 @@ make linux-wasm
 make linux-wasm-check
 ```
 
-Artifacts are committed under `web/linux/` for the Pages deploy. The app bar's
-terminal icon links here from the root appliance.
+Artifacts are committed under `web/linux/` for the Pages deploy, including
+`v9fs.bin` when present. The app bar's terminal icon links here from the root
+appliance.
 
 ## Build
 

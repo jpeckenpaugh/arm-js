@@ -1,32 +1,41 @@
-# `arm-run --boot` — Linux 3.10 boot seam (B19)
+# `arm-run --boot` — Linux 3.10/3.19 boot
 
-Boots the stock image on the pure-Rust CPU/device stack:
+Boots Linux 3.10 or 3.19 on the pure-Rust CPU/device stack:
 
 ```sh
 cargo build --release --manifest-path rust/arm-run/Cargo.toml
 ./rust/arm-run/target/release/arm-run --boot \
-    [--root DIR] [--9p DIR] [--max-steps N] [--trace-pc [N]] [--realtime] \
-    [--trace-irq] [--stop-at-shell]
+    [--root DIR] [--image FILE] [--dtb FILE] [--initramfs FILE]
+    [--initramfs-base ADDR] [--9p DIR] [--max-steps N] [--trace-pc [N]]
+    [--realtime] [--trace-irq] [--stop-at-shell]
 ```
 
-`--root` defaults to the working directory; it must contain
+`--root` defaults to the working directory and supplies the default
 `Image-3.10.29`, `initramfs.cpio.lzo`, and `vexpress-armjs.dtb`.
+`--image/--dtb/--initramfs/--initramfs-base` override those paths and the
+initramfs address (e.g. `Image-3.19.8` + `vexpress-armjs-3.19.dtb` + the gzip
+initramfs).
 `--9p DIR` installs the Rust virtio-9p device with tag `armjs` (the guest
 init already mounts it at `/v9fs`). `--max-steps` defaults to 500,000,000
 (0 = unlimited). `--trace-pc` logs the PC every N instructions (default
 1,000,000). `--trace-irq` logs each delivered IRQ with its step count and PC.
 `--stop-at-shell` exits 0 at the first prompt instead of staying interactive.
-Guest stdin is the host stdin; guest UART0 output is written to stdout.
+The interactive make targets (`make rust-boot`, `make linux-3.19-boot`) pass
+`--max-steps 0` so a guest idle loop does not end the session. Guest stdin is
+the host stdin; guest UART0 output is written to stdout.
 
 ## What it does
 
-1. Loads the blobs into `arm_devs::Machine` (20 MiB RAM):
+1. Loads the blobs into `arm_devs::Machine` (64 MiB RAM):
 
    | blob | address |
    |---|---|
    | `vexpress-armjs.dtb` | `0x0000_0100` |
    | `Image-3.10.29` | `0x0000_8000` |
    | `initramfs.cpio.lzo` | `0x0080_0000` |
+
+   The 3.19 image uses the same addresses; its initramfs is gzip and its DTB
+   declares 64 MiB of RAM.
 
 2. Resets the core the way `js/vexpress.js` does: `r0=0`, `r1=2272`
    (vexpress machine id), `r2=0x0000_0100` (DTB), `pc=0x0000_8000`, SVC mode,
@@ -56,10 +65,11 @@ Guest stdin is the host stdin; guest UART0 output is written to stdout.
    - A summary with steps, PC, CPSR, trap counts, and the last UART line goes
      to stderr.
 
-## Current status (2026-12-08)
+## Current status (2026-12-12)
 
-The stock image boots on the pure-Rust core to the busybox prompt, mounts the
-Rust virtio-9p share, and passes the full guest suite:
+The stock 3.10 image boots on the pure-Rust core to the busybox prompt, mounts
+the Rust virtio-9p share, and passes the full guest suite. Linux 3.19.8 boots
+on the same path with 64 MiB RAM and BusyBox 1.38.0 (133 applets):
 
 ```text
 ~ #
@@ -74,6 +84,12 @@ arm-run: guest shell reached (continuing; Ctrl-] to detach)
 - deterministic: repeated runs are byte-identical
 - release boot to prompt is ~0.4 s on this machine
 - `make rust-eval` → **46/46** guest checks over `/v9fs`
+- `make linux-3.19-build` + `make linux-3.19-check` boot the 3.19.8 image to
+  `~ #`; `make linux-3.19-boot` is interactive with `./share` at `/v9fs`
+- a CP14 debug access is a zero-valued dummy unit; non-CP15 coprocessors are
+  vectored to the guest UND handler (NWFPE)
+- the 3.19 init runs `stty -echo` because the native terminal owns echo; the
+  wasm console re-enables guest echo once it sees `~ #`
 
 ## Notes for the next slice
 

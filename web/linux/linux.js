@@ -1,6 +1,6 @@
 // Linux 3.19.8 on the Rust A32 core, compiled to wasm32.
 //
-// The wasm module owns the whole machine (20 MiB RAM, PL011, SP804, GIC) and
+// The wasm module owns the whole machine (64 MiB RAM, PL011, SP804, GIC) and
 // the Lodolite terminal. This file only:
 //   1. copies the three boot blobs into the module's staging buffer,
 //   2. schedules bounded `linux_run` slices,
@@ -151,6 +151,25 @@ async function boot() {
     bytesView(assetPtr, bytes.length).set(bytes);
     const rc = wasm.linux_load(asset.kind, bytes.length);
     if (rc !== 0) throw new Error(`${asset.label}: linux_load returned ${rc}`);
+  }
+
+  // Optional: a packed copy of the host share/ directory.  The local
+  // `make linux-wasm` writes web/linux/v9fs.bin; a deployed build without it
+  // keeps the built-in DemoFs (README + hello.txt).
+  if (typeof wasm.linux_share_cap === "function") {
+    try {
+      setStatus("loading /v9fs…");
+      const bytes = await fetchBytes("./v9fs.bin", "v9fs");
+      const cap = wasm.linux_share_cap();
+      if (bytes.length > cap) {
+        throw new Error(`v9fs bundle is ${bytes.length} bytes (cap ${cap})`);
+      }
+      bytesView(wasm.linux_share_ptr(), bytes.length).set(bytes);
+      const loaded = wasm.linux_share_load(bytes.length);
+      if (loaded !== 0) throw new Error(`linux_share_load returned ${loaded}`);
+    } catch (err) {
+      console.info(`v9fs bundle not loaded: ${err.message}`);
+    }
   }
 
   const rc = wasm.linux_boot();

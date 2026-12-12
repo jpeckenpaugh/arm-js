@@ -13,10 +13,11 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a CPU differential corpus (static ARM payloads vs `qemu-arm`),
 - a deterministic guest-time mode and a free-running SP804 clock,
 - UMPIRE JSONL/menu guest clients,
-- a Rust CPU core (`ldlt-arm-core`) that runs UMPIRE bare-metal, with a JS
-  differential oracle and a Linux-boot plan (B17–B20),
+- a Rust CPU core (`ldlt-arm-core`) that runs UMPIRE bare-metal and boots
+  Linux 3.10 and 3.19, with a JS differential oracle,
 - a wasm32 browser machine (`rust/arm-wasm`) that runs the real ARM UMPIRE ELF
-  on the Rust CPU, published at <https://arm-rs.livive.net/>,
+  on the Rust CPU, plus `rust/arm-linux-wasm` (Linux 3.19 + `lterm` console),
+  published at <https://arm-rs.livive.net/>,
 - a two-player referee (`rust/game-core`, `rust/referee-cli`) with UMPIRE 2P
   and Checkers 2P over TCP or a shared folder, plus an ARM appliance menu
   (`rust/game-guest`) that selects a game then mode: UMPIRE, Checkers, Theseus,
@@ -27,7 +28,7 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 
 Base upstream: `5afce12`. Local work is committed on `main` and pushed to
 `origin` (`jpeckenpaugh/arm-rs-livive-net`). Work described here spans
-**2026-12-05** and **2026-12-06**.
+**2026-12-05** through **2026-12-12**.
 
 ## Read first
 
@@ -42,7 +43,8 @@ Base upstream: `5afce12`. Local work is committed on `main` and pushed to
 8. `docs/eval.md` — how the test suite works.
 9. `docs/reviews/2026-12-06-arm-js-review-synthesis.md` — third-party review
    that shaped the current gate-first order.
-10. `docs/sprints/2026-12-06-rust-boot-sow.md` — the B17–B20 parity plan.
+10. `docs/sprints/2026-12-06-rust-boot-sow.md` — the B17–B20 plan (the boot
+    milestones are done; parity remains).
 
 ## Quick commands
 
@@ -66,8 +68,10 @@ make arm-core-diff
 # Full 15-payload gate (required on push in CI)
 make payload-gate
 
-# Rust boot loader seam (refuses to fake a boot until B19)
+# Rust loader + Linux 3.10/3.19 boot gates
 make arm-run-check
+make linux-3.19-check
+make linux-wasm-check
 
 # Boot the stock Linux image on the Rust CPU (P0) and its scripted gate
 make rust-boot
@@ -146,8 +150,9 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
   `make eval`, or `make ci-local` for Docker-free checks.
 - The JS core is not "unchanged": intentional patches are enumerated in
   `docs/fork-delta.md` and guarded by `make fork-delta`.
-- The guest busybox `ash` has **no `$((...))` arithmetic**. Guest scripts must
-  use applets and `[ ]` numeric tests.
+- The stock 3.10 guest busybox `ash` has **no `$((...))` arithmetic**. Guest
+  scripts must use applets and `[ ]` numeric tests. The 3.19 guest uses
+  BusyBox 1.38.0, which has POSIX `$((...))` and 133 applets.
 - B05/`sleep` is resolved (FPA/NWFPE plus `LDRT` writeback). `sleep 1` returns
   and is in the guest eval. The SP804 now has a free-running clock and a
   deterministic mode; see `docs/known-issues.md` and
@@ -156,11 +161,12 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
   chain fix). The virtio used-ring index wraps modulo `QueueNum`; without it,
   multi-MiB `/v9fs` reads corrupt adjacent guest memory (KI-8, fixed).
   `misc/virtio-usedring-test.js` guards this.
-- `exit` in the guest panics PID 1 by design (init is `sh`); the harness
-  auto-detaches after detecting the panic. Detach manually with `Ctrl-]`.
-- The browser save/restore and 9P paths depend on the removed Chrome File
-  System API and do not work in modern browsers. Only the headless Node share
-  works today.
+- A bare `exit` is intercepted host-side and detaches cleanly; without that
+  it would kill PID 1 (init is `sh`). Detach manually with `Ctrl-]`.
+- Browser save/restore depends on the removed Chrome File System API and is
+  still dead. The Rust 3.19 browser console serves a read-only packed
+  `web/linux/v9fs.bin` through `ArchiveFs`; the headless Node share remains
+  the writable path.
 - `misc/simple-http-server.rb` has a pre-existing local change (port 8181).
   Do not revert it unless asked.
 - `js/virtio.js` intentionally contains the scatter/gather reply and used-ring
@@ -179,12 +185,14 @@ js/                      upstream emulator core (ES5 global scripts)
 misc/headless.js         Node harness; shims browser edges, attaches UART0
 misc/rust9p.js           Node HostFs + Rust9p adapter for Virtio9P
 misc/rust9p-selftest.js  synthetic 9P client over the wasm engine
+misc/linux-3.19/         3.19.8 kernel/BusyBox/DTB/initramfs build + README
 misc/umpire-guest.c      freestanding ARM JSONL client (canonical events)
 misc/umpire-play.c       freestanding ARM menu client
 misc/game-app.c          freestanding ARM game-appliance menu
 misc/build-game-app.sh   build the ARM game-appliance ELF
 misc/*-demo.py           guest client demos
 misc/*-check.py          deterministic / timer / KI-8 scenario drivers
+scripts/pack-v9fs.py         pack a host share into web/linux/v9fs.bin
 scripts/check_fork_delta.py  js/ patch -> covering-artifact inventory
 scripts/mutation_test.py     CPU mutation negative control
 scripts/armcore_diff.py      Rust core micro-programs vs the JS oracle
@@ -192,17 +200,19 @@ scripts/umpire_core_diff.py  bare-metal UMPIRE vs qemu-arm
 rust/arm9p-native/       std HostFs over a host directory (virtio-9p backing)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
 rust/arm-wasm/           wasm32 machine: ldlt-arm-core + ELF loader + syscall shim
+rust/arm-linux-wasm/     wasm32 Linux 3.19 machine + lterm + ArchiveFs
 rust/game-core/          no_std games + contract + two-player referee
 rust/referee-cli/        one authority, two clients (TCP / shared folder)
 rust/player-cli/         terminal client for the referee
 rust/game-guest/         no_std ARM appliance menu staticlib
 rust/arm-cli/            micro-program trace driver
-rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
+rust/arm-run/            ELF loader + bare-metal runner + Linux 3.10/3.19 --boot
 ../ldlt-gpu-device/      deterministic GLES device for syscall 400 (B28; standalone crate)
 scripts/gpu-check.py     scripted GPU appliance hash gate
 scripts/arm-gpu-frame-check.mjs  wasm GPU framebuffer + hash gate
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner
+web/linux/               /linux/ page: wasm console, 3.19 blobs, v9fs.bin
 eval/test_boot.py        unittest boot/eval suite
 eval/guest_eval.sh       guest-side checks (RESULT lines)
 eval/payloads/           static ARM corpus + Docker toolchain

@@ -1,5 +1,15 @@
 # HANDOFF — 2026-12-06
 
+> **Update (2026-12-12): Linux 3.19.8 and the browser console.**
+> `make linux-3.19-build` / `linux-3.19-check` boot Linux 3.19.8 to `~ #`
+> with 64 MiB RAM and a 133-applet musl BusyBox 1.38.0. `rust/arm-linux-wasm`
+> runs the same image on wasm32 with `lterm` on `ttyAMA0`; `/linux/` is live,
+> and `make linux-wasm` packs the host `share/` into `web/linux/v9fs.bin` for
+> a read-only `ArchiveFs` (with a two-file `DemoFs` fallback). The native 9P
+> paths are unchanged; browser save/restore (KI-4) is still the open lane.
+> See `docs/results/2026-12-12-linux-3.19-toolbox.md` and
+> `docs/results/2026-12-12-linux-3.19-wasm-share.md`.
+
 > **Update (2026-12-08, wrap-up): the Rust CPU boots Linux 3.10 and the
 > appliance now has nine games.** Linux 3.10 reaches `~ #` on
 > `arm-core` + `arm-devs` + `arm-run`; Rust virtio-9p mounts `/v9fs`; the full
@@ -42,11 +52,12 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 1. **Ground truth lives in the repo, not in the conversation.** Run the tests,
    read `docs/status.md`, `docs/backlog.md`, `docs/known-issues.md`, and
    `git log`. Research notes are probes, not claims.
-2. **B05/KI-1 is resolved; the next work is B17–B20 on the B16 skeleton.**
-   `arm-core` already runs UMPIRE bare-metal (`make umpire-core`); the Linux
-   boot is B19. Use `make check` (needs Docker), `make ci-local` (Docker-free),
-   `make scenarios`, and `make external`. Do not start a second emulator as a
-   detour.
+2. **B05/KI-1 is resolved, and Linux 3.10 and 3.19 both boot on the Rust
+   CPU** (`make rust-boot`, `make linux-3.19-boot`; the browser console is
+   `/linux/`). Remaining work is P2/P3 parity, WFI/WFE idle, virtio-rng, and
+   the browser save/restore lane — not another emulator. Use `make check`
+   (needs Docker), `make ci-local` (Docker-free), `make scenarios`, and
+   `make external`.
 3. **The ARMv6/3.10 initiative is a proposal, not a project.** The M0 oracle
    gate comes first; QEMU likely has no PB1176. Read
    `docs/initiatives/2026-12-06-armv6-linux310-rust.md` and
@@ -111,8 +122,11 @@ This is the “last day on the job” manual. The chat is disposable; this file 
   - Byte-Y-Mice 1P port: vendored `bym-core` (`vendor/bym-livive-net`), 15×19
     maze chase with crumb/cheese/shield/speed/boots power-ups and six creature
     behaviors; see `docs/results/2026-12-07-byte-y-mice-port.md`.
-- **Known blockers:** browser 9P/save-restore dead (Chrome FS API); guest ash
-  has no `$((...))` arithmetic; PB1176 has no virtio-9P; QEMU has no PB1176.
+- **Known blockers:** browser save/restore is dead (Chrome FS API); the Rust
+  3.19 browser console has a read-only `ArchiveFs` share but no host
+  filesystem backend. The stock 3.10 guest `ash` lacks `$((...))`; 3.19
+  BusyBox 1.38.0 has POSIX math and 133 applets. PB1176 has no virtio-9P;
+  QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a
   free-running clock and a deterministic mode.)
 - **Submodules:** pinned in `.gitmodules` and `.git/` gitlinks. A fresh clone
@@ -158,8 +172,8 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 2. Read `HANDOFF.md`, `docs/frontier/README.md`, `docs/status.md`,
    `docs/backlog.md`, `docs/known-issues.md`.
 3. Run `./eval.sh --fast`; run `./eval.sh` if changing behavior.
-4. If touching the emulator: B05 is resolved and B16/B17a are done; continue
-   B17 (full instruction coverage) then B18/B19/B20. The browser/OPFS lane
+4. If touching the emulator: both 3.10 and 3.19 boot; continue broader A32
+   coverage and P2/P3 parity, then WFI/WFE idle. The browser/OPFS lane
    (B13–B15) is separate and lower priority.
 5. If touching ARMv6: do **M0 only** — establish a reference PB1176/3.10 armel
    boot or explicitly re-scope. Do not write the Rust core before M0 passes.
@@ -201,12 +215,11 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 
 ## What is actually next
 
-1. **B17** — full A32 instruction coverage on `arm-core`, with the lockstep
-   JS differential and 1M randomized encodings. B17a already runs UMPIRE
-   bare-metal, which exercises the classes the Linux boot needs.
-2. **B18** — MMU/CP15/exceptions; then **B19** devices + first Rust boot to
-   `~ #`; **B20** parity + performance gate. Plan:
-   `docs/sprints/2026-12-06-rust-boot-sow.md`.
+1. **A32 coverage + P2/P3 parity** — broader instruction coverage and the
+   remaining qemu-arm/trace parity (B20).
+2. **Device/idle follow-ups** — virtio-rng, WFI/WFE idle fast-forward for
+   native interactive boots, and the browser save/restore lane. The boot and
+   device milestones (B18/B19) are done for both 3.10 and 3.19.
 3. **B24/B25** — host-seam hardening and rot-vector cleanup (review follow-up).
 4. **B13–B15** — async `HostFs` + OPFS browser lane (separate, lower priority).
 5. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,

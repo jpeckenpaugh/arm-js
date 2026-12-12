@@ -25,15 +25,21 @@ appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
 
 ## What it is
 
-- **Two machines, one image.** Based on upstream
+- **Two engines, two Linux images.** Based on upstream
   [`ozaki-r/arm-js`](https://github.com/ozaki-r/arm-js) at `5afce12`, the
   JavaScript ARMv7-A VExpress emulator runs beside a Rust `no_std` A32 core
   (`ldlt-arm-core`) with CP15/MMU and modelled PL011, GIC, SP804, virtio-9p,
   and sysreg devices from `ldlt-arm-devs`; every intentional JS patch is enumerated in
   [`docs/fork-delta.md`](docs/fork-delta.md) and guarded by `make fork-delta`.
 - **Linux boots on the Rust CPU.** Stock Linux 3.10.29 reaches `~ #` in about
-  0.4 s, virtio-9p mounts a host directory at `/v9fs`, and the full 46-check
-  guest suite passes on that boot.
+  0.4 s, and Linux 3.19.8 boots the same core with 64 MiB RAM and a
+  musl-static BusyBox 1.38.0 (133 applets: `vi`, `less`, `clear`, `top`,
+  `sed`, `awk`, `wget`, `nc`, …). Both mount a host directory over virtio-9p
+  at `/v9fs`; the full 46-check guest suite runs on the 3.10 boot.
+- **Linux in the browser.** `/linux/` boots the 3.19.8 kernel on the same A32
+  core compiled to wasm32, attaches the `lterm` VT100 console to `ttyAMA0`,
+  and exposes a read-only `ArchiveFs` at `/v9fs` (packed from `share/`, with a
+  two-file `DemoFs` fallback).
 - **Nine-game appliance.** A freestanding ARM menu serves UMPIRE, Checkers,
   Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta:
   World Maker, with 1P autopilot and 2P TCP or shared-folder referees.
@@ -52,6 +58,8 @@ make ci-local         # fork-delta + fast eval (no Docker)
 make fast             # ./eval.sh --fast (Docker-free)
 make check            # fast + boot + 5-payload CPU gate (needs Docker)
 make rust-boot        # boot Linux 3.10 interactively on the Rust CPU
+make linux-3.19-build # build Linux 3.19.8 + BusyBox 1.38.0 (Docker)
+make linux-3.19-check # scripted 3.19.8 boot on the Rust CPU
 node misc/headless.js # boot the stock image headlessly on the JS core
 ```
 
@@ -60,14 +68,19 @@ Browser machine and headless checks:
 ```sh
 make web              # build the wasm32 machine and site assets
 make web-check        # run the wasm machine and appliance transcript checks
+make linux-wasm       # build the 3.19 browser console into web/linux/
+make linux-wasm-check # headless browser-console boot gate
 make gpu-frame-check  # 128×128 ARM guest framebuffer hash (B28d)
 node scripts/gpu-demo-browser-check.mjs  # headless Chrome: both /gpu.html canvases
 ```
 
-The live site has two pages: the terminal appliance at `/` and the
-[GPU framebuffer demo](web/gpu.html) at `/gpu.html`. The demo places the real
-ARM guest's 128×128 syscall-400 frame next to the separately published
-Human-in-the-Loop 320×320 host GLES sidecar, with both hashes visible.
+The live site has four pages: the terminal appliance at `/`, the
+[GPU framebuffer demo](web/gpu.html) at `/gpu.html`, the
+[3D workloads](web/spin.html) selector at `/spin.html`, and the
+[Linux 3.19 console](web/linux/index.html) at `/linux/`. The GPU demo places
+the real ARM guest's 128×128 syscall-400 frame next to the separately
+published Human-in-the-Loop 320×320 host GLES sidecar, with both hashes
+visible. The Linux page boots the 3.19.8 kernel with `lterm` on `ttyAMA0`.
 
 ## Documentation
 

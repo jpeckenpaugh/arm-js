@@ -38,6 +38,7 @@ GPU_HASH ?= 0x09bf7db223e17525
         timer-probe ki8 scenarios external clean-logs arm-core-diff \
         arm-run-check arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
         linux-3.19-build linux-3.19-share linux-3.19-boot linux-3.19-check \
+        linux-wasm linux-wasm-check linux-wasm-serve \
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
@@ -65,6 +66,9 @@ help:
 	  '  make linux-3.19-build  build Linux 3.19.8 in the pinned Docker builder' \
 	  '  make linux-3.19-boot   boot 3.19.8 with $(LINUX_319_SHARE) at /v9fs (unlimited)' \
 	  '  make linux-3.19-check  scripted 3.19.8 boot to the guest shell' \
+	  '  make linux-wasm       build the 3.19 browser console into web/linux/' \
+	  '  make linux-wasm-check headless browser-console boot gate (needs linux-3.19-build)' \
+	  '  make linux-wasm-serve serve web/ at http://localhost:8080/linux/' \
 	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
 	  '  make run9p           boot with $(SHARE) exported as /v9fs' \
@@ -222,6 +226,9 @@ linux-3.19-check: linux-3.19-share
 # Lodolite terminal linked straight into the module's PL011. Artifacts are
 # staged in web/linux/ so the local server and the Pages deploy are identical.
 LINUX_WASM_WEB ?= web/linux
+# Optional host share packed into web/linux/v9fs.bin for the browser.  Set
+# LINUX_WASM_SHARE=empty to skip and keep the built-in DemoFs.
+LINUX_WASM_SHARE ?= $(SHARE)
 LINUX_WASM_ARTIFACT := rust/arm-linux-wasm/target/wasm32-unknown-unknown/release/arm_linux_wasm.wasm
 
 linux-wasm:
@@ -231,6 +238,12 @@ linux-wasm:
 	cp $(LINUX_WASM_ARTIFACT) $(LINUX_WASM_WEB)/linux-machine.wasm
 	gzip -9 -n -c $(LINUX_319_IMAGE) > $(LINUX_WASM_WEB)/Image-3.19.8.gz
 	cp $(LINUX_319_DTB) $(LINUX_319_INITRAMFS) $(LINUX_WASM_WEB)/
+	@if [ -d "$(LINUX_WASM_SHARE)" ]; then \
+	    python3 scripts/pack-v9fs.py --dir "$(LINUX_WASM_SHARE)" \
+	        --out "$(LINUX_WASM_WEB)/v9fs.bin"; \
+	else \
+	    rm -f "$(LINUX_WASM_WEB)/v9fs.bin"; \
+	fi
 
 linux-wasm-check: linux-wasm
 	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB)

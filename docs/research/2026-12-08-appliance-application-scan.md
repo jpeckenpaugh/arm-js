@@ -24,7 +24,8 @@ files should target Lane B first.
 
 - text in / text out, 1–100 columns, no framebuffer;
 - deterministic transitions, seeded RNG, no wall-clock dependency;
-- small state and memory (Lane A: ~1 MiB allocator; Lane B: 20 MiB guest);
+- small state and memory (Lane A: ~1 MiB allocator; Lane B: 20 MiB guest at
+  scan time — the 3.19 guest is now 64 MiB);
 - `no_std` Rust, or a static/freestanding ARM binary;
 - turn-based or batch/CLI; data-driven content;
 - disk reads for content packs, model weights, images, logs, and saves.
@@ -162,7 +163,7 @@ mapping + a scripted transcript) before committing to the full port.
 
 - Does it have a text UI or can it print a text result?
 - Is it deterministic (or can the RNG/time be seeded/injected)?
-- Can it fit in 1 MiB (Lane A) or 20 MiB (Lane B)?
+- Can it fit in 1 MiB (Lane A) or 20 MiB (Lane B at scan time; 3.19 is 64 MiB)?
 - Are the rules/engine already `no_std` Rust, or is a rewrite bounded?
 - Can the data be embedded or read from `/v9fs`?
 - Does it add a *new capability* to the menu (AI, vision, browser, disk tool)

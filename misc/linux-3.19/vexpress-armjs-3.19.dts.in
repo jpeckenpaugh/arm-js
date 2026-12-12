@@ -41,7 +41,7 @@
 
 	memory@0 {
 		device_type = "memory";
-		reg = <0x00000000 0x01400000>; /* 20 MB */
+		reg = <0x00000000 0x04000000>; /* 64 MB */
 	};
 
 	gic: interrupt-controller@1e001000 {

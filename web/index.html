@@ -247,8 +247,10 @@
           The <a href="./linux/">Linux 3.19 console</a> boots a real 3.19.8
           kernel and a BusyBox 1.38.0 shell on the same Rust A32 core compiled
           to wasm32. The Lodolite terminal is attached to
-          <code>ttyAMA0</code>, and an in-memory 9P share is mounted at
-          <code>/v9fs</code>.
+          <code>ttyAMA0</code>. A 9P share is mounted at <code>/v9fs</code>:
+          <code>make linux-wasm</code> packs the host <code>share/</code> into
+          <code>web/linux/v9fs.bin</code>, with a small built-in demo share as
+          the fallback.
         </p>
       </div>
 

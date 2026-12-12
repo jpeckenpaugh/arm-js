@@ -74,8 +74,8 @@ pub const INITRAMFS_BASE: u32 = 0x0080_0000;
 const MACHINE_ID: u32 = 2272;
 const DTB_MAGIC: u32 = 0xd00d_feed;
 
-/// Guest RAM: the JS harness boots with 20 MiB.
-const RAM_SIZE: usize = 20 * 1024 * 1024;
+/// Guest RAM: the 3.19 DTB advertises 64 MiB (the stock 3.10 DTB uses 20 MiB).
+const RAM_SIZE: usize = 64 * 1024 * 1024;
 
 /// The JS deterministic-time model: 1000 ns per retired instruction.
 const NS_PER_INSTRUCTION: u64 = 1000;

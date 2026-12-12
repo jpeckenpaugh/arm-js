@@ -29,28 +29,36 @@
 extern crate alloc;
 
 use core::alloc::{GlobalAlloc, Layout};
-use core::ptr::addr_of_mut;
+use core::ptr::{addr_of, addr_of_mut};
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use arm_core::cpu::{Exception, SVC_MODE};
 use arm_core::{Cpu, Trap};
 use arm_devs::Machine;
+use arm9p::HostFs;
 use lterm::Terminal;
 
+mod archive_fs;
 mod demo_fs;
 
+use archive_fs::ArchiveFs;
 use demo_fs::DemoFs;
 
 const ABI_VERSION: u32 = 1;
 
-/// Guest RAM: the JS harness and `arm-run` both boot with 20 MiB.
-const RAM_SIZE: usize = 20 * 1024 * 1024;
-/// Backing arena for the machine's RAM vector and device queues.
-const ARENA_SIZE: usize = 28 * 1024 * 1024;
+/// Guest RAM: matches the 64 MiB DTB and `arm-run`.
+const RAM_SIZE: usize = 64 * 1024 * 1024;
+/// Backing arena for the machine's 64 MiB RAM vector, device queues, and the
+/// read-only demo 9P share.
+const ARENA_SIZE: usize = 80 * 1024 * 1024;
 /// One boot blob at a time (the 3.19 Image is ~6.3 MiB).
 const ASSET_CAP: usize = 8 * 1024 * 1024;
 /// Shared staging for keyboard input and screen text.
 const SCRATCH_CAP: usize = 64 * 1024;
+/// Maximum `v9fs.bin` archive size.  The packed share is fetched by JS and
+/// copied into `SHARE` before boot; raise both this and the packer limit if
+/// the host share grows past it.
+const SHARE_CAP: usize = 48 * 1024 * 1024;
 
 const COLS: usize = 80;
 const ROWS: usize = 24;
@@ -120,6 +128,8 @@ unsafe impl GlobalAlloc for BumpAllocator {
 static GLOBAL_ALLOCATOR: BumpAllocator = BumpAllocator;
 
 static mut ASSET: [u8; ASSET_CAP] = [0; ASSET_CAP];
+static mut SHARE: [u8; SHARE_CAP] = [0; SHARE_CAP];
+static SHARE_LEN: AtomicUsize = AtomicUsize::new(0);
 static mut SCRATCH: [u8; SCRATCH_CAP] = [0; SCRATCH_CAP];
 static mut FB: [u32; FB_W * FB_H] = [0; FB_W * FB_H];
 static mut TERM: Term = Terminal::new();
@@ -153,20 +163,38 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 // Static accessors.
 // ---------------------------------------------------------------------------
 
+fn host_fs() -> alloc::boxed::Box<dyn HostFs> {
+    let len = SHARE_LEN.load(Ordering::Relaxed);
+    if len > 0 {
+        let data = unsafe { core::slice::from_raw_parts(addr_of!(SHARE) as *const u8, len) };
+        match ArchiveFs::parse(data) {
+            Ok(fs) => return alloc::boxed::Box::new(fs),
+            Err(()) => {}
+        }
+    }
+    alloc::boxed::Box::new(DemoFs::new())
+}
+
 #[inline]
 fn machine() -> &'static mut Machine {
     unsafe {
         let slot = &mut *addr_of_mut!(MACHINE);
         if slot.is_none() {
-            *slot = Some(Machine::with_9p(
-                RAM_SIZE,
-                alloc::boxed::Box::new(DemoFs::new()),
-                b"armjs",
-            ));
+            *slot = Some(Machine::with_9p(RAM_SIZE, host_fs(), b"armjs"));
         }
         match slot.as_mut() {
             Some(machine) => machine,
             None => loop {},
+        }
+    }
+}
+
+fn install_share() {
+    unsafe {
+        let slot = &mut *addr_of_mut!(MACHINE);
+        match slot.as_mut() {
+            Some(machine) => machine.install_9p(host_fs(), b"armjs"),
+            None => *slot = Some(Machine::with_9p(RAM_SIZE, host_fs(), b"armjs")),
         }
     }
 }
@@ -203,6 +231,29 @@ pub extern "C" fn linux_asset_ptr() -> *mut u8 {
 #[no_mangle]
 pub extern "C" fn linux_asset_cap() -> u32 {
     ASSET_CAP as u32
+}
+
+#[no_mangle]
+pub extern "C" fn linux_share_ptr() -> *mut u8 {
+    addr_of_mut!(SHARE) as *mut u8
+}
+
+#[no_mangle]
+pub extern "C" fn linux_share_cap() -> u32 {
+    SHARE_CAP as u32
+}
+
+/// Record the number of bytes JS copied into `linux_share_ptr()`.  Must be
+/// called before `linux_boot`; a zero length falls back to `DemoFs`.
+#[no_mangle]
+pub extern "C" fn linux_share_load(len: u32) -> i32 {
+    let len = len as usize;
+    if len > SHARE_CAP {
+        return -1;
+    }
+    SHARE_LEN.store(len, Ordering::Relaxed);
+    install_share();
+    0
 }
 
 /// Copy `len` bytes from the staging buffer into guest RAM at the address the

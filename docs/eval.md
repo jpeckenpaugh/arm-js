@@ -133,11 +133,15 @@ Logs are `eval/last_timer_probe.log` and `eval/last_ki8.log` (gitignored).
    `RESULT <name> PASS` or `RESULT <name> FAIL`.
 2. Add `<name>` to `EXPECTED` in `eval/test_boot.py`.
 
-Constraints of this image:
+Constraints of the **stock 3.10** image:
 
 - No `$((...))` arithmetic in the guest shell.
 - `sleep` works; keep timing tests bounded.
 - 34 busybox applets only; no `grep`, `sed`, `awk`, `dd`, `md5sum`, `seq`.
+
+The **3.19.8** guest uses BusyBox 1.38.0 with 133 applets (including `sed`,
+`awk`, `find`, `tar`, `vi`, `less`) and POSIX `$((...))`; keep checks portable
+if they must run on both images.
 - Large `/v9fs` reads/`tail` work (KI-8 fixed), but keep the expensive seek
   scenario out of the default suite. Use the fast used-ring test for the
   ring-wrap regression.

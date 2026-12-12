@@ -43,11 +43,19 @@ build/linux-3.19/build-info.txt
 The same image boots in the browser: `rust/arm-linux-wasm` compiles the
 `ldlt-arm-core` CPU, the `ldlt-arm-devs` VExpress machine, and `lterm` (the
 Lodolite terminal) into one wasm32 module. The guest's PL011 is wired straight
-into the terminal parser, and a small in-memory 9P share backs `/v9fs`.
+into the terminal parser, and a 9P share backs `/v9fs`.
+
+`make linux-wasm` packs the host `./share` directory into
+`web/linux/v9fs.bin`; `linux.js` copies it into the module's read-only
+`ArchiveFs` before boot. The bundle is committed for the Pages deploy, so
+the browser sees the same files as the native boot. Without a bundle (or when
+`LINUX_WASM_SHARE=/nonexistent` skips it), the page falls back to the built-in
+`DemoFs` (`README`, `hello.txt`). Use `LINUX_WASM_SHARE=DIR` to pack a
+different directory.
 
 ```sh
-make linux-wasm          # build the module + refresh web/linux/ artifacts
-make linux-wasm-check    # headless Node gate (prompt, busybox, $((...)), /v9fs)
+make linux-wasm          # build the module + refresh web/linux/ artifacts + v9fs.bin
+make linux-wasm-check    # headless Node gate (loads v9fs.bin when present)
 make linux-wasm-serve    # http://localhost:8080/linux/ (LINUX_WASM_PORT overrides)
 ```
 
@@ -67,11 +75,12 @@ release), replacing the stock 1.20.2 binary from 2012. It is:
 - built with the musl `arm-linux-musleabi` cross toolchain (GCC 11.2.1),
 - static, EABI soft-float, large-file support, non-PIE,
 - compiled with BusyBox's size-optimized `-Oz` path and stripped,
-- restricted to the initramfs applet set (`busybox`, `grep`, `stty`, core shell tools),
-  with a usable ash: job control, aliases, tab completion, history, and
-  POSIX `$((...))` math.
+- built with the console/network toolbox (133 applets: `vi`, `less`, `clear`,
+  `top`, `sed`, `awk`, `find`, `tar`, `wget`, `nc`, …), with a usable ash:
+  job control, aliases, tab completion, history, and POSIX `$((...))` math.
 
-The resulting binary is about 269 KiB. The stock `/init`, device nodes, and
+The resulting binary is **636,264 bytes (~621 KiB)**; the gzip initramfs is
+**359,282 bytes**. The stock `/init`, device nodes, and
 directory layout are preserved. `make install` recreates the applet links, and
 `/bin/setsid` is added because the stock `/init` calls it by that path.
 
@@ -172,6 +181,18 @@ These are in the local `ldlt-arm-core` checkout and are picked up through the
 ```
 
 The stock 3.10 boot still uses the canonical names under `--root`.
+
+## Console toolbox and RAM
+
+The initramfs BusyBox is built with a console/editing toolbox (`vi`, `less`,
+`clear`, `reset`, `top`, `sed`, `awk`, `find`, `tar`, …) plus the network
+client utilities (`wget`, `nc`, `ping`, `telnet`, `ip`, `ifconfig`, …), even
+though the machine has no NIC yet. The applet set lives in
+`busybox-1.38.0.config`; edit it and rerun `make linux-3.19-build`.
+
+Guest RAM is **64 MiB**: `memory@0` in the DTB, `RAM_SIZE` in
+`rust/arm-run/src/boot.rs`, and `RAM_SIZE`/`ARENA_SIZE` in
+`rust/arm-linux-wasm/src/lib.rs` must agree.
 
 ## Notes
 
