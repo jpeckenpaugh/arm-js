@@ -3,3 +3,6 @@
 
 # Linux kernel build outputs
 /build/
+
+# Per-crate cargo target directories
+rust/*/target/

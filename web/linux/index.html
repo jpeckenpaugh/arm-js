@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Linux 3.19.8 on arm-rs (wasm32)</title>
+    <meta
+      name="description"
+      content="Linux 3.19.8 booting on the Rust A32 core compiled to wasm32, with a Lodolite terminal attached to ttyAMA0."
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05070a;
+        --panel: #0b1016;
+        --line: #1a2530;
+        --text: #c7d3df;
+        --dim: #6f8195;
+        --accent: #63d6a4;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        min-height: 100%;
+        background: radial-gradient(120% 90% at 50% 0%, #0c141c 0%, var(--bg) 60%);
+        color: var(--text);
+        font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 18px;
+      }
+      header {
+        width: min(100%, 1040px);
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      h1 span { color: var(--accent); }
+      header .meta { color: var(--dim); font-size: 12px; }
+      header .spacer { flex: 1; }
+      button {
+        font: inherit;
+        font-size: 12px;
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 10px;
+        cursor: pointer;
+      }
+      button:hover { border-color: #2b3b4b; }
+      #stage {
+        position: relative;
+        width: min(100%, 1040px);
+        background: #000;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 20px 70px rgb(0 0 0 / 55%);
+      }
+      #screen {
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+        outline: none;
+        cursor: text;
+      }
+      #hint {
+        position: absolute;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgb(10 16 22 / 88%);
+        border: 1px solid var(--line);
+        color: var(--dim);
+        font-size: 12px;
+        pointer-events: none;
+        transition: opacity 220ms ease;
+      }
+      #hint.hidden { opacity: 0; }
+      footer {
+        width: min(100%, 1040px);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      #status.ready { color: var(--accent); }
+      #fault { color: #f0686e; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Linux <span>3.19.8</span> on arm-rs · wasm32</h1>
+      <span class="meta">vexpress · ttyAMA0 · BusyBox 1.38.0</span>
+      <span class="spacer"></span>
+      <button id="reload" type="button">Reboot</button>
+    </header>
+
+    <div id="stage">
+      <canvas id="screen" tabindex="0" aria-label="Linux serial console"></canvas>
+      <div id="hint">click the terminal, then type</div>
+    </div>
+
+    <footer>
+      <span id="status" role="status">loading machine…</span>
+      <span id="fault"></span>
+      <span id="perf"></span>
+    </footer>
+
+    <script type="module" src="./linux.js"></script>
+  </body>
+</html>

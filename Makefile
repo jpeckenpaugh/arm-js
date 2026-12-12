@@ -218,6 +218,26 @@ linux-3.19-check: linux-3.19-share
 	    --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
 	    --initramfs $(LINUX_319_INITRAMFS) $(LINUX_319_9P_ARGS)
 
+# Browser demo: the same 3.19 image booted by the wasm32 machine, with the
+# Lodolite terminal linked straight into the module's PL011. Assets and the
+# page are staged under build/linux-wasm/ so the repo stays clean.
+LINUX_WASM_DIR ?= build/linux-wasm
+LINUX_WASM_ARTIFACT := rust/arm-linux-wasm/target/wasm32-unknown-unknown/release/arm_linux_wasm.wasm
+
+linux-wasm:
+	cargo build --manifest-path rust/arm-linux-wasm/Cargo.toml \
+	    --release --target wasm32-unknown-unknown
+	@mkdir -p $(LINUX_WASM_DIR)
+	cp $(LINUX_WASM_ARTIFACT) $(LINUX_WASM_DIR)/linux-machine.wasm
+	cp web/linux/index.html web/linux/linux.js $(LINUX_WASM_DIR)/
+	cp $(LINUX_319_IMAGE) $(LINUX_319_DTB) $(LINUX_319_INITRAMFS) $(LINUX_WASM_DIR)/
+
+linux-wasm-check: linux-wasm
+	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_DIR)
+
+linux-wasm-serve: linux-wasm
+	python3 -m http.server $${LINUX_WASM_PORT:-8080} --directory $(LINUX_WASM_DIR)
+
 # P1 gate: boot with a temporary host share, then read and write /v9fs.
 rust-9p-check:
 	$(PYTHON) scripts/rust_9p_check.py --timeout $${RUST_BOOT_TIMEOUT:-240}

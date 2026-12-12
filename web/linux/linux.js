@@ -1,0 +1,330 @@
+// Linux 3.19.8 on the Rust A32 core, compiled to wasm32.
+//
+// The wasm module owns the whole machine (20 MiB RAM, PL011, SP804, GIC) and
+// the Lodolite terminal. This file only:
+//   1. copies the three boot blobs into the module's staging buffer,
+//   2. schedules bounded `linux_run` slices,
+//   3. maps browser keys to bytes and blits the framebuffer.
+
+const ASSETS = [
+  { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "DTB" },
+  { file: "Image-3.19.8", kind: 1, label: "kernel" },
+  { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
+];
+
+const STATUS_BUDGET = 0;
+const STATUS_FAULT = 3;
+
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+const statusEl = document.getElementById("status");
+const faultEl = document.getElementById("fault");
+const perfEl = document.getElementById("perf");
+const hintEl = document.getElementById("hint");
+const reloadButton = document.getElementById("reload");
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: false });
+
+let wasm = null;
+let mem = null;
+let fbW = 0;
+let fbH = 0;
+let image = null;
+
+let running = false;
+let chunk = 250_000;
+let lastPerfAt = 0;
+let lastPerfSteps = 0;
+let focused = false;
+
+let rafPending = false;
+let idleTimer = 0;
+let lastOutputAt = 0;
+let lastInputAt = 0;
+let lastOutputSeq = 0;
+
+// When the shell is idle the guest spins in its kernel idle loop. Keep guest
+// time roughly real-time (~1M steps/s) instead of pinning a core at 30M/s.
+const IDLE_AFTER_MS = 2000;
+const IDLE_STEP = 250_000;
+const IDLE_DELAY_MS = 250;
+
+reloadButton.addEventListener("click", () => location.reload());
+canvas.addEventListener("focus", () => {
+  focused = true;
+  hintEl.classList.add("hidden");
+});
+canvas.addEventListener("blur", () => {
+  focused = false;
+  hintEl.classList.remove("hidden");
+});
+canvas.addEventListener("pointerdown", () => canvas.focus());
+
+async function fetchBytes(url, label, onProgress) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${label}: HTTP ${response.status}`);
+  const total = Number(response.headers.get("content-length") || 0);
+  if (!response.body || !total) {
+    const buf = new Uint8Array(await response.arrayBuffer());
+    onProgress?.(buf.length, buf.length);
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    out.set(value, offset);
+    offset += value.length;
+    onProgress?.(offset, total);
+  }
+  return offset === total ? out : out.subarray(0, offset);
+}
+
+function setStatus(text, ready = false) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle("ready", ready);
+}
+
+function bytesView(ptr, len) {
+  return new Uint8Array(mem.buffer, ptr, len);
+}
+
+async function boot() {
+  setStatus("loading machine…");
+  const wasmBytes = await fetchBytes("./linux-machine.wasm", "wasm");
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  wasm = instance.exports;
+  mem = wasm.memory;
+  if (!mem) throw new Error("wasm module did not export memory");
+
+  const assetPtr = wasm.linux_asset_ptr();
+  const assetCap = wasm.linux_asset_cap();
+
+  for (const asset of ASSETS) {
+    const bytes = await fetchBytes(asset.file, asset.label, (done, total) => {
+      const pct = total ? Math.floor((done / total) * 100) : 0;
+      setStatus(`loading ${asset.label}… ${pct}%`);
+    });
+    if (bytes.length > assetCap) {
+      throw new Error(`${asset.label} is ${bytes.length} bytes (cap ${assetCap})`);
+    }
+    bytesView(assetPtr, bytes.length).set(bytes);
+    const rc = wasm.linux_load(asset.kind, bytes.length);
+    if (rc !== 0) throw new Error(`${asset.label}: linux_load returned ${rc}`);
+  }
+
+  const rc = wasm.linux_boot();
+  if (rc !== 0) throw new Error(`linux_boot returned ${rc}`);
+
+  fbW = wasm.term_fb_width();
+  fbH = wasm.term_fb_height();
+  canvas.width = fbW;
+  canvas.height = fbH;
+  image = ctx.createImageData(fbW, fbH);
+  ctx.fillStyle = "#101216";
+  ctx.fillRect(0, 0, fbW, fbH);
+
+  canvas.focus();
+  running = true;
+  lastOutputAt = lastInputAt = performance.now();
+  lastOutputSeq = 0;
+  setStatus("booting Linux 3.19.8…");
+  schedule();
+
+  // Cursor blink, independent of guest output.
+  let phase = false;
+  setInterval(() => {
+    if (!running) return;
+    phase = !phase;
+    wasm.term_blink(phase ? 1 : 0);
+    blit();
+  }, 530);
+}
+
+function blit() {
+  if (!wasm || !running) return;
+  if (!wasm.term_render()) return;
+  const pixels = new Uint8ClampedArray(mem.buffer, wasm.term_fb_ptr(), fbW * fbH * 4);
+  image.data.set(pixels);
+  ctx.putImageData(image, 0, 0);
+}
+
+function schedule() {
+  if (!running || rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    pump();
+  });
+}
+
+function wake() {
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = 0;
+  }
+  schedule();
+}
+
+function pump() {
+  if (!running) return;
+  const frameStart = performance.now();
+
+  const seq = wasm.linux_output_seq();
+  if (seq !== lastOutputSeq) {
+    lastOutputSeq = seq;
+    lastOutputAt = frameStart;
+  }
+
+  if (
+    frameStart - lastOutputAt > IDLE_AFTER_MS &&
+    frameStart - lastInputAt > IDLE_AFTER_MS
+  ) {
+    wasm.linux_run(IDLE_STEP);
+    blit();
+    report(STATUS_BUDGET);
+    idleTimer = setTimeout(() => {
+      idleTimer = 0;
+      schedule();
+    }, IDLE_DELAY_MS);
+    return;
+  }
+
+  let slices = 0;
+  let status = STATUS_BUDGET;
+
+  do {
+    const t0 = performance.now();
+    status = wasm.linux_run(chunk);
+    const dt = Math.max(0.05, performance.now() - t0);
+    // Aim each slice at ~8 ms so typing stays responsive.
+    if (slices < 2) {
+      chunk = Math.min(4_000_000, Math.max(20_000, Math.round(chunk * (8 / dt))));
+    }
+    slices += 1;
+    if (status === STATUS_FAULT) break;
+  } while (performance.now() - frameStart < 11 && slices < 400);
+
+  blit();
+  report(status);
+
+  if (status === STATUS_FAULT) {
+    running = false;
+    const code = wasm.linux_fault();
+    faultEl.textContent = `guest fault ${code} at pc 0x${wasm.linux_pc().toString(16)}`;
+    setStatus("stopped");
+    return;
+  }
+
+  schedule();
+}
+
+function report(status) {
+  const steps = wasm.linux_steps();
+  const now = performance.now();
+  if (now - lastPerfAt > 250) {
+    const dps = lastPerfAt ? steps - lastPerfSteps : 0;
+    const rate = lastPerfAt ? (dps / ((now - lastPerfAt) / 1000)) / 1e6 : 0;
+    perfEl.textContent = `${(steps / 1e6).toFixed(1)}M steps · ${rate.toFixed(1)}M/s`;
+    lastPerfAt = now;
+    lastPerfSteps = steps;
+  }
+  if (status === STATUS_BUDGET && steps > 1_000_000) {
+    setStatus("running · click the terminal and type", true);
+  }
+}
+
+function send(bytes) {
+  if (!running || !bytes || bytes.length === 0) return;
+  const cap = wasm.scratch_cap();
+  if (bytes.length > cap) bytes = bytes.subarray(0, cap);
+  bytesView(wasm.scratch_ptr(), bytes.length).set(bytes);
+  wasm.term_input(bytes.length);
+  lastInputAt = performance.now();
+  wake();
+}
+
+function keyToBytes(event) {
+  const { key, ctrlKey, altKey, metaKey } = event;
+  if (metaKey) return null;
+
+  if (ctrlKey && !altKey && key.length === 1) {
+    const code = key.toUpperCase().charCodeAt(0);
+    if (code >= 0x40 && code <= 0x5f) {
+      // Ctrl+Space, Ctrl+@ etc. collapse to 0; keep the common letters.
+      return Uint8Array.of(code === 0x40 ? 0x00 : code - 0x40);
+    }
+    if (key === " ") return Uint8Array.of(0x00);
+  }
+
+  switch (key) {
+    case "Enter":
+      return Uint8Array.of(0x0d);
+    case "Backspace":
+      return Uint8Array.of(0x7f);
+    case "Tab":
+      return Uint8Array.of(0x09);
+    case "Escape":
+      return Uint8Array.of(0x1b);
+    case "ArrowUp":
+      return encoder.encode("\x1b[A");
+    case "ArrowDown":
+      return encoder.encode("\x1b[B");
+    case "ArrowRight":
+      return encoder.encode("\x1b[C");
+    case "ArrowLeft":
+      return encoder.encode("\x1b[D");
+    case "Home":
+      return encoder.encode("\x1b[H");
+    case "End":
+      return encoder.encode("\x1b[F");
+    case "PageUp":
+      return encoder.encode("\x1b[5~");
+    case "PageDown":
+      return encoder.encode("\x1b[6~");
+    case "Delete":
+      return encoder.encode("\x1b[3~");
+    case "Insert":
+      return encoder.encode("\x1b[2~");
+    default:
+      break;
+  }
+
+  if (key.length === 1) {
+    if (altKey) return encoder.encode(`\x1b${key}`);
+    return encoder.encode(key);
+  }
+  return null;
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!running) return;
+  if (event.target instanceof HTMLInputElement) return;
+  const bytes = keyToBytes(event);
+  if (!bytes) return;
+  event.preventDefault();
+  if (!focused && event.target !== canvas) canvas.focus();
+  send(bytes);
+});
+
+window.addEventListener("paste", (event) => {
+  if (!running) return;
+  const text = event.clipboardData?.getData("text");
+  if (!text) return;
+  event.preventDefault();
+  const bytes = encoder.encode(text);
+  const cap = wasm.scratch_cap();
+  const trimmed = bytes.length > cap ? bytes.subarray(0, cap) : bytes;
+  bytesView(wasm.scratch_ptr(), trimmed.length).set(trimmed);
+  wasm.term_paste(trimmed.length);
+});
+
+boot().catch((error) => {
+  console.error(error);
+  running = false;
+  setStatus("failed to start");
+  faultEl.textContent = String(error.message || error);
+});

@@ -1,0 +1,26 @@
+[package]
+name = "arm-linux-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "wasm32 VExpress machine that boots Linux 3.19 to a BusyBox shell"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arm-core = { package = "ldlt-arm-core", version = "0.1.0" }
+arm-devs = { package = "ldlt-arm-devs", version = "0.1.0" }
+arm9p = { package = "ldlt-arm9p", version = "0.1.0" }
+lterm = { path = "../../../ldlt-term/crates/lterm" }
+
+# The published 0.1.1 core predates the ARMv7 ID-register and barrier fixes
+# that 3.19 needs; use the sibling checkout while it is unpublished.
+[patch.crates-io]
+ldlt-arm-core = { path = "../../../ldlt-arm-core" }
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+codegen-units = 1

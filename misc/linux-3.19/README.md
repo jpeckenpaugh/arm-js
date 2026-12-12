@@ -38,6 +38,23 @@ build/linux-3.19/config-3.19.8
 build/linux-3.19/build-info.txt
 ```
 
+## Browser demo (wasm32)
+
+The same image boots in the browser: `rust/arm-linux-wasm` compiles the
+`ldlt-arm-core` CPU, the `ldlt-arm-devs` VExpress machine, and `lterm` (the
+Lodolite terminal) into one wasm32 module. The guest's PL011 is wired straight
+into the terminal parser, and a small in-memory 9P share backs `/v9fs`.
+
+```sh
+make linux-wasm          # build the module + stage assets in build/linux-wasm/
+make linux-wasm-check    # headless Node gate (prompt, busybox, $((...)), /v9fs)
+make linux-wasm-serve    # http://localhost:8080/ (LINUX_WASM_PORT overrides)
+```
+
+The wasm build resolves `ldlt-arm-core` from the sibling checkout through
+`[patch.crates-io]`; the published 0.1.1 predates the ID-register and barrier
+fixes 3.19 needs.
+
 ## BusyBox 1.38.0
 
 The initramfs carries a fresh BusyBox 1.38.0 (the current upstream stable

@@ -24,6 +24,7 @@ clocksource.
 | ARM payload differential oracle | `python3 eval/payload_diff.py` → 15/15 vs `qemu-arm` |
 | UMPIRE guest clients | `umpire-guest-demo.py` (JSONL) and `umpire-play-demo.py` (menu) |
 | Browser UMPIRE demo | real ARM ELF on the Rust CPU in wasm32 (`rust/arm-wasm`, `web/`), <https://arm-rs.livive.net/> |
+| Browser Linux 3.19 demo | `make linux-wasm-serve`; wasm32 VExpress machine + `lterm`, BusyBox 1.38.0 shell, in-memory 9P at `/v9fs`; `make linux-wasm-check` |
 | Two-player referee | `make referee-check` → UMPIRE 2P + Checkers 2P (published `ldlt-checkers` 0.1.0); TCP + shared-folder transport, one `no_std` authority |
 | State-conditioned actions | Guest publishes `ActionSet` via OSC; browser shows only valid buttons, raw input hidden behind debug |
 | Theseus (1P maze) | published `ldlt-theseus` 0.1.0, `game-core` adapter, manual + Autopilot/Step/Take control, host auto-step, heading glyphs, relay-memory view; 83 core tests |
