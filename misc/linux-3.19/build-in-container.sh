@@ -72,8 +72,6 @@ scripts/config --enable FPE_NWFPE_XP
 scripts/config --enable KUSER_HELPERS
 # WFI/WFE are not decoded by arm-core yet.
 scripts/config --disable CPU_IDLE
-# The custom DTB has no arch timer; SP804 is the only timer.
-scripts/config --disable ARM_ARCH_TIMER
 # ARM state only.
 scripts/config --disable THUMB2_KERNEL
 scripts/config --disable ARM_LPAE
@@ -85,11 +83,6 @@ scripts/config --disable RANDOMIZE_BASE
 
 echo "==> olddefconfig"
 make ARCH=arm CROSS_COMPILE="$CROSS" olddefconfig
-
-# olddefconfig re-enables the arch timer because HAVE_ARM_ARCH_TIMER defaults
-# it on. The custom DTB has no arch-timer node, so force it off after the
-# dependency pass. Keep this after olddefconfig and before the build.
-scripts/config --disable ARM_ARCH_TIMER
 
 echo "==> final config (selected options)"
 grep -E '^(CONFIG_(SMP|NR_CPUS|VMSPLIT_3G|VMSPLIT_2G|VFP|NEON|OABI_COMPAT|FPE_NWFPE|KUSER_HELPERS|CPU_IDLE|ARM_ARCH_TIMER|THUMB2_KERNEL|ARM_LPAE|ARM_PATCH_PHYS_VIRT|RD_LZO|CC_STACKPROTECTOR|RANDOMIZE_BASE|BLK_DEV_INITRD|RD_LZO|VIRTIO_MMIO|NET_9P_VIRTIO|9P_FS|DEVTMPFS|SERIAL_AMBA_PL011_CONSOLE|ARCH_VEXPRESS|ARM_TIMER_SP804)=|# CONFIG_(SMP|VMSPLIT_2G|VFP|NEON|CPU_IDLE|ARM_ARCH_TIMER|THUMB2_KERNEL|ARM_LPAE|CC_STACKPROTECTOR) is not set)' .config || true

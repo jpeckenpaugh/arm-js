@@ -16,8 +16,6 @@ Unpacking initramfs...
 Freeing unused kernel memory: 188K (c05b9000 - c05e8000)
 Mounting procfs
 Mounting v9fs at /v9fs
-9pnet_virtio: no channels available
-mount: mounting armjs on /v9fs failed: No such file or directory
 ~ #
 ```
 
@@ -90,7 +88,7 @@ Starting from `vexpress_defconfig`, the builder changes:
 | `OABI_COMPAT`, `FPE_NWFPE` | on | existing FPA/OABI userspace |
 | `KUSER_HELPERS` | on | old userspace expects the vector page |
 | `CPU_IDLE` | off | `WFI`/`WFE` are not decoded |
-| `ARM_ARCH_TIMER` | off | custom DTB has SP804 only |
+| `ARM_ARCH_TIMER` | built, no DT node | custom DTB uses SP804; the driver does not probe |
 | `THUMB2_KERNEL`, `ARM_LPAE` | off | ARM state, short descriptors |
 | `CC_STACKPROTECTOR` | off | deterministic boot |
 
