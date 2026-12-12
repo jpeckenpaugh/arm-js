@@ -73,6 +73,10 @@ make arm-run-check
 make rust-boot
 make rust-boot-check
 
+# Build/boot Linux 3.19.8 in the pinned container (last 3.x kernel)
+make linux-3.19-build
+make linux-3.19-check
+
 # Full guest suite on the Rust boot over the Rust virtio-9p share (P1)
 make rust-9p-check
 make rust-eval

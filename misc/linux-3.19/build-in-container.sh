@@ -1,0 +1,137 @@
+#!/bin/bash
+# Runs inside the armjs-linux-3.19 container. Produces:
+#   /out/Image-3.19.8
+#   /out/vexpress-armjs-3.19.dtb
+#   /out/config-3.19.8
+#   /out/build-info.txt
+set -euo pipefail
+
+KVER=3.19.8
+KMAJOR=v3.x
+SRC="/work/linux-$KVER"
+TARBALL="/work/linux-$KVER.tar.xz"
+OUT=/out
+REPO=/repo
+CROSS=arm-linux-gnueabi-
+JOBS="$(nproc)"
+
+mkdir -p "$OUT"
+
+if [ ! -f "$TARBALL" ]; then
+    echo "==> downloading linux-$KVER"
+    rm -f "$TARBALL.part"
+    wget --tries=3 --timeout=60 --no-check-certificate -O "$TARBALL.part" \
+        "https://cdn.kernel.org/pub/linux/kernel/$KMAJOR/linux-$KVER.tar.xz"
+    mv "$TARBALL.part" "$TARBALL"
+fi
+
+echo "==> verifying linux-$KVER tarball"
+echo "cf4be038d57fbdd1b58636c0671330dd5b4c7829628db7c234be260830ade279  $TARBALL" \
+    | sha256sum -c -
+
+if [ -d "$SRC" ]; then
+    # 3.19's `make mrproper` chokes on the Documentation/Kbuild directory with
+    # newer make versions. A fresh extract is cheap (the tarball is cached).
+    echo "==> resetting source tree"
+    rm -rf "$SRC"
+fi
+
+echo "==> extracting linux-$KVER"
+tar -C /work -xf "$TARBALL"
+
+cd "$SRC"
+
+# 3.19 predates compiler-gcc6.h. GCC 6 is close enough to GCC 5 for this tree.
+cat > include/linux/compiler-gcc6.h <<'EOF'
+#include <linux/compiler-gcc5.h>
+EOF
+
+# Debian's GCC 6 defaults to PIE. 3.19 predates that and links the kernel at a
+# fixed physical address, so build both host tools and target objects non-PIE.
+PIE_CFLAGS="-fno-PIE"
+HOST_PIE_FLAGS="-fno-PIE -no-pie"
+HOST_LD_FLAGS="-no-pie"
+
+echo "==> vexpress_defconfig"
+make ARCH=arm CROSS_COMPILE="$CROSS" vexpress_defconfig
+
+echo "==> applying arm-rs overrides"
+# Single core; the machine has no SCU/TWD/PSCI.
+scripts/config --disable SMP
+scripts/config --set-val NR_CPUS 1
+# arm-core's MMU implements TTBCR.N=0 / TTBR0 only. Keep the 3G split.
+scripts/config --disable VMSPLIT_2G
+scripts/config --enable VMSPLIT_3G
+# No VFP/NEON hardware. Use the existing FPA initramfs through OABI/NWFPE.
+scripts/config --disable VFP
+scripts/config --disable NEON
+scripts/config --enable OABI_COMPAT
+scripts/config --enable FPE_NWFPE
+scripts/config --enable FPE_NWFPE_XP
+# Old userspace expects the vector-page helpers.
+scripts/config --enable KUSER_HELPERS
+# WFI/WFE are not decoded by arm-core yet.
+scripts/config --disable CPU_IDLE
+# The custom DTB has no arch timer; SP804 is the only timer.
+scripts/config --disable ARM_ARCH_TIMER
+# ARM state only.
+scripts/config --disable THUMB2_KERNEL
+scripts/config --disable ARM_LPAE
+scripts/config --enable ARM_PATCH_PHYS_VIRT
+scripts/config --enable RD_LZO
+# Reduce boot-time nondeterminism.
+scripts/config --disable CC_STACKPROTECTOR
+scripts/config --disable RANDOMIZE_BASE
+
+echo "==> olddefconfig"
+make ARCH=arm CROSS_COMPILE="$CROSS" olddefconfig
+
+# olddefconfig re-enables the arch timer because HAVE_ARM_ARCH_TIMER defaults
+# it on. The custom DTB has no arch-timer node, so force it off after the
+# dependency pass. Keep this after olddefconfig and before the build.
+scripts/config --disable ARM_ARCH_TIMER
+
+echo "==> final config (selected options)"
+grep -E '^(CONFIG_(SMP|NR_CPUS|VMSPLIT_3G|VMSPLIT_2G|VFP|NEON|OABI_COMPAT|FPE_NWFPE|KUSER_HELPERS|CPU_IDLE|ARM_ARCH_TIMER|THUMB2_KERNEL|ARM_LPAE|ARM_PATCH_PHYS_VIRT|RD_LZO|CC_STACKPROTECTOR|RANDOMIZE_BASE|BLK_DEV_INITRD|RD_LZO|VIRTIO_MMIO|NET_9P_VIRTIO|9P_FS|DEVTMPFS|SERIAL_AMBA_PL011_CONSOLE|ARCH_VEXPRESS|ARM_TIMER_SP804)=|# CONFIG_(SMP|VMSPLIT_2G|VFP|NEON|CPU_IDLE|ARM_ARCH_TIMER|THUMB2_KERNEL|ARM_LPAE|CC_STACKPROTECTOR) is not set)' .config || true
+
+echo "==> building Image"
+make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
+    HOSTCFLAGS="-O2 $HOST_PIE_FLAGS -std=gnu89" \
+    HOSTLDFLAGS="$HOST_LD_FLAGS" \
+    KCFLAGS="$PIE_CFLAGS" KAFLAGS="$PIE_CFLAGS" \
+    Image
+
+echo "==> building initramfs (gzip)"
+# 3.19's LZO initrd path rejects the stock lzop file used by the 3.10 image.
+# Repack the same cpio stream as gzip, which 3.19 unpacks cleanly.
+lzop -dc /repo/initramfs.cpio.lzo > "$OUT/initramfs-$KVER.cpio"
+gzip -9 -n -c "$OUT/initramfs-$KVER.cpio" > "$OUT/initramfs-$KVER.cpio.gz"
+rm -f "$OUT/initramfs-$KVER.cpio"
+initrd_bytes=$(stat -c %s "$OUT/initramfs-$KVER.cpio.gz")
+initrd_end=$(printf '0x%08x' $((0x00800000 + initrd_bytes)))
+
+echo "==> building DTB"
+sed -e "s/@INITRD_START@/0x00800000/" \
+    -e "s/@INITRD_END@/$initrd_end/" \
+    "$REPO/misc/linux-3.19/vexpress-armjs-3.19.dts.in" \
+    > "$OUT/vexpress-armjs-3.19.dts"
+dtc -I dts -O dtb -o "$OUT/vexpress-armjs-3.19.dtb" "$OUT/vexpress-armjs-3.19.dts"
+
+cp arch/arm/boot/Image "$OUT/Image-$KVER"
+cp .config "$OUT/config-$KVER"
+
+{
+    echo "kernel: linux-$KVER"
+    echo "compiler: $(arm-linux-gnueabi-gcc --version | head -n 1)"
+    echo "image_bytes: $(stat -c %s "$OUT/Image-$KVER")"
+    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-armjs-3.19.dtb")"
+    echo "initramfs_bytes: $initrd_bytes"
+    echo "initramfs_end: $initrd_end"
+    echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"
+    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-armjs-3.19.dtb" | cut -d' ' -f1)"
+    echo "initramfs_sha256: $(sha256sum "$OUT/initramfs-$KVER.cpio.gz" | cut -d' ' -f1)"
+    echo "config_sha256: $(sha256sum "$OUT/config-$KVER" | cut -d' ' -f1)"
+} > "$OUT/build-info.txt"
+
+echo "==> done"
+cat "$OUT/build-info.txt"

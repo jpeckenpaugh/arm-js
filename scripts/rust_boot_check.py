@@ -25,7 +25,15 @@ DEFAULT_TIMEOUT = 240.0
 MARKER = b"RUST_BOOT_OK"
 
 
-def run(timeout: float, root: Path, share: Path | None, verbose: bool) -> int:
+def run(
+    timeout: float,
+    root: Path,
+    share: Path | None,
+    verbose: bool,
+    image: Path | None = None,
+    dtb: Path | None = None,
+    initramfs: Path | None = None,
+) -> int:
     argv = [
         "cargo",
         "run",
@@ -40,6 +48,12 @@ def run(timeout: float, root: Path, share: Path | None, verbose: bool) -> int:
     ]
     if share is not None:
         argv += ["--9p", str(share)]
+    if image is not None:
+        argv += ["--image", str(image)]
+    if dtb is not None:
+        argv += ["--dtb", str(dtb)]
+    if initramfs is not None:
+        argv += ["--initramfs", str(initramfs)]
 
     env = dict(os.environ)
     env.setdefault("HEADLESS_DETERMINISTIC_TIME", "1")
@@ -129,9 +143,22 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--9p", dest="share", type=Path, default=None)
+    parser.add_argument("--image", type=Path, default=None, help="raw kernel Image")
+    parser.add_argument("--dtb", type=Path, default=None, help="device tree blob")
+    parser.add_argument(
+        "--initramfs", type=Path, default=None, help="initramfs blob"
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
-    return run(args.timeout, args.root, args.share, args.verbose)
+    return run(
+        args.timeout,
+        args.root,
+        args.share,
+        args.verbose,
+        image=args.image,
+        dtb=args.dtb,
+        initramfs=args.initramfs,
+    )
 
 
 if __name__ == "__main__":

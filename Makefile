@@ -37,6 +37,7 @@ GPU_HASH ?= 0x09bf7db223e17525
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-diff \
         arm-run-check arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
+        linux-3.19-build linux-3.19-boot linux-3.19-check \
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
@@ -61,6 +62,9 @@ help:
 	  '  make rust-boot-check scripted boot to the guest shell on the Rust CPU' \
 	  '  make rust-9p-check   boot with a host share and read/write /v9fs on the Rust CPU' \
 	  '  make rust-eval       run the full 46-check guest suite on the Rust boot + /v9fs' \
+	  '  make linux-3.19-build  build Linux 3.19.8 in the pinned Docker builder' \
+	  '  make linux-3.19-boot   boot the 3.19.8 Image/DTB on the Rust CPU' \
+	  '  make linux-3.19-check  scripted 3.19.8 boot to the guest shell' \
 	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
 	  '  make run9p           boot with $(SHARE) exported as /v9fs' \
@@ -175,6 +179,26 @@ rust-boot:
 # Scripted P0 gate: boot to `~ #` on the Rust CPU and echo a marker.
 rust-boot-check:
 	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-240}
+
+# Linux 3.19.8: last 3.x kernel, built in a pinned Debian buster container.
+# The DTB is the custom arm-rs vexpress tree with DT initrd handoff.
+LINUX_319_DIR ?= build/linux-3.19
+LINUX_319_IMAGE ?= $(LINUX_319_DIR)/Image-3.19.8
+LINUX_319_DTB ?= $(LINUX_319_DIR)/vexpress-armjs-3.19.dtb
+LINUX_319_INITRAMFS ?= $(LINUX_319_DIR)/initramfs-3.19.8.cpio.gz
+
+linux-3.19-build:
+	./misc/linux-3.19/build.sh
+
+linux-3.19-boot:
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --boot --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
+	    --initramfs $(LINUX_319_INITRAMFS) $(RUST_BOOT_ARGS)
+
+linux-3.19-check:
+	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-300} \
+	    --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
+	    --initramfs $(LINUX_319_INITRAMFS)
 
 # P1 gate: boot with a temporary host share, then read and write /v9fs.
 rust-9p-check:

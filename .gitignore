@@ -1,2 +1,5 @@
 # Local 9P share created by run-9p.sh (contains user files)
 /share/
+
+# Linux kernel build outputs
+/build/

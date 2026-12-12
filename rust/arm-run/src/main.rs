@@ -757,6 +757,16 @@ fn run_gpu_selftest(negative: bool) -> ExitCode {
 // CLI
 // ---------------------------------------------------------------------------
 
+/// Parse a hex (`0x...`) or decimal address.
+fn parse_u32(value: &str) -> Option<u32> {
+    let value = value.trim();
+    if let Some(hex) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+        u32::from_str_radix(hex, 16).ok()
+    } else {
+        value.parse().ok()
+    }
+}
+
 fn usage(program: &str) {
     eprintln!("usage: {} [--root DIR] [--check]", program);
     eprintln!(
@@ -770,6 +780,10 @@ fn usage(program: &str) {
     );
     eprintln!("  --root DIR       directory holding Image-3.10.29, initramfs.cpio.lzo,");
     eprintln!("                   and vexpress-armjs.dtb (default: current directory)");
+    eprintln!("  --image FILE     boot mode: raw kernel Image (overrides --root lookup)");
+    eprintln!("  --dtb FILE       boot mode: device tree blob (overrides --root lookup)");
+    eprintln!("  --initramfs FILE boot mode: initramfs blob (overrides --root lookup)");
+    eprintln!("  --initramfs-base ADDR boot mode: initramfs load address (hex)");
     eprintln!("  --check          validate the images and exit 0 (CI gate)");
     eprintln!("  --baremetal FILE load an ELF32 ET_EXEC image into flat RAM and run it");
     eprintln!("  --boot           boot the stock Linux image on arm-core + arm-devs");
@@ -794,6 +808,10 @@ fn main() -> ExitCode {
     let mut args = std::env::args().peekable();
     let program = args.next().unwrap_or_else(|| "arm-run".to_string());
     let mut root = PathBuf::from(".");
+    let mut dtb_path: Option<PathBuf> = None;
+    let mut image_path: Option<PathBuf> = None;
+    let mut initramfs_path: Option<PathBuf> = None;
+    let mut initramfs_base: Option<u32> = None;
     let mut check = false;
     let mut boot_mode = false;
     let mut baremetal: Option<PathBuf> = None;
@@ -817,6 +835,37 @@ fn main() -> ExitCode {
                 }
             },
             "--check" => check = true,
+            "--dtb" => match args.next() {
+                Some(path) => dtb_path = Some(PathBuf::from(path)),
+                None => {
+                    eprintln!("arm-run: --dtb needs a file");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
+            "--image" => match args.next() {
+                Some(path) => image_path = Some(PathBuf::from(path)),
+                None => {
+                    eprintln!("arm-run: --image needs a file");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
+            "--initramfs" => match args.next() {
+                Some(path) => initramfs_path = Some(PathBuf::from(path)),
+                None => {
+                    eprintln!("arm-run: --initramfs needs a file");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
+            "--initramfs-base" => match args
+                .next()
+                .and_then(|value| parse_u32(&value))
+            {
+                Some(value) => initramfs_base = Some(value),
+                None => {
+                    eprintln!("arm-run: --initramfs-base needs an address");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
             "--boot" => boot_mode = true,
             "--gpu-selftest" => gpu_selftest = true,
             "--gpu-selftest-negative" => gpu_selftest_negative = true,
@@ -884,6 +933,10 @@ fn main() -> ExitCode {
         }
         let options = boot::BootOptions {
             root,
+            dtb: dtb_path,
+            image: image_path,
+            initramfs: initramfs_path,
+            initramfs_base,
             max_steps: max_steps.unwrap_or(DEFAULT_BOOT_MAX_STEPS),
             trace_pc,
             realtime,
@@ -893,9 +946,20 @@ fn main() -> ExitCode {
         };
         return ExitCode::from(boot::run(&options));
     }
-    if trace_pc.is_some() || realtime || trace_irq || stop_at_shell || share.is_some() {
+    if trace_pc.is_some()
+        || realtime
+        || trace_irq
+        || stop_at_shell
+        || share.is_some()
+        || dtb_path.is_some()
+        || image_path.is_some()
+        || initramfs_path.is_some()
+        || initramfs_base.is_some()
+    {
         eprintln!(
-            "arm-run: --trace-pc, --realtime, --trace-irq, --stop-at-shell, and --9p are only valid with --boot"
+            "arm-run: boot-only options (--trace-pc, --realtime, --trace-irq, \
+             --stop-at-shell, --9p, --image, --dtb, --initramfs, \
+             --initramfs-base) require --boot"
         );
         return ExitCode::from(EXIT_ERROR);
     }

@@ -49,11 +49,13 @@ clocksource.
 | Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
+| **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 build, gzip initramfs, shell + marker (~44.9M steps) |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 
 Latest durable snapshots:
 
+- [`results/2026-12-12-linux-3.19-boot.md`](results/2026-12-12-linux-3.19-boot.md) — Linux 3.19.8 boots to `~ #`
 - [`results/2026-12-08-world-maker.md`](results/2026-12-08-world-maker.md) — Lokarta: World Maker appliance port
 - [`results/2026-12-08-rust-linux-boot.md`](results/2026-12-08-rust-linux-boot.md) — Rust CPU boots Linux 3.10 to `~ #`
 - [`results/2026-12-08-rust-boot-instruction-census.md`](results/2026-12-08-rust-boot-instruction-census.md) — full JS boot census

@@ -109,6 +109,13 @@ pub const DEFAULT_TRACE_PC_STRIDE: u64 = 1_000_000;
 /// Boot-loop configuration from the CLI.
 pub struct BootOptions {
     pub root: PathBuf,
+    /// Optional explicit boot-blob paths. When `None`, the file is resolved
+    /// relative to `root` using its canonical name.
+    pub dtb: Option<PathBuf>,
+    pub image: Option<PathBuf>,
+    pub initramfs: Option<PathBuf>,
+    /// Optional override for the initramfs load address.
+    pub initramfs_base: Option<u32>,
     pub max_steps: u64,
     pub trace_pc: Option<u64>,
     pub realtime: bool,
@@ -219,7 +226,20 @@ pub fn run(opts: &BootOptions) -> u8 {
     };
 
     for spec in &BLOBS {
-        let path = opts.root.join(spec.file);
+        let override_path = match spec.label {
+            "dtb" => opts.dtb.as_ref(),
+            "image" => opts.image.as_ref(),
+            "initramfs" => opts.initramfs.as_ref(),
+            _ => None,
+        };
+        let path = override_path
+            .cloned()
+            .unwrap_or_else(|| opts.root.join(spec.file));
+        let base = if spec.label == "initramfs" {
+            opts.initramfs_base.unwrap_or(spec.base)
+        } else {
+            spec.base
+        };
         let data = match std::fs::read(&path) {
             Ok(data) if !data.is_empty() => data,
             Ok(_) => {
@@ -231,11 +251,11 @@ pub fn run(opts: &BootOptions) -> u8 {
                 return EXIT_ERROR;
             }
         };
-        if let Err(trap) = machine.load(spec.base, &data) {
+        if let Err(trap) = machine.load(base, &data) {
             eprintln!(
                 "arm-run: {} at {:#010x} does not fit guest RAM ({})",
                 spec.label,
-                spec.base,
+                base,
                 trap.name()
             );
             return EXIT_ERROR;
@@ -243,7 +263,7 @@ pub fn run(opts: &BootOptions) -> u8 {
         eprintln!(
             "arm-run: boot loaded {:<9} {:#010x}  {:>10} bytes",
             spec.label,
-            spec.base,
+            base,
             data.len()
         );
     }
@@ -441,6 +461,22 @@ fn run_loop(mut cpu: Cpu, mut machine: Machine, opts: &BootOptions) -> u8 {
 
                 // Vector into the guest (Unaligned is an alignment data abort).
                 cpu.deliver_trap(trap);
+                steps += 1;
+            }
+            Err(Trap::Coprocessor {
+                coproc: 14,
+                read,
+                rd,
+                ..
+            }) => {
+                // The machine has no ARM debug unit.  Linux probes CP14 for
+                // breakpoint/watchpoint support during boot; treat those
+                // accesses as a zero-valued, write-ignoring debug unit rather
+                // than vectoring them as an undefined instruction.
+                if read && rd != 15 {
+                    cpu.regs[rd as usize] = 0;
+                }
+                cpu.resume_at(cpu.pc().wrapping_add(4));
                 steps += 1;
             }
             Err(Trap::Coprocessor { coproc, .. }) if coproc != 15 => {
