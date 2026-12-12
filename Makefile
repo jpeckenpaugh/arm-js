@@ -38,7 +38,8 @@ GPU_HASH ?= 0x09bf7db223e17525
         timer-probe ki8 scenarios external clean-logs arm-core-diff \
         arm-run-check arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
         linux-3.19-build linux-3.19-share linux-3.19-boot linux-3.19-check \
-        linux-wasm linux-wasm-check linux-wasm-serve \
+        linux-4.19-build linux-4.19-share linux-4.19-boot linux-4.19-check \
+        linux-wasm linux-wasm-check linux-wasm-serve linux-4.19-wasm-check \
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
@@ -66,8 +67,12 @@ help:
 	  '  make linux-3.19-build  build Linux 3.19.8 in the pinned Docker builder' \
 	  '  make linux-3.19-boot   boot 3.19.8 with $(LINUX_319_SHARE) at /v9fs (unlimited)' \
 	  '  make linux-3.19-check  scripted 3.19.8 boot to the guest shell' \
-	  '  make linux-wasm       build the 3.19 browser console into web/linux/' \
-	  '  make linux-wasm-check headless browser-console boot gate (needs linux-3.19-build)' \
+	  '  make linux-4.19-build  build Linux 4.19.325 with the pinned builder' \
+	  '  make linux-4.19-boot   boot 4.19.325 with $(SHARE) at /v9fs (unlimited)' \
+	  '  make linux-4.19-check  scripted 4.19.325 boot to the guest shell' \
+	  '  make linux-wasm       build the browser console + both kernel assets' \
+	  '  make linux-wasm-check headless 3.19 browser-console boot gate' \
+	  '  make linux-4.19-wasm-check headless 4.19 browser-console boot gate' \
 	  '  make linux-wasm-serve serve web/ at http://localhost:8080/linux/' \
 	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
@@ -222,6 +227,36 @@ linux-3.19-check: linux-3.19-share
 	    --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
 	    --initramfs $(LINUX_319_INITRAMFS) $(LINUX_319_9P_ARGS)
 
+# Linux 4.19.325: LTS with the same vexpress board/boot protocol. The
+# initramfs is the 3.19 BusyBox rootfs loaded at 16 MiB (a 4.19 Image is
+# larger than 3.19's 6.3 MiB).
+LINUX_419_DIR ?= build/linux-4.19
+LINUX_419_IMAGE ?= $(LINUX_419_DIR)/Image-4.19.325
+LINUX_419_DTB ?= $(LINUX_419_DIR)/vexpress-armjs-4.19.dtb
+LINUX_419_INITRAMFS ?= $(LINUX_419_DIR)/initramfs-4.19.325.cpio.gz
+LINUX_419_INITRAMFS_BASE ?= 0x01000000
+LINUX_419_SHARE ?= $(SHARE)
+LINUX_419_9P_ARGS ?= --9p $(LINUX_419_SHARE)
+LINUX_419_MAX_STEPS ?= 0
+
+linux-4.19-build:
+	./misc/linux-4.19/build.sh
+
+linux-4.19-share: linux-3.19-share
+
+linux-4.19-boot: linux-4.19-share
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --boot --image $(LINUX_419_IMAGE) --dtb $(LINUX_419_DTB) \
+	    --initramfs $(LINUX_419_INITRAMFS) \
+	    --initramfs-base $(LINUX_419_INITRAMFS_BASE) \
+	    --max-steps $(LINUX_419_MAX_STEPS) $(LINUX_419_9P_ARGS) $(RUST_BOOT_ARGS)
+
+linux-4.19-check: linux-4.19-share
+	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-300} \
+	    --image $(LINUX_419_IMAGE) --dtb $(LINUX_419_DTB) \
+	    --initramfs $(LINUX_419_INITRAMFS) \
+	    --initramfs-base $(LINUX_419_INITRAMFS_BASE) $(LINUX_419_9P_ARGS)
+
 # Browser demo: the same 3.19 image booted by the wasm32 machine, with the
 # Lodolite terminal linked straight into the module's PL011. Artifacts are
 # staged in web/linux/ so the local server and the Pages deploy are identical.
@@ -238,6 +273,11 @@ linux-wasm:
 	cp $(LINUX_WASM_ARTIFACT) $(LINUX_WASM_WEB)/linux-machine.wasm
 	gzip -9 -n -c $(LINUX_319_IMAGE) > $(LINUX_WASM_WEB)/Image-3.19.8.gz
 	cp $(LINUX_319_DTB) $(LINUX_319_INITRAMFS) $(LINUX_WASM_WEB)/
+	@if [ -f "$(LINUX_419_IMAGE)" ]; then \
+	    gzip -9 -n -c $(LINUX_419_IMAGE) > $(LINUX_WASM_WEB)/Image-4.19.325.gz; \
+	    cp $(LINUX_419_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-4.19.dtb; \
+	    cp $(LINUX_419_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-4.19.325.cpio.gz; \
+	fi
 	@if [ -d "$(LINUX_WASM_SHARE)" ]; then \
 	    python3 scripts/pack-v9fs.py --dir "$(LINUX_WASM_SHARE)" \
 	        --out "$(LINUX_WASM_WEB)/v9fs.bin"; \
@@ -247,6 +287,9 @@ linux-wasm:
 
 linux-wasm-check: linux-wasm
 	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB)
+
+linux-4.19-wasm-check: linux-wasm
+	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB) --kernel 4.19
 
 linux-wasm-serve: linux-wasm
 	python3 -m http.server $${LINUX_WASM_PORT:-8080} --directory web

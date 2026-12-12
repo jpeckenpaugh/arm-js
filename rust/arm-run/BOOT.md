@@ -1,6 +1,6 @@
-# `arm-run --boot` — Linux 3.10/3.19 boot
+# `arm-run --boot` — Linux 3.10/3.19/4.19 boot
 
-Boots Linux 3.10 or 3.19 on the pure-Rust CPU/device stack:
+Boots Linux 3.10, 3.19, or 4.19 on the pure-Rust CPU/device stack:
 
 ```sh
 cargo build --release --manifest-path rust/arm-run/Cargo.toml
@@ -86,6 +86,10 @@ arm-run: guest shell reached (continuing; Ctrl-] to detach)
 - `make rust-eval` → **46/46** guest checks over `/v9fs`
 - `make linux-3.19-build` + `make linux-3.19-check` boot the 3.19.8 image to
   `~ #`; `make linux-3.19-boot` is interactive with `./share` at `/v9fs`
+- `make linux-4.19-build` + `make linux-4.19-check` boot 4.19.325 on the same
+  path (92.8M steps, 7.82 MB Image, initramfs at 16 MiB). The 4.19 build reuses
+  the 3.19 BusyBox rootfs and no-ops `v7_invalidate_l1` until the core models
+  `DCISW`.
 - a CP14 debug access is a zero-valued dummy unit; non-CP15 coprocessors are
   vectored to the guest UND handler (NWFPE)
 - the 3.19 init runs `stty -echo` because the native terminal owns echo; the

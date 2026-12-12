@@ -94,8 +94,8 @@
           <a
             class="icon-button"
             href="./linux/"
-            aria-label="Linux 3.19 console"
-            title="Linux 3.19 console"
+            aria-label="Linux console"
+            title="Linux console"
             ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <rect x="3" y="4" width="18" height="14" rx="2"></rect>
               <path d="M7 9l3 2.5L7 14"></path>
@@ -242,15 +242,15 @@
           Buddha). The ARM guest only publishes the choice; the host GLES
           sidecar renders the selected model at 10 fps.
         </p>
-        <h3>Linux 3.19 console</h3>
+        <h3>Linux console</h3>
         <p>
-          The <a href="./linux/">Linux 3.19 console</a> boots a real 3.19.8
-          kernel and a BusyBox 1.38.0 shell on the same Rust A32 core compiled
-          to wasm32. The Lodolite terminal is attached to
-          <code>ttyAMA0</code>. A 9P share is mounted at <code>/v9fs</code>:
-          <code>make linux-wasm</code> packs the host <code>share/</code> into
-          <code>web/linux/v9fs.bin</code>, with a small built-in demo share as
-          the fallback.
+          The <a href="./linux/">Linux console</a> boots a real Linux kernel
+          and a BusyBox 1.38.0 shell on the same Rust A32 core compiled to
+          wasm32. Pick Linux 3.19.8 or 4.19.325 in the console header; the
+          Lodolite terminal is attached to <code>ttyAMA0</code>. A 9P share is
+          mounted at <code>/v9fs</code>: <code>make linux-wasm</code> packs the
+          host <code>share/</code> into <code>web/linux/v9fs.bin</code>, with a
+          small built-in demo share as the fallback.
         </p>
       </div>
 

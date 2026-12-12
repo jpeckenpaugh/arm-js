@@ -59,13 +59,16 @@ direction and can be host-paced by the browser's existing auto-step loop. The
 **Demo auto-play** mode starts the guest's own simple crumb-seeking policy;
 click **Take control** to return to manual play.
 
-## Linux 3.19 console
+## Linux console
 
-`/linux/` boots the real Linux 3.19.8 + BusyBox 1.38.0 image on the same Rust
-A32 core compiled to wasm32. `rust/arm-linux-wasm` links the machine and the
-Lodolite terminal (`lterm`) into one module; the page only schedules
-`linux_run` slices, maps keys, and blits the framebuffer. The kernel is served
-gzipped (`Image-3.19.8.gz`) and decompressed with `DecompressionStream`.
+`/linux/` boots a real Linux + BusyBox 1.38.0 image on the same Rust A32 core
+compiled to wasm32. The header selector chooses **3.19.8** (default) or
+**4.19.325**; the page switches the asset set and initramfs load address
+(`0x00800000` vs `0x01000000`). `rust/arm-linux-wasm` links the machine and
+the Lodolite terminal (`lterm`) into one module; the page only schedules
+`linux_run` slices, maps keys, and blits the framebuffer. Kernels are served
+gzipped (`Image-3.19.8.gz`, `Image-4.19.325.gz`) and decompressed with
+`DecompressionStream`.
 
 To make the browser `/v9fs` show the host `share/` directory, `make
 linux-wasm` packs it into `web/linux/v9fs.bin`. `linux.js` fetches that bundle
@@ -80,11 +83,12 @@ Rebuild and check it with:
 ```sh
 make linux-wasm
 make linux-wasm-check
+make linux-4.19-wasm-check
 ```
 
-Artifacts are committed under `web/linux/` for the Pages deploy, including
-`v9fs.bin` when present. The app bar's terminal icon links here from the root
-appliance.
+Both kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
+`web/linux/` for the Pages deploy. The app bar's terminal icon links here from
+the root appliance.
 
 ## Build
 

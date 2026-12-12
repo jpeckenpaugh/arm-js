@@ -86,8 +86,10 @@ jobs:
       - name: Build and check the wasm machine
         run: make web-check
 
-      - name: Boot Linux 3.19 on the wasm machine
-        run: node scripts/linux-wasm-check.mjs --dir web/linux
+      - name: Boot Linux on the wasm machine
+        run: |
+          node scripts/linux-wasm-check.mjs --dir web/linux --kernel 3.19
+          node scripts/linux-wasm-check.mjs --dir web/linux --kernel 4.19
 
   boot:
     name: boot gate (eval --boot)

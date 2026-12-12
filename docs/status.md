@@ -47,15 +47,18 @@ clocksource.
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
 | Rust core | published `ldlt-arm-core` 0.1.2 (ARMv7 ID registers + barrier options); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
-| Rust loader + boot | `make arm-run-check` validates the DTB and load ranges; `make rust-boot` and `make linux-3.19-check` boot real kernels to `~ #` |
+| Rust loader + boot | `make arm-run-check` validates the DTB and load ranges; `make rust-boot`, `make linux-3.19-check`, and `make linux-4.19-check` boot real kernels to `~ #` |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
 | **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 kernel, musl-static BusyBox 1.38.0 (133 applets incl. `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`, `nc`), 64 MiB RAM, gzip initramfs, `/v9fs` share, shell + marker |
+| **Linux 4.19.325 boots on the Rust CPU** | `make linux-4.19-build` then `make linux-4.19-check`; same 64 MiB guest/rootfs, 7.82 MB Image at `0x8000`, initramfs at 16 MiB, `/v9fs`, 92.8M native steps |
+| **Linux 4.19.325 in the browser** | `/linux/?kernel=4.19` or the header selector; `make linux-4.19-wasm-check` → 94.0M steps, BusyBox/math/9P |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 
 Latest durable snapshots:
 
+- [`results/2026-12-12-linux-4.19.md`](results/2026-12-12-linux-4.19.md) — Linux 4.19.325 native + wasm, dual-kernel selector
 - [`results/2026-12-12-linux-3.19-wasm.md`](results/2026-12-12-linux-3.19-wasm.md) — initial browser boot (superseded by `-toolbox` and `-wasm-share`)
 - [`results/2026-12-12-linux-3.19-wasm-share.md`](results/2026-12-12-linux-3.19-wasm-share.md) — browser console packs host `share/` into `/v9fs`
 - [`results/2026-12-12-linux-3.19-toolbox.md`](results/2026-12-12-linux-3.19-toolbox.md) — 64 MiB RAM + 133-applet console/network toolbox
@@ -191,9 +194,13 @@ sake; the placeholder remains documented rather than hidden.
 - Virtio-net (the 3.19 BusyBox has network applets but no NIC) and virtio-rng.
 - Browser save/restore + writable host filesystem; the 3.19 console currently
   ships a read-only packed `ArchiveFs`.
-- Rust CPU/MMU/device port: B16/B17a are done, Linux 3.10 and 3.19 boot on the
-  Rust CPU, and the guest suite passes over Rust 9P; remaining work is B20
-  parity.
+- 4.19 first-boot features are off: PAN/domain, branch-predictor hardening,
+  strict RWX, and PSCI. Re-enable one at a time after modeling.
+- `ldlt-arm-core` does not model `DCISW`/`DCCSW`/`DCCISW`; the 4.19 build
+  no-ops `v7_invalidate_l1` (KI-14).
+- Rust CPU/MMU/device port: B16/B17a are done, Linux 3.10, 3.19, and 4.19 boot
+  on the Rust CPU, and the guest suite passes over Rust 9P; remaining work is
+  B20 parity.
 - Async `HostFs` (`Step::Call` / `resume`) or browser Worker + OPFS backend.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.

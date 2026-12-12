@@ -396,3 +396,26 @@ published `ldlt-gles`/`ldlt-gpu-*` 0.1.0 crates. Verified:
 `make rust-boot-check`, `make linux-3.19-check`, `make linux-wasm-check`,
 `make gpu-selftest`, `make gpu-frame-check` (hash `0x09bf7db223e17525`), and
 `make arm-core-diff` (22/22) all pass without the sibling paths.
+
+---
+
+## KI-14 — 4.19 `v7_invalidate_l1` uses unmodelled `DCISW`
+
+**Severity:** medium (4.19 boot only; no effect on 3.10/3.19).
+
+**Observed.** The first 4.19 boot traps at
+`MCR p15, 0, r5, c7, c6, 2` (`DCISW`, set/way invalidate) in
+`v7_invalidate_l1()`, which 4.19 calls unconditionally from `__v7_setup`.
+
+**Cause.** `ldlt-arm-core` 0.1.2 models cache maintenance by MVA
+(`DCIMVAC`/`DCCMVAC`/`DCCMVAU`/`DCCIMVAC`) but not the set/way forms
+(`DCISW`/`DCCSW`/`DCCISW`). 3.19 used `v7_flush_dcache_louis()`, which returns
+immediately because `CLIDR` reads zero.
+
+**Workaround.** `misc/linux-4.19/build-in-container.sh` patches the extracted
+`arch/arm/mm/cache-v7.S` so `v7_invalidate_l1` is an immediate `ret lr`; the
+emulator has no cache to invalidate. The committed kernel tarball is
+unchanged; the patch is applied only in the build container.
+
+**Fix.** Add the set/way maintenance encodings to `ldlt-arm-core` (a no-op is
+sufficient for this memory model), then drop the build patch.

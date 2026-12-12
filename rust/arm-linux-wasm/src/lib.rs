@@ -8,6 +8,7 @@
 //! ```text
 //! linux_asset_ptr()/linux_asset_cap()   staging buffer for one boot blob
 //! linux_load(kind, len)                 kind 0=dtb 1=image 2=initramfs
+//! linux_set_initramfs_base(addr)        initramfs load address (default 8 MiB)
 //! linux_boot()                          apply the ARM Linux boot protocol
 //! linux_run(max_steps) -> status        0 budget, 3 fault
 //! linux_steps()/linux_pc()/linux_fault()
@@ -30,7 +31,7 @@ extern crate alloc;
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::ptr::{addr_of, addr_of_mut};
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use arm_core::cpu::{Exception, SVC_MODE};
 use arm_core::{Cpu, Trap};
@@ -51,8 +52,8 @@ const RAM_SIZE: usize = 64 * 1024 * 1024;
 /// Backing arena for the machine's 64 MiB RAM vector, device queues, and the
 /// read-only demo 9P share.
 const ARENA_SIZE: usize = 80 * 1024 * 1024;
-/// One boot blob at a time (the 3.19 Image is ~6.3 MiB).
-const ASSET_CAP: usize = 8 * 1024 * 1024;
+/// One boot blob at a time (the 3.19 Image is ~6.3 MiB, 4.19 needs headroom).
+const ASSET_CAP: usize = 16 * 1024 * 1024;
 /// Shared staging for keyboard input and screen text.
 const SCRATCH_CAP: usize = 64 * 1024;
 /// Maximum `v9fs.bin` archive size.  The packed share is fetched by JS and
@@ -69,7 +70,9 @@ const FB_H: usize = ROWS * 10 * SCALE;
 
 const DTB_BASE: u32 = 0x0000_0100;
 const IMAGE_BASE: u32 = 0x0000_8000;
-const INITRAMFS_BASE: u32 = 0x0080_0000;
+/// Default initramfs load address for the 3.19 kernel. The JS can move it with
+/// `linux_set_initramfs_base` (4.19 uses 0x0100_0000).
+const INITRAMFS_BASE_DEFAULT: u32 = 0x0080_0000;
 const MACHINE_ID: u32 = 2272;
 const DTB_MAGIC: u32 = 0xd00d_feed;
 
@@ -133,6 +136,8 @@ static SHARE_LEN: AtomicUsize = AtomicUsize::new(0);
 static mut SCRATCH: [u8; SCRATCH_CAP] = [0; SCRATCH_CAP];
 static mut FB: [u32; FB_W * FB_H] = [0; FB_W * FB_H];
 static mut TERM: Term = Terminal::new();
+
+static INITRAMFS_BASE: AtomicU32 = AtomicU32::new(INITRAMFS_BASE_DEFAULT);
 
 static mut MACHINE: Option<Machine> = None;
 static mut CPU: Cpu = Cpu::new();
@@ -256,6 +261,18 @@ pub extern "C" fn linux_share_load(len: u32) -> i32 {
     0
 }
 
+/// Set the guest physical address the initramfs is loaded at. Must be called
+/// before `linux_load(2, ..)`/`linux_boot`. Returns 0 on success, -1 if the
+/// address is not 4-byte aligned or would overlap the Image/DTB.
+#[no_mangle]
+pub extern "C" fn linux_set_initramfs_base(addr: u32) -> i32 {
+    if addr < IMAGE_BASE + 0x0010_0000 || addr & 0x3 != 0 {
+        return -1;
+    }
+    INITRAMFS_BASE.store(addr, Ordering::Relaxed);
+    0
+}
+
 /// Copy `len` bytes from the staging buffer into guest RAM at the address the
 /// blob kind requires. Returns 0 on success, or a negative error.
 #[no_mangle]
@@ -269,7 +286,7 @@ pub extern "C" fn linux_load(kind: u32, len: u32) -> i32 {
     let (base, expected) = match kind {
         ASSET_DTB => (DTB_BASE, true),
         ASSET_IMAGE => (IMAGE_BASE, false),
-        ASSET_INITRAMFS => (INITRAMFS_BASE, false),
+        ASSET_INITRAMFS => (INITRAMFS_BASE.load(Ordering::Relaxed), false),
         _ => return -1,
     };
 

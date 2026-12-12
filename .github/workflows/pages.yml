@@ -49,8 +49,10 @@ jobs:
           node scripts/game-app-check.mjs \
             --wasm web/arm-machine.wasm --elf web/game-appliance.elf
 
-      - name: Headless Linux boot check
-        run: node scripts/linux-wasm-check.mjs --dir web/linux
+      - name: Headless Linux boot checks
+        run: |
+          node scripts/linux-wasm-check.mjs --dir web/linux --kernel 3.19
+          node scripts/linux-wasm-check.mjs --dir web/linux --kernel 4.19
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

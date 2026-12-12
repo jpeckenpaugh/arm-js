@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Linux 3.19.8 on arm-rs (wasm32)</title>
+    <title>Linux on arm-rs (wasm32)</title>
     <meta
       name="description"
-      content="Linux 3.19.8 booting on the Rust A32 core compiled to wasm32, with a Lodolite terminal attached to ttyAMA0."
+      content="Linux 3.19.8 or 4.19.325 booting on the Rust A32 core compiled to wasm32, with a Lodolite terminal attached to ttyAMA0."
     />
     <style>
       :root {
@@ -66,6 +66,24 @@
         cursor: pointer;
       }
       button:hover { border-color: #2b3b4b; }
+      label.kernel {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      label.kernel select {
+        font: inherit;
+        font-size: 12px;
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 8px;
+        cursor: pointer;
+      }
+      label.kernel select:hover { border-color: #2b3b4b; }
       #stage {
         position: relative;
         width: min(100%, 1040px);
@@ -114,9 +132,15 @@
   <body>
     <header>
       <a class="back" href="../">← Game appliance</a>
-      <h1>Linux <span>3.19.8</span> on arm-rs · wasm32</h1>
+      <h1>Linux <span id="version">3.19.8</span> on arm-rs · wasm32</h1>
       <span class="meta">vexpress · ttyAMA0 · BusyBox 1.38.0</span>
       <span class="spacer"></span>
+      <label class="kernel">Kernel
+        <select id="kernel" aria-label="Linux kernel version">
+          <option value="3.19">3.19.8</option>
+          <option value="4.19">4.19.325</option>
+        </select>
+      </label>
       <button id="reload" type="button">Reboot</button>
     </header>
 
@@ -131,6 +155,6 @@
       <span id="perf"></span>
     </footer>
 
-    <script type="module" src="./linux.js?v=20261212c"></script>
+    <script type="module" src="./linux.js?v=20261212d"></script>
   </body>
 </html>

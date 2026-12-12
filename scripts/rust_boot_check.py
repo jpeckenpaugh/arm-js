@@ -33,6 +33,7 @@ def run(
     image: Path | None = None,
     dtb: Path | None = None,
     initramfs: Path | None = None,
+    initramfs_base: int | None = None,
     prompt: bytes = b"~ #",
 ) -> int:
     argv = [
@@ -55,6 +56,8 @@ def run(
         argv += ["--dtb", str(dtb)]
     if initramfs is not None:
         argv += ["--initramfs", str(initramfs)]
+    if initramfs_base is not None:
+        argv += ["--initramfs-base", str(initramfs_base)]
 
     env = dict(os.environ)
     env.setdefault("HEADLESS_DETERMINISTIC_TIME", "1")
@@ -150,6 +153,12 @@ def main() -> int:
         "--initramfs", type=Path, default=None, help="initramfs blob"
     )
     parser.add_argument(
+        "--initramfs-base",
+        type=lambda value: int(value, 0),
+        default=None,
+        help="initramfs load address (default: arm-run's 0x00800000)",
+    )
+    parser.add_argument(
         "--prompt",
         default="~ #",
         help="guest shell prompt to wait for (default: '~ #')",
@@ -164,6 +173,7 @@ def main() -> int:
         image=args.image,
         dtb=args.dtb,
         initramfs=args.initramfs,
+        initramfs_base=args.initramfs_base,
         prompt=args.prompt.encode(),
     )
 

@@ -1,15 +1,39 @@
-// Linux 3.19.8 on the Rust A32 core, compiled to wasm32.
+// Linux (3.19.8 or 4.19.325) on the Rust A32 core, compiled to wasm32.
 //
 // The wasm module owns the whole machine (64 MiB RAM, PL011, SP804, GIC) and
 // the Lodolite terminal. This file only:
-//   1. copies the three boot blobs into the module's staging buffer,
-//   2. schedules bounded `linux_run` slices,
-//   3. maps browser keys to bytes and blits the framebuffer.
+//   1. selects a kernel asset set from ?kernel= and the header selector,
+//   2. copies the three boot blobs into the module's staging buffer,
+//   3. schedules bounded `linux_run` slices,
+//   4. maps browser keys to bytes and blits the framebuffer.
+
+const KERNELS = {
+  "3.19": {
+    label: "3.19.8",
+    image: "Image-3.19.8.gz",
+    dtb: "vexpress-armjs-3.19.dtb",
+    initramfs: "initramfs-3.19.8.cpio.gz",
+    initramfsBase: 0x00800000,
+  },
+  "4.19": {
+    label: "4.19.325",
+    image: "Image-4.19.325.gz",
+    dtb: "vexpress-armjs-4.19.dtb",
+    initramfs: "initramfs-4.19.325.cpio.gz",
+    initramfsBase: 0x01000000,
+  },
+};
+
+const DEFAULT_KERNEL = "3.19";
+const hasKernel = (key) => Object.prototype.hasOwnProperty.call(KERNELS, key);
+const requestedKernel = new URLSearchParams(location.search).get("kernel");
+const KERNEL_KEY = hasKernel(requestedKernel) ? requestedKernel : DEFAULT_KERNEL;
+const KERNEL = KERNELS[KERNEL_KEY];
 
 const ASSETS = [
-  { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "DTB" },
-  { file: "Image-3.19.8.gz", kind: 1, label: "kernel", gunzip: true },
-  { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
+  { file: KERNEL.dtb, kind: 0, label: "DTB" },
+  { file: KERNEL.image, kind: 1, label: "kernel", gunzip: true },
+  { file: KERNEL.initramfs, kind: 2, label: "initramfs" },
 ];
 
 const STATUS_BUDGET = 0;
@@ -22,6 +46,22 @@ const faultEl = document.getElementById("fault");
 const perfEl = document.getElementById("perf");
 const hintEl = document.getElementById("hint");
 const reloadButton = document.getElementById("reload");
+const kernelSelect = document.getElementById("kernel");
+const versionEl = document.getElementById("version");
+
+// Reflect the selected kernel in the title, heading, and selector.
+document.title = `Linux ${KERNEL.label} on arm-rs (wasm32)`;
+if (versionEl) versionEl.textContent = KERNEL.label;
+if (kernelSelect) {
+  kernelSelect.value = KERNEL_KEY;
+  kernelSelect.addEventListener("change", () => {
+    const key = hasKernel(kernelSelect.value) ? kernelSelect.value : DEFAULT_KERNEL;
+    const url = new URL(location.href);
+    if (key === DEFAULT_KERNEL) url.searchParams.delete("kernel");
+    else url.searchParams.set("kernel", key);
+    location.assign(url);
+  });
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -130,6 +170,17 @@ async function boot() {
   mem = wasm.memory;
   if (!mem) throw new Error("wasm module did not export memory");
 
+  // The 3.19 initramfs sits at 8 MiB; 4.19 needs 16 MiB for a larger Image.
+  // Tell the module before any blob is loaded.
+  if (typeof wasm.linux_set_initramfs_base === "function") {
+    const rc = wasm.linux_set_initramfs_base(KERNEL.initramfsBase);
+    if (rc !== 0) {
+      throw new Error(`linux_set_initramfs_base(0x${KERNEL.initramfsBase.toString(16)}) returned ${rc}`);
+    }
+  } else if (KERNEL.initramfsBase !== KERNELS[DEFAULT_KERNEL].initramfsBase) {
+    throw new Error("wasm module has no linux_set_initramfs_base export");
+  }
+
   const assetPtr = wasm.linux_asset_ptr();
   const assetCap = wasm.linux_asset_cap();
 
@@ -187,7 +238,7 @@ async function boot() {
   running = true;
   lastOutputAt = lastInputAt = performance.now();
   lastOutputSeq = 0;
-  setStatus("booting Linux 3.19.8…");
+  setStatus(`booting Linux ${KERNEL.label}…`);
   schedule();
 
   // Cursor blink, independent of guest output.

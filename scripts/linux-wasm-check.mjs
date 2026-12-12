@@ -17,15 +17,33 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULTS = {
   dir: resolve(ROOT, "web/linux"),
+  kernel: "3.19",
   chunks: 240,
   chunk: 500_000,
 };
 
-const ASSETS = [
-  { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "dtb" },
-  { file: "Image-3.19.8.gz", kind: 1, label: "kernel", gunzip: true },
-  { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
-];
+// Kernel asset sets. `base` is the initramfs load address (hex) the wasm
+// module must be told about before `linux_load`.
+const KERNELS = {
+  "3.19": {
+    label: "3.19.8",
+    base: "0x00800000",
+    assets: [
+      { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "dtb" },
+      { file: "Image-3.19.8.gz", kind: 1, label: "kernel", gunzip: true },
+      { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
+    ],
+  },
+  "4.19": {
+    label: "4.19.325",
+    base: "0x01000000",
+    assets: [
+      { file: "vexpress-armjs-4.19.dtb", kind: 0, label: "dtb" },
+      { file: "Image-4.19.325.gz", kind: 1, label: "kernel", gunzip: true },
+      { file: "initramfs-4.19.325.cpio.gz", kind: 2, label: "initramfs" },
+    ],
+  },
+};
 
 function parseArgs(argv) {
   const opts = { ...DEFAULTS };
@@ -33,6 +51,9 @@ function parseArgs(argv) {
     switch (argv[i]) {
       case "--dir":
         opts.dir = resolve(argv[++i]);
+        break;
+      case "--kernel":
+        opts.kernel = argv[++i];
         break;
       case "--chunks":
         opts.chunks = Number(argv[++i]);
@@ -42,13 +63,17 @@ function parseArgs(argv) {
         break;
       case "-h":
       case "--help":
-        console.log("usage: node scripts/linux-wasm-check.mjs [--dir DIR]");
+        console.log("usage: node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 3.19|4.19]");
         process.exit(0);
         break;
       default:
         console.error(`unknown argument: ${argv[i]}`);
         process.exit(2);
     }
+  }
+  if (!KERNELS[opts.kernel]) {
+    console.error(`unknown kernel: ${opts.kernel} (expected 3.19 or 4.19)`);
+    process.exit(2);
   }
   return opts;
 }
@@ -57,11 +82,21 @@ const decoder = new TextDecoder("utf-8", { fatal: false });
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  const kernel = KERNELS[opts.kernel];
   const off = (name) => resolve(opts.dir, name);
+
+  console.log(`kernel: Linux ${kernel.label} (initramfs base ${kernel.base})`);
 
   const wasmBytes = readFileSync(off("linux-machine.wasm"));
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const w = instance.exports;
+
+  if (typeof w.linux_set_initramfs_base === "function") {
+    const rc = w.linux_set_initramfs_base(Number(kernel.base));
+    if (rc !== 0) throw new Error(`linux_set_initramfs_base(${kernel.base}) returned ${rc}`);
+  } else if (kernel.base !== "0x00800000") {
+    throw new Error("wasm module has no linux_set_initramfs_base export");
+  }
 
   const mem = () => new Uint8Array(w.memory.buffer);
   const screen = () => {
@@ -75,7 +110,7 @@ async function main() {
     w.term_input(bytes.length);
   };
 
-  for (const asset of ASSETS) {
+  for (const asset of kernel.assets) {
     let bytes = readFileSync(off(asset.file));
     if (asset.gunzip) bytes = gunzipSync(bytes);
     if (bytes.length > w.linux_asset_cap()) {
