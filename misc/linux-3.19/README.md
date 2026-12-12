@@ -50,6 +50,20 @@ The boot reuses the stock initramfs, repacked as gzip. 3.19's LZO initrd path
 rejects the stock lzop file (`Initramfs unpacking failed: file corrupted`);
 the same cpio stream as gzip unpacks cleanly.
 
+The initramfs also mounts the virtio-9P share at **`/v9fs`**:
+
+```sh
+make linux-3.19-boot RUST_BOOT_ARGS="--9p ./share"
+# guest:
+ls /v9fs
+```
+
+3.19's 9P client defaults to 9P2000.L. The emulated `ldlt-arm9p` server speaks
+9P2000.u, so the build patches the initramfs mount line to
+`trans=virtio,version=9p2000.u`. Without `--9p`, the DTB node still exists but
+the machine provides a silent stub, which is why the boot log reports
+`Wrong magic value 0x00000000` and `9pnet_virtio: no channels available`.
+
 The DTB hands the initramfs over with `/chosen/linux,initrd-start` and
 `linux,initrd-end`. The end address is generated from the actual gzip size by
 the build script; do not hand-edit it.

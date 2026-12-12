@@ -101,12 +101,26 @@ make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
     KCFLAGS="$PIE_CFLAGS" KAFLAGS="$PIE_CFLAGS" \
     Image
 
-echo "==> building initramfs (gzip)"
-# 3.19's LZO initrd path rejects the stock lzop file used by the 3.10 image.
-# Repack the same cpio stream as gzip, which 3.19 unpacks cleanly.
-lzop -dc /repo/initramfs.cpio.lzo > "$OUT/initramfs-$KVER.cpio"
-gzip -9 -n -c "$OUT/initramfs-$KVER.cpio" > "$OUT/initramfs-$KVER.cpio.gz"
-rm -f "$OUT/initramfs-$KVER.cpio"
+echo "==> building initramfs (gzip, 9P2000.u mount)"
+# 3.19's 9P client defaults to 9P2000.L; the emulated 9P server (ldlt-arm9p)
+# speaks 9P2000.u. Patch the initramfs mount line accordingly. Also repack as
+# gzip: 3.19's LZO initrd path rejects the stock lzop file.
+initramfs_root="/tmp/initramfs-$KVER-root"
+rm -rf "$initramfs_root"
+mkdir -p "$initramfs_root"
+(
+    cd "$initramfs_root"
+    lzop -dc /repo/initramfs.cpio.lzo | cpio -idmu --quiet
+    if ! grep -q 'mount -t 9p -o trans=virtio armjs /v9fs' init; then
+        echo "initramfs: expected v9fs mount line not found in /init" >&2
+        exit 1
+    fi
+    sed -i 's|mount -t 9p -o trans=virtio armjs /v9fs|mount -t 9p -o trans=virtio,version=9p2000.u armjs /v9fs|' init
+    find . -print | LC_ALL=C sort | cpio -o -H newc --quiet \
+        | gzip -9 -n > "$OUT/initramfs-$KVER.cpio.gz"
+)
+rm -rf "$initramfs_root"
+cd "$SRC"
 initrd_bytes=$(stat -c %s "$OUT/initramfs-$KVER.cpio.gz")
 initrd_end=$(printf '0x%08x' $((0x00800000 + initrd_bytes)))
 
