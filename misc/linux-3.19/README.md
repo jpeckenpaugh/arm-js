@@ -74,6 +74,9 @@ make linux-3.19-boot
 make linux-3.19-check
 ```
 
+The interactive make targets temporarily disable the host terminal's local
+echo. The guest serial console still echoes the line once, which is normal
+TTY behavior; the old duplicate echo came from both the host and the guest.
 The boot reuses the stock initramfs, repacked as gzip. 3.19's LZO initrd path
 rejects the stock lzop file (`Initramfs unpacking failed: file corrupted`);
 the same cpio stream as gzip unpacks cleanly.

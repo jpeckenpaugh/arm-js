@@ -178,9 +178,17 @@ RUST_BOOT_ARGS ?=
 # eventually kick an interactive session out. Pass RUST_BOOT_ARGS="--max-steps N"
 # to impose one.
 RUST_BOOT_MAX_STEPS ?= 0
+# The host terminal and the guest serial console both echo by default. Turn
+# off the host echo while an interactive boot owns the terminal; the guest
+# line discipline then provides the single echo.
+BOOT_TTY = stty -echo 2>/dev/null || true; trap 'stty echo 2>/dev/null || true' EXIT HUP INT TERM
 rust-boot:
+	@$(BOOT_TTY); \
 	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
-	    --boot --max-steps $(RUST_BOOT_MAX_STEPS) $(RUST_BOOT_ARGS)
+	    --boot --max-steps $(RUST_BOOT_MAX_STEPS) $(RUST_BOOT_ARGS); \
+	status=$$?; \
+	stty echo 2>/dev/null || true; \
+	exit $$status
 
 # Scripted P0 gate: boot to `~ #` on the Rust CPU and echo a marker.
 rust-boot-check:
@@ -208,10 +216,14 @@ linux-3.19-share:
 	fi
 
 linux-3.19-boot: linux-3.19-share
+	@$(BOOT_TTY); \
 	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
 	    --boot --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
 	    --initramfs $(LINUX_319_INITRAMFS) --max-steps $(LINUX_319_MAX_STEPS) \
-	    $(LINUX_319_9P_ARGS) $(RUST_BOOT_ARGS)
+	    $(LINUX_319_9P_ARGS) $(RUST_BOOT_ARGS); \
+	status=$$?; \
+	stty echo 2>/dev/null || true; \
+	exit $$status
 
 linux-3.19-check: linux-3.19-share
 	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-300} \
