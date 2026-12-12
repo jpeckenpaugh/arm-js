@@ -10,5 +10,10 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
-gpu-protocol = { path = "../gpu-protocol" }
+gpu-protocol = { package = "ldlt-gpu-protocol", version = "0.1.0" }
 lodolite-gles = { path = "../lodolite-gles" }
+
+# Pre-publication bootstrap: use the sibling extraction until 0.1.0 is
+# available on crates.io. Remove this block after the crate is published.
+[patch.crates-io]
+ldlt-gpu-protocol = { path = "../../../ldlt-gpu-protocol" }

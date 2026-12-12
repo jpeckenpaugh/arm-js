@@ -65,7 +65,7 @@ The crate remains `#![no_std]`, `extern crate alloc`, and
 4. Run the host checks from the arm-rs root:
 
    ```sh
-   cargo test --manifest-path rust/gpu-protocol/Cargo.toml
+   make gpu-protocol-test
    cargo test --manifest-path rust/gpu-device/Cargo.toml
    cargo run --manifest-path rust/arm-run/Cargo.toml -- --gpu-selftest
    ```

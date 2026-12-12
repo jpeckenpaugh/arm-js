@@ -8,9 +8,9 @@ version = "0.1.0"
 dependencies = [
  "arm9p-native",
  "gpu-device",
- "gpu-protocol",
  "ldlt-arm-core",
  "ldlt-arm-devs",
+ "ldlt-gpu-protocol",
 ]
 
 [[package]]
@@ -24,13 +24,9 @@ dependencies = [
 name = "gpu-device"
 version = "0.1.0"
 dependencies = [
- "gpu-protocol",
+ "ldlt-gpu-protocol",
  "lodolite-gles",
 ]
-
-[[package]]
-name = "gpu-protocol"
-version = "0.1.0"
 
 [[package]]
 name = "ldlt-arm-core"
@@ -53,6 +49,10 @@ name = "ldlt-arm9p"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ff1b4a7e45422153a24edc9db5ce57da6538158765b212761b72b19a4cdb442"
+
+[[package]]
+name = "ldlt-gpu-protocol"
+version = "0.1.0"
 
 [[package]]
 name = "lodolite-gles"

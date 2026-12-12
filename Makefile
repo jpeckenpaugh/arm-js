@@ -298,8 +298,16 @@ world-maker-check:
 	$(PYTHON) scripts/world-maker-oracle.py "$(WORLD_MAKER_REF)"
 
 # GPU appliance (B28): syscall 400 + vendored lodolite GLES device.
+# The protocol now lives in the standalone ldlt-gpu-protocol crate. Point this
+# at the sibling checkout (override GPU_PROTOCOL_DIR if it lives elsewhere).
+GPU_PROTOCOL_DIR ?= ../ldlt-gpu-protocol
+
 gpu-protocol-test:
-	cargo test --manifest-path rust/gpu-protocol/Cargo.toml
+	@test -f "$(GPU_PROTOCOL_DIR)/Cargo.toml" || { \
+	    echo "gpu-protocol-test: missing $(GPU_PROTOCOL_DIR); set GPU_PROTOCOL_DIR to the ldlt-gpu-protocol checkout" >&2; \
+	    exit 1; \
+	}
+	cargo test --manifest-path "$(GPU_PROTOCOL_DIR)/Cargo.toml"
 
 gpu-device-test:
 	cargo test --manifest-path rust/gpu-device/Cargo.toml

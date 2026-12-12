@@ -14,7 +14,12 @@ arm-core = { package = "ldlt-arm-core", version = "0.1.0" }
 arm-devs = { package = "ldlt-arm-devs", version = "0.1.0" }
 arm9p-native = { path = "../arm9p-native" }
 gpu-device = { path = "../gpu-device" }
-gpu-protocol = { path = "../gpu-protocol" }
+gpu-protocol = { package = "ldlt-gpu-protocol", version = "0.1.0" }
+
+# Pre-publication bootstrap: use the sibling extraction until 0.1.0 is
+# available on crates.io. Remove this block after the crate is published.
+[patch.crates-io]
+ldlt-gpu-protocol = { path = "../../../ldlt-gpu-protocol" }
 
 # The boot loop is the performance-sensitive artifact; give it whole-program
 # optimization so instruction dispatch and device access inline across crates.
