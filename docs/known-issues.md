@@ -363,3 +363,31 @@ covering artifacts.
 **Repro.** `make arm-core-diff` (15/15). Before the fix the zero-product and
 low-word-zero programs diverge on CPSR.Z; after it they match.
 
+
+---
+
+## KI-13 — Clean clones cannot resolve the local crate patches
+
+**Severity:** high (fresh-clone build and the CI boot gate).
+
+**Observed.** On GitHub Actions and in any fresh checkout, the boot gate stops
+during Cargo resolution:
+
+```text
+error: patch location `.../ldlt-arm-core` does not contain packages matching `ldlt-arm-core`
+```
+
+**Cause.** `rust/arm-run/Cargo.toml` and `rust/arm-linux-wasm/Cargo.toml`
+patch `crates-io` to sibling checkouts outside the repository
+(`../../../ldlt-arm-core`, `ldlt-gles`, `ldlt-gpu-*`). They exist only on the
+development machine. The 3.19 fixes (ARMv7 ID registers and barrier option
+nibbles) are not in the published `ldlt-arm-core` 0.1.1, and the local GPU
+crates differ from their published 0.1.0s. The Pages deploy is unaffected
+(it uses committed `web/` artifacts), but `make rust-boot-check` cannot build
+in CI.
+
+**Workaround.** Develop with the sibling checkouts present.
+
+**Fix.** Publish `ldlt-arm-core` 0.1.2 (and any changed GPU crates) and drop
+the patches, or vendor the crates under `rust/` and point the patches there.
+Until then the CI boot gate stays red; the Pages job remains green.

@@ -191,6 +191,9 @@ sake; the placeholder remains documented rather than hidden.
 - Virtio-net (the 3.19 BusyBox has network applets but no NIC) and virtio-rng.
 - Browser save/restore + writable host filesystem; the 3.19 console currently
   ships a read-only packed `ArchiveFs`.
+- Clean-clone/CI boot gate: `[patch.crates-io]` points at sibling checkouts
+  (`ldlt-arm-core`, `ldlt-gles`, `ldlt-gpu-*`). Publish the fixed core (and
+  changed GPU crates) or vendor them; see KI-13. The Pages deploy is green.
 - Rust CPU/MMU/device port: B16/B17a are done, Linux 3.10 and 3.19 boot on the
   Rust CPU, and the guest suite passes over Rust 9P; remaining work is B20
   parity.
