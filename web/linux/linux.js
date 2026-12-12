@@ -64,27 +64,46 @@ canvas.addEventListener("pointerdown", () => canvas.focus());
 async function fetchBytes(url, label, onProgress) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${label}: HTTP ${response.status}`);
-  const total = Number(response.headers.get("content-length") || 0);
-  if (!response.body || !total) {
+
+  // GitHub Pages gzips application/wasm, so `content-length` is the encoded
+  // size while the browser hands back the decoded body. Never size the output
+  // from that header; accumulate the chunks the stream actually yields.
+  const total = response.headers.has("content-encoding")
+    ? 0
+    : Number(response.headers.get("content-length") || 0);
+
+  if (!response.body) {
     const buf = new Uint8Array(await response.arrayBuffer());
     onProgress?.(buf.length, buf.length);
     return buf;
   }
+
   const reader = response.body.getReader();
-  const out = new Uint8Array(total);
-  let offset = 0;
+  const chunks = [];
+  let received = 0;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
-    out.set(value, offset);
-    offset += value.length;
-    onProgress?.(offset, total);
+    chunks.push(value);
+    received += value.length;
+    onProgress?.(received, total);
   }
-  return offset === total ? out : out.subarray(0, offset);
+
+  const out = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }
 
-// GitHub Pages serves the 3.19 Image as a static .gz (6.3 MB -> 3.2 MB).
+// GitHub Pages serves the 3.19 Image as a static .gz (6.3 MB -> 3.2 MB),
+// but a proxy that adds Content-Encoding may already have decoded it.
 async function gunzip(bytes) {
+  if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
+    return bytes; // already a raw kernel image
+  }
   if (typeof DecompressionStream === "undefined") {
     throw new Error(
       "this browser cannot decompress the kernel; use Chrome 80+, Firefox 113+, or Safari 16.4+",
@@ -116,8 +135,11 @@ async function boot() {
 
   for (const asset of ASSETS) {
     let bytes = await fetchBytes(asset.file, asset.label, (done, total) => {
-      const pct = total ? Math.floor((done / total) * 100) : 0;
-      setStatus(`loading ${asset.label}… ${pct}%`);
+      setStatus(
+        total
+          ? `loading ${asset.label}… ${Math.floor((done / total) * 100)}%`
+          : `loading ${asset.label}… ${(done / 1048576).toFixed(1)} MB`,
+      );
     });
     if (asset.gunzip) {
       setStatus(`unpacking ${asset.label}…`);
