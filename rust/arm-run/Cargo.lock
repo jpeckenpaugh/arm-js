@@ -7,9 +7,9 @@ name = "arm-run"
 version = "0.1.0"
 dependencies = [
  "arm9p-native",
- "gpu-device",
  "ldlt-arm-core",
  "ldlt-arm-devs",
+ "ldlt-gpu-device",
  "ldlt-gpu-protocol",
 ]
 
@@ -18,14 +18,6 @@ name = "arm9p-native"
 version = "0.1.0"
 dependencies = [
  "ldlt-arm9p",
-]
-
-[[package]]
-name = "gpu-device"
-version = "0.1.0"
-dependencies = [
- "ldlt-gles",
- "ldlt-gpu-protocol",
 ]
 
 [[package]]
@@ -53,6 +45,14 @@ checksum = "9ff1b4a7e45422153a24edc9db5ce57da6538158765b212761b72b19a4cdb442"
 [[package]]
 name = "ldlt-gles"
 version = "0.1.0"
+
+[[package]]
+name = "ldlt-gpu-device"
+version = "0.1.0"
+dependencies = [
+ "ldlt-gles",
+ "ldlt-gpu-protocol",
+]
 
 [[package]]
 name = "ldlt-gpu-protocol"

@@ -87,7 +87,7 @@ help:
 	  '  make game-app-check  scripted menu/game transcript on the wasm machine' \
 	  '  make world-maker-check  World Maker data drift + reference oracle (WORLD_MAKER_REF=$(WORLD_MAKER_REF))' \
 	  '  make gpu-protocol-test  GPU command protocol unit tests (fast)' \
-	  '  make gpu-device-test    GPU device + reference scene tests (fast)' \
+	  '  make gpu-device-test    sibling ldlt-gpu-device + reference scene tests (fast)' \
 	  '  make gpu-selftest       host-only 128x128 reference render + hash' \
 	  '  make gpu-app         run the appliance and choose menu item 10 (GPU demo)' \
 	  '  make gpu-check       build the appliance and assert the pinned GPU hash (Docker)' \
@@ -298,9 +298,10 @@ world-maker-check:
 	$(PYTHON) scripts/world-maker-oracle.py "$(WORLD_MAKER_REF)"
 
 # GPU appliance (B28): syscall 400 + published ldlt-gles device.
-# The protocol now lives in the standalone ldlt-gpu-protocol crate. Point this
-# at the sibling checkout (override GPU_PROTOCOL_DIR if it lives elsewhere).
+# The protocol and device now live in standalone crates. Point these at the
+# sibling checkouts (override GPU_PROTOCOL_DIR / GPU_DEVICE_DIR if needed).
 GPU_PROTOCOL_DIR ?= ../ldlt-gpu-protocol
+GPU_DEVICE_DIR ?= ../ldlt-gpu-device
 
 gpu-protocol-test:
 	@test -f "$(GPU_PROTOCOL_DIR)/Cargo.toml" || { \
@@ -310,7 +311,11 @@ gpu-protocol-test:
 	cargo test --manifest-path "$(GPU_PROTOCOL_DIR)/Cargo.toml"
 
 gpu-device-test:
-	cargo test --manifest-path rust/gpu-device/Cargo.toml
+	@test -f "$(GPU_DEVICE_DIR)/Cargo.toml" || { \
+	    echo "gpu-device-test: missing $(GPU_DEVICE_DIR); set GPU_DEVICE_DIR to the ldlt-gpu-device checkout" >&2; \
+	    exit 1; \
+	}
+	cargo test --manifest-path "$(GPU_DEVICE_DIR)/Cargo.toml"
 
 gpu-selftest:
 	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --gpu-selftest
