@@ -59,6 +59,24 @@ direction and can be host-paced by the browser's existing auto-step loop. The
 **Demo auto-play** mode starts the guest's own simple crumb-seeking policy;
 click **Take control** to return to manual play.
 
+## Linux 3.19 console
+
+`/linux/` boots the real Linux 3.19.8 + BusyBox 1.38.0 image on the same Rust
+A32 core compiled to wasm32. `rust/arm-linux-wasm` links the machine and the
+Lodolite terminal (`lterm`) into one module; the page only schedules
+`linux_run` slices, maps keys, and blits the framebuffer. The kernel is served
+gzipped (`Image-3.19.8.gz`) and decompressed with `DecompressionStream`.
+
+Rebuild and check it with:
+
+```sh
+make linux-wasm
+make linux-wasm-check
+```
+
+Artifacts are committed under `web/linux/` for the Pages deploy. The app bar's
+terminal icon links here from the root appliance.
+
 ## Build
 
 From the repository root:

@@ -8,19 +8,20 @@
 // arithmetic correctly.
 
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULTS = {
-  dir: resolve(ROOT, "build/linux-wasm"),
+  dir: resolve(ROOT, "web/linux"),
   chunks: 240,
   chunk: 500_000,
 };
 
 const ASSETS = [
   { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "dtb" },
-  { file: "Image-3.19.8", kind: 1, label: "kernel" },
+  { file: "Image-3.19.8.gz", kind: 1, label: "kernel", gunzip: true },
   { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
 ];
 
@@ -73,7 +74,8 @@ async function main() {
   };
 
   for (const asset of ASSETS) {
-    const bytes = readFileSync(off(asset.file));
+    let bytes = readFileSync(off(asset.file));
+    if (asset.gunzip) bytes = gunzipSync(bytes);
     if (bytes.length > w.linux_asset_cap()) {
       throw new Error(`${asset.label} does not fit the staging buffer`);
     }

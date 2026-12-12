@@ -46,10 +46,14 @@ Lodolite terminal) into one wasm32 module. The guest's PL011 is wired straight
 into the terminal parser, and a small in-memory 9P share backs `/v9fs`.
 
 ```sh
-make linux-wasm          # build the module + stage assets in build/linux-wasm/
+make linux-wasm          # build the module + refresh web/linux/ artifacts
 make linux-wasm-check    # headless Node gate (prompt, busybox, $((...)), /v9fs)
-make linux-wasm-serve    # http://localhost:8080/ (LINUX_WASM_PORT overrides)
+make linux-wasm-serve    # http://localhost:8080/linux/ (LINUX_WASM_PORT overrides)
 ```
+
+The deployable artifacts live in `web/linux/` (the kernel is shipped as
+`Image-3.19.8.gz` and unpacked in the browser). The game appliance links to the
+console from its app bar.
 
 The wasm build resolves `ldlt-arm-core` from the sibling checkout through
 `[patch.crates-io]`; the published 0.1.1 predates the ID-register and barrier

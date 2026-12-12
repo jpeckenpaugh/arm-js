@@ -8,7 +8,7 @@
 
 const ASSETS = [
   { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "DTB" },
-  { file: "Image-3.19.8", kind: 1, label: "kernel" },
+  { file: "Image-3.19.8.gz", kind: 1, label: "kernel", gunzip: true },
   { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
 ];
 
@@ -83,6 +83,17 @@ async function fetchBytes(url, label, onProgress) {
   return offset === total ? out : out.subarray(0, offset);
 }
 
+// GitHub Pages serves the 3.19 Image as a static .gz (6.3 MB -> 3.2 MB).
+async function gunzip(bytes) {
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error(
+      "this browser cannot decompress the kernel; use Chrome 80+, Firefox 113+, or Safari 16.4+",
+    );
+  }
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 function setStatus(text, ready = false) {
   statusEl.textContent = text;
   statusEl.classList.toggle("ready", ready);
@@ -104,10 +115,14 @@ async function boot() {
   const assetCap = wasm.linux_asset_cap();
 
   for (const asset of ASSETS) {
-    const bytes = await fetchBytes(asset.file, asset.label, (done, total) => {
+    let bytes = await fetchBytes(asset.file, asset.label, (done, total) => {
       const pct = total ? Math.floor((done / total) * 100) : 0;
       setStatus(`loading ${asset.label}… ${pct}%`);
     });
+    if (asset.gunzip) {
+      setStatus(`unpacking ${asset.label}…`);
+      bytes = await gunzip(bytes);
+    }
     if (bytes.length > assetCap) {
       throw new Error(`${asset.label} is ${bytes.length} bytes (cap ${assetCap})`);
     }
