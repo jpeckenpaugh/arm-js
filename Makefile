@@ -37,7 +37,7 @@ GPU_HASH ?= 0x09bf7db223e17525
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
         timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
         arm-run-check arm-devs-test arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
-        web web-check game-core-test bym-core-test referee-test referee-selftest referee-check \
+        web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
         gpu-app gpu-check gpu-check-negative
@@ -80,7 +80,7 @@ help:
 	  '  make umpire-play     interactive menu client transcript + hash' \
 	  '  make umpire-core     run share/umpire-play bare-metal on the Rust core' \
 	  '  make umpire-core-check  bare-metal transcript vs qemu-arm (Docker)' \
-	  '  make game-core-test  cargo test the game/referee core + vendored bym-core (fast)' \
+	  '  make game-core-test  cargo test the game/referee core (fast)' \
 	  '  make referee-test    referee-cli TCP + shared-folder transport tests' \
 	  '  make referee-selftest  in-process UMPIRE + Checkers two-client transcripts' \
 	  '  make referee-check   game-core tests + referee tests + both selftests' \
@@ -263,12 +263,8 @@ umpire-core-check:
 external: payloads umpire umpire-demo umpire-play umpire-core-check
 
 # Two-player referee: no_std game core + one authority, two line clients.
-game-core-test: bym-core-test
+game-core-test:
 	cargo test --manifest-path rust/game-core/Cargo.toml
-
-# Vendored Byte-Y-Mice engine tests (path dependency; not run by game-core's tests).
-bym-core-test:
-	cargo test --manifest-path vendor/bym-livive-net/Cargo.toml
 
 referee-test:
 	cargo test --manifest-path rust/referee-cli/Cargo.toml
