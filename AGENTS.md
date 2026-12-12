@@ -104,6 +104,7 @@ make world-maker-check WORLD_MAKER_REF=/path/to/lokarta
 make gpu-app
 make gpu-check
 make gpu-check-negative
+make gpu-frame-check   # same 128x128 frame through the wasm browser machine
 
 # Boot headless, no host filesystem (baseline)
 node misc/headless.js
@@ -195,6 +196,7 @@ rust/arm-cli/            micro-program trace driver
 rust/arm-run/            ELF loader + bare-metal runner (UMPIRE now; Linux B19)
 ../ldlt-gpu-device/      deterministic GLES device for syscall 400 (B28; standalone crate)
 scripts/gpu-check.py     scripted GPU appliance hash gate
+scripts/arm-gpu-frame-check.mjs  wasm GPU framebuffer + hash gate
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner
 eval/test_boot.py        unittest boot/eval suite

@@ -34,7 +34,7 @@ clocksource.
 | Byte-Y-Mice (1P) | published `ldlt-bym` 0.1.0, 15×19 tick-driven maze chase with `+`/`-`/`|` wall runs, crumb/cheese/shield/speed/boots, six creatures, heading arrows, seeded generated boards, life-loss Try-again beat, animated presentation frames, deterministic demo auto-play, repeatable `step`; 181 core tests at port |
 | Lokarta: World Maker (1P) | seeded RPG port (`lokarta-world-maker` contract), generated scene/venue/foe tables, town/shop/inn/hall, forest encounters with target selection, spells/boost, inventory, loot, leveling/stat allocation, defeat recovery, snapshot/restore; 184 core tests (suite total) |
 | ARM appliance menu | game-first menu then play mode; `make game-app-check` boots UMPIRE 1P/2P, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta: World Maker (nine games) |
-| GPU appliance (B28) | `syscall 400` hypercall serviced by `arm-run`; menu item 10 renders a 128×128 GLES frame with published `ldlt-gles` 0.1.0 through the standalone `ldlt-gpu-device` 0.1.0 crate, prints an ANSI preview and FNV hash. `make gpu-device-test` runs the sibling device crate tests; `make gpu-check` → `0x09bf7db223e17525`; `make gpu-check-negative` rejects a corrupt stream. Browser returns `ENOSYS` until B28d. |
+| GPU appliance (B28) | `syscall 400` hypercall serviced by `arm-run`; menu item 10 renders a 128×128 GLES frame with published `ldlt-gles` 0.1.0 through the standalone `ldlt-gpu-device` 0.1.0 crate, prints an ANSI preview and FNV hash. `make gpu-device-test` runs the sibling device crate tests; `make gpu-check` → `0x09bf7db223e17525`; `make gpu-check-negative` rejects a corrupt stream. The wasm browser machine (B28d) services the same hypercall through a static bump allocator, copies the RGBA8 frame into guest RAM, and exports `arm_gpu_fb_*`/`arm_gpu_present_seq`; `make gpu-frame-check` asserts the same hash headlessly. |
 | Reproducible scenarios | `make check`, `make scenarios`, `make external` |
 | UMPIRE RPS-0 | published `ldlt-umpire` 0.1.0; 44 core tests + 28/28 conformance; scenario fixtures remain under `vendor/umpire-livive-net/` |
 | Machine-readable eval + forensics + trace + coverage | `./eval.sh --json`, `eval/README.md` |
@@ -187,8 +187,6 @@ sake; the placeholder remains documented rather than hidden.
 - Browser OPFS port of save/restore and 9P.
 - Performance benchmarks / JS-vs-Rust differential metrics.
 - Non-`alloc` `no_std` variant.
-- Browser GPU renderer (B28d): `arm-wasm` needs a static allocator and the
-  syscall 400 implementation; the native appliance is complete.
 
 ## Completed since handoff
 
@@ -205,8 +203,11 @@ sake; the placeholder remains documented rather than hidden.
 - GPU appliance (B28): `syscall 400` hypercall, published `ldlt-gles` device
   wrapped by the standalone `ldlt-gpu-device` 0.1.0 crate (consumed via the
   `gpu-device` package alias), host/guest reference-scene hash
-  `0x09bf7db223e17525`, and `make gpu-app` / `make gpu-check`. `arm-wasm`
-  returns `ENOSYS` for the hypercall until B28d.
+  `0x09bf7db223e17525`, and `make gpu-app` / `make gpu-check`.
+- Browser GPU path (B28d): `arm-wasm` has an 8 MiB static bump allocator,
+  services syscall 400 with native validation/errno semantics, copies the
+  rendered frame into guest RAM, and exports framebuffer metadata plus a
+  present counter. `make gpu-frame-check` pins `0x09bf7db223e17525` on wasm.
 
 ## Recommended next steps (ordered)
 

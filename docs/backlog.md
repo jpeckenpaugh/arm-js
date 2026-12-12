@@ -82,7 +82,7 @@
 | B25 | 18 | 5 Hardening | Close rot vectors: generated guest-check list, time-boxed skip, blob provenance | S | B12 | set equality; hashes recorded | queued |
 | B26 | 16.5 | 4.5 Preconditions | Fix KI-12, require the 15-payload gate, add `arm-run` loader | M | B16 | `make arm-core-diff` 15/15; `make payload-gate`; `make arm-run-check` | **done** |
 | B27 | 16.6 | 4.6 Bare-metal | Run `share/umpire-play` on `arm-core` via ELF loader + SVC shim | M | B16 | `make umpire-core-check` 8/8 vs qemu-arm | **done** |
-| B28 | 21 | 6 GPU | GPU appliance: `syscall 400` hypercall + `ldlt-gles` device + guest demo | L | B27 | `make gpu-check` pins the 128×128 frame hash; `make game-app-check` stays green | **done** (native; B28d browser deferred-feasible) |
+| B28 | 21 | 6 GPU | GPU appliance: `syscall 400` hypercall + `ldlt-gles` device + guest demo | L | B27 | `make gpu-check` and `make gpu-frame-check` pin the 128×128 frame hash; `make game-app-check` stays green | **done** (native + B28d browser) |
 
 ## Sprint gates
 
@@ -397,20 +397,24 @@ Status: **ready (native)**.
   - **B28c guest:** menu item 10, `sys6` C shim, 128×128 RGBA8 framebuffer,
     32×16 ANSI truecolor preview, FNV-1a 64 frame hash; `make gpu-check` pins
     the hash.
-  - **B28d browser (deferred):** `arm-wasm` static bump allocator + syscall
-    400 + wasm transcript. Feasibility proven (20 KB wasm spike); not the user
-    gate.
+  - **B28d browser:** `arm-wasm` static bump allocator + syscall 400 with the
+    native validation/errno semantics, guest-RAM framebuffer copy, and
+    additive `arm_gpu_fb_ptr/len/width/height`, `arm_gpu_present_seq`,
+    `arm_gpu_fnv1a64`, and `arm_gpu_available` exports. The
+    `scripts/arm-gpu-frame-check.mjs` gate runs the same reference frame and
+    pinned hash headlessly.
 - **Validation:** `make gpu-check` (Docker + ARM target) builds the appliance,
   runs the scripted demo on `arm-run --baremetal`, and asserts the pinned hash;
-  `make gpu-device-test` and `make gpu-protocol-test` are Docker-free and in
-  `ci-local`; `make game-app-check` stays green; three runs produce the same
-  hash; a wrong expected hash fails.
-- **Exit:** native GPU demo with a pinned frame hash; browser feasibility and
-  follow-up documented; result snapshot in `docs/results/2026-12-08-gpu-appliance.md`.
-- **Status:** **done** (native B28a–c); B28d deferred-feasible. The native
-  gate is `make gpu-check` (hash `0x09bf7db223e17525`); `make gpu-app` opens
-  the appliance menu, where item 10 renders the demo. The browser machine
-  returns `ENOSYS` until B28d.
+  `make gpu-frame-check` does the same through the wasm machine and its
+  framebuffer exports; `make gpu-device-test` and `make gpu-protocol-test` are
+  Docker-free and in `ci-local`; `make game-app-check` stays green; three runs
+  produce the same hash; a wrong expected hash fails.
+- **Exit:** native and browser GPU demos with a pinned frame hash; result
+  snapshot in `docs/results/2026-12-08-gpu-appliance.md`.
+- **Status:** **done** (B28a–d). The gates are `make gpu-check` and
+  `make gpu-frame-check` (hash `0x09bf7db223e17525`); `make gpu-app` opens the
+  appliance menu, where item 10 renders the demo. The browser machine exposes
+  the presented frame for canvas blitting without changing ABI version 1.
 
 ## Prompt template for each turn
 

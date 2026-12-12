@@ -18,6 +18,9 @@
 //! arm_in_ptr()/arm_in_cap()        line input staging
 //! arm_in_push(len)/arm_in_clear()
 //! arm_pc()/arm_exit_code()/arm_fault()/arm_loaded()
+//! arm_gpu_available()              1 when syscall 400 is serviced
+//! arm_gpu_fb_ptr()/arm_gpu_fb_len()/arm_gpu_fb_width()/arm_gpu_fb_height()
+//! arm_gpu_present_seq()/arm_gpu_fnv1a64()
 //! ```
 //!
 //! `read` with no queued input returns `NeedInput` with the PC still on the
@@ -27,9 +30,15 @@
 
 #![no_std]
 
+extern crate alloc;
+
+use core::alloc::{GlobalAlloc, Layout};
 use core::ptr::addr_of_mut;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use arm_core::{Bus, Cpu, Trap};
+use ldlt_gpu_device::{fnv1a64, GpuDevice};
+use ldlt_gpu_protocol::{errno, validate_request, MAX_FB_BYTES};
 
 const ABI_VERSION: u32 = 1;
 
@@ -49,10 +58,59 @@ const STATUS_DRAIN: i32 = 4;
 const SYSCALL_READ: u32 = 3;
 const SYSCALL_WRITE: u32 = 4;
 const SYSCALL_EXIT_GROUP: u32 = 248;
-/// GPU hypercall reserved by the native appliance (B28). The browser machine
-/// implements it in the deferred B28d follow-up; until then, return ENOSYS so
-/// the guest's GPU menu item degrades cleanly instead of faulting.
+/// GPU hypercall serviced by the native appliance (B28) and, since B28d, by the
+/// browser machine through the same `ldlt-gpu-device` crate.
 const SYSCALL_GPU_SUBMIT: u32 = 400;
+
+// `ldlt-gles` allocates its surfaces/buffers through `alloc`. wasm32 has no
+// system allocator, so provide a small static bump arena. Deallocation only
+// rewinds when the freed block is the most recent allocation (the common
+// Vec-drop pattern); otherwise the bytes stay reserved. 8 MiB covers a
+// 256x256 device (the protocol cap) plus transient renderer buffers.
+const ALLOC_ARENA_SIZE: usize = 8 * 1024 * 1024;
+
+#[repr(align(16))]
+#[allow(dead_code)] // the field is addressed through `addr_of_mut!`
+struct AllocArena([u8; ALLOC_ARENA_SIZE]);
+
+static mut ALLOC_ARENA: AllocArena = AllocArena([0; ALLOC_ARENA_SIZE]);
+static ALLOC_NEXT: AtomicUsize = AtomicUsize::new(0);
+
+struct BumpAllocator;
+
+unsafe impl GlobalAlloc for BumpAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let align = layout.align();
+        let current = ALLOC_NEXT.load(Ordering::Relaxed);
+        let start = match current.checked_add(align - 1) {
+            Some(value) => value & !(align - 1),
+            None => return core::ptr::null_mut(),
+        };
+        let end = match start.checked_add(layout.size()) {
+            Some(value) if value <= ALLOC_ARENA_SIZE => value,
+            _ => return core::ptr::null_mut(),
+        };
+        ALLOC_NEXT.store(end, Ordering::Relaxed);
+        // SAFETY: `start..end` is inside the static arena and the arena base is
+        // 16-byte aligned; wasm32 is single-threaded.
+        unsafe { (addr_of_mut!(ALLOC_ARENA) as *mut u8).add(start) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        let base = addr_of_mut!(ALLOC_ARENA) as usize;
+        let start = ptr as usize;
+        let end = start.saturating_add(layout.size());
+        if start >= base
+            && end <= base + ALLOC_ARENA_SIZE
+            && end == base + ALLOC_NEXT.load(Ordering::Relaxed)
+        {
+            ALLOC_NEXT.store(start - base, Ordering::Relaxed);
+        }
+    }
+}
+
+#[global_allocator]
+static GLOBAL_ALLOCATOR: BumpAllocator = BumpAllocator;
 
 static mut RAM: [u8; RAM_SIZE] = [0; RAM_SIZE];
 static mut ELF: [u8; ELF_CAP] = [0; ELF_CAP];
@@ -66,6 +124,16 @@ static mut CPU: Cpu = Cpu::new();
 static mut LOADED: bool = false;
 static mut EXIT_CODE: i32 = 0;
 static mut FAULT: i32 = 0;
+
+static mut GPU: Option<GpuDevice> = None;
+/// Scratch RGBA8 target for `GpuDevice::submit`; copied into guest RAM only
+/// after a successful render.
+static mut GPU_FB: [u8; MAX_FB_BYTES] = [0; MAX_FB_BYTES];
+static mut GPU_FB_ADDR: u32 = 0;
+static mut GPU_FB_LEN: u32 = 0;
+static mut GPU_FB_WIDTH: u32 = 0;
+static mut GPU_FB_HEIGHT: u32 = 0;
+static mut GPU_PRESENT_SEQ: u32 = 0;
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
@@ -137,6 +205,88 @@ fn ram_read(addr: u32, out: &mut [u8]) -> Result<(), Trap> {
         core::ptr::copy_nonoverlapping(ram_ptr().add(start), out.as_mut_ptr(), out.len());
     }
     Ok(())
+}
+
+fn ram_range_ok(addr: u32, len: usize) -> bool {
+    let start = addr as usize;
+    match start.checked_add(len) {
+        Some(end) => end <= RAM_SIZE,
+        None => false,
+    }
+}
+
+/// Reset the lazily-created GPU device and its presented-frame metadata.
+fn gpu_reset() {
+    unsafe {
+        GPU = None;
+        GPU_FB_ADDR = 0;
+        GPU_FB_LEN = 0;
+        GPU_FB_WIDTH = 0;
+        GPU_FB_HEIGHT = 0;
+        GPU_PRESENT_SEQ = 0;
+        // The only allocator users are the GPU device and the renderer, and
+        // the device has just been dropped, so the whole bump arena is free.
+        ALLOC_NEXT.store(0, Ordering::Relaxed);
+    }
+}
+
+/// Validate and service `SYS_GPU_SUBMIT`, mirroring native
+/// `arm-run::service_gpu`: frozen validation order, ARM-RAM bounds checks,
+/// device reuse by dimensions, and the rendered RGBA8 copy into guest RAM.
+#[allow(clippy::too_many_arguments)]
+fn service_gpu(
+    cmd_ptr: u32,
+    cmd_len: usize,
+    fb_ptr: u32,
+    fb_len: usize,
+    width: u32,
+    height: u32,
+) -> i32 {
+    if let Err(error) = validate_request(cmd_len, fb_len, width, height) {
+        return error.errno();
+    }
+    if !ram_range_ok(cmd_ptr, cmd_len) {
+        return -errno::EFAULT;
+    }
+    if !ram_range_ok(fb_ptr, fb_len) {
+        return -errno::EFAULT;
+    }
+
+    // SAFETY: wasm32 is single-threaded and the range was checked above.
+    let cmd = unsafe { core::slice::from_raw_parts(ram_ptr().add(cmd_ptr as usize), cmd_len) };
+
+    // SAFETY: single-threaded wasm; no live aliases across an export.
+    let gpu = unsafe { &mut *addr_of_mut!(GPU) };
+    if gpu.as_ref().map(GpuDevice::dimensions) != Some((width, height)) {
+        *gpu = None;
+        match GpuDevice::new(width, height) {
+            Ok(device) => *gpu = Some(device),
+            Err(error) => return error.errno(),
+        }
+    }
+    let device = match gpu.as_mut() {
+        Some(device) => device,
+        None => return -errno::EIO,
+    };
+
+    // SAFETY: `fb_len` is bounded by `MAX_FB_BYTES` by validation.
+    let fb = unsafe { core::slice::from_raw_parts_mut(addr_of_mut!(GPU_FB) as *mut u8, fb_len) };
+    match device.submit(cmd, fb) {
+        Ok(written) => {
+            if ram_write(fb_ptr, &fb[..written as usize]).is_err() {
+                return -errno::EFAULT;
+            }
+            unsafe {
+                GPU_FB_ADDR = fb_ptr;
+                GPU_FB_LEN = written;
+                GPU_FB_WIDTH = width;
+                GPU_FB_HEIGHT = height;
+                GPU_PRESENT_SEQ = GPU_PRESENT_SEQ.wrapping_add(1);
+            }
+            written as i32
+        }
+        Err(error) => error.errno(),
+    }
 }
 
 struct FlatBus;
@@ -298,6 +448,7 @@ pub extern "C" fn arm_load(len: u32) -> i32 {
         FAULT = 0;
         LOADED = false;
     }
+    gpu_reset();
 
     let entry = match load_elf(bytes) {
         Ok(entry) => entry,
@@ -399,9 +550,15 @@ pub extern "C" fn arm_run(max_steps: u32) -> i32 {
                         return STATUS_EXITED;
                     }
                     SYSCALL_GPU_SUBMIT => {
-                        // B28d: attach the wasm GPU device. For now the guest
-                        // prints "GPU unavailable (ENOSYS)" and returns.
-                        cpu.regs[0] = (-38i32) as u32;
+                        let result = service_gpu(
+                            cpu.regs[0],
+                            cpu.regs[1] as usize,
+                            cpu.regs[2],
+                            cpu.regs[3] as usize,
+                            cpu.regs[4],
+                            cpu.regs[5],
+                        );
+                        cpu.regs[0] = result as u32;
                         cpu.resume_at(pc.wrapping_add(4));
                     }
                     other => {
@@ -505,4 +662,57 @@ pub extern "C" fn arm_fault() -> i32 {
 #[no_mangle]
 pub extern "C" fn arm_loaded() -> u32 {
     unsafe { if LOADED { 1 } else { 0 } }
+}
+
+// ---------------------------------------------------------------------------
+// Additive GPU presentation exports (ABI 1). `arm_gpu_fb_ptr` is a pointer into
+// the exported wasm memory at the guest's `fb_ptr`; the host can wrap it in a
+// `Uint8ClampedArray`/`ImageData` without knowing ARM addresses.
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_available() -> u32 {
+    1
+}
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_fb_ptr() -> *const u8 {
+    let addr = unsafe { GPU_FB_ADDR as usize };
+    if addr >= RAM_SIZE {
+        return core::ptr::null();
+    }
+    // SAFETY: `addr` points inside the static RAM arena.
+    unsafe { ram_ptr().add(addr) as *const u8 }
+}
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_fb_len() -> u32 {
+    unsafe { GPU_FB_LEN }
+}
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_fb_width() -> u32 {
+    unsafe { GPU_FB_WIDTH }
+}
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_fb_height() -> u32 {
+    unsafe { GPU_FB_HEIGHT }
+}
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_present_seq() -> u32 {
+    unsafe { GPU_PRESENT_SEQ }
+}
+
+#[no_mangle]
+pub extern "C" fn arm_gpu_fnv1a64() -> u64 {
+    let addr = unsafe { GPU_FB_ADDR as usize };
+    let len = unsafe { GPU_FB_LEN as usize };
+    if addr >= RAM_SIZE || len > RAM_SIZE - addr {
+        return fnv1a64(&[]);
+    }
+    // SAFETY: frame range was validated when the frame was presented.
+    let bytes = unsafe { core::slice::from_raw_parts(ram_ptr().add(addr), len) };
+    fnv1a64(bytes)
 }

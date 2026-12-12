@@ -40,7 +40,7 @@ GPU_HASH ?= 0x09bf7db223e17525
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
-        gpu-app gpu-check gpu-check-negative
+        gpu-app gpu-check gpu-check-negative gpu-frame-check
 
 help:
 	@printf '%s\n' \
@@ -92,6 +92,7 @@ help:
 	  '  make gpu-app         run the appliance and choose menu item 10 (GPU demo)' \
 	  '  make gpu-check       build the appliance and assert the pinned GPU hash (Docker)' \
 	  '  make gpu-check-negative  corrupt-stream control must fail loudly' \
+	  '  make gpu-frame-check  browser wasm GPU framebuffer path + pinned hash' \
 	  '  make web            build the wasm32 browser machine + site assets' \
 	  '  make web-check      headless wasm machine + game appliance checks' \
 	  '  make external        payloads + umpire + both demos' \
@@ -342,6 +343,11 @@ gpu-check: game-app
 gpu-check-negative:
 	$(PYTHON) scripts/gpu-check.py --negative
 
+# Browser GPU path (B28d): syscall 400 serviced by the wasm machine.
+gpu-frame-check: web
+	node scripts/arm-gpu-frame-check.mjs \
+	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
+
 # Browser machine: arm-core + ELF loader + syscall shim compiled to wasm32.
 # The site is served from web/ (GitHub Pages, main:/web).
 web:
@@ -371,6 +377,8 @@ web-check: web
 	node scripts/arm-wasm-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/umpire-play.elf
 	node scripts/game-app-check.mjs \
+	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
+	node scripts/arm-gpu-frame-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
 
 clean-logs:

@@ -7,6 +7,8 @@ name = "arm-wasm"
 version = "0.1.0"
 dependencies = [
  "ldlt-arm-core",
+ "ldlt-gpu-device",
+ "ldlt-gpu-protocol",
 ]
 
 [[package]]
@@ -14,3 +16,25 @@ name = "ldlt-arm-core"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "704c58963b1ddf8e425f6b7fb77d97ccb8bcc789349d57a7c78542a2f88a7548"
+
+[[package]]
+name = "ldlt-gles"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1efdb0b8560b74b343ca859d3751bd82f3f2d6112a8e5bbe782246026351af43"
+
+[[package]]
+name = "ldlt-gpu-device"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9d046ded2e782be06349bff205c4ecedda4070f25095fc1e3caee1fcc7104b9"
+dependencies = [
+ "ldlt-gles",
+ "ldlt-gpu-protocol",
+]
+
+[[package]]
+name = "ldlt-gpu-protocol"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2db1c021e9b3a642d4d35a36e2e7c7e2a7a9a552ab1d1e8ef3cf35cc74d7928"
