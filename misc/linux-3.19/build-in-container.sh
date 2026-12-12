@@ -133,6 +133,7 @@ mkdir -p "$initramfs_root"
     # "~ #" detection working.
     awk -v ps1="PS1='~ # '" '
         /^export HOME=\/root$/ { print; print ps1; print "export PS1"; next }
+        /^exec \/bin\/setsid/ { print "/bin/stty -echo 2>/dev/null || true" }
         { print }
     ' init > init.new && mv init.new init
     chmod 0755 init

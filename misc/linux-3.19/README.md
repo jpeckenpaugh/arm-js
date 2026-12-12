@@ -46,11 +46,11 @@ release), replacing the stock 1.20.2 binary from 2012. It is:
 - built with the musl `arm-linux-musleabi` cross toolchain (GCC 11.2.1),
 - static, EABI soft-float, large-file support, non-PIE,
 - compiled with BusyBox's size-optimized `-Oz` path and stripped,
-- restricted to the initramfs applet set (`busybox`, `grep`, core shell tools),
+- restricted to the initramfs applet set (`busybox`, `grep`, `stty`, core shell tools),
   with a usable ash: job control, aliases, tab completion, history, and
   POSIX `$((...))` math.
 
-The resulting binary is about 262 KiB. The stock `/init`, device nodes, and
+The resulting binary is about 269 KiB. The stock `/init`, device nodes, and
 directory layout are preserved. `make install` recreates the applet links, and
 `/bin/setsid` is added because the stock `/init` calls it by that path.
 
@@ -74,9 +74,9 @@ make linux-3.19-boot
 make linux-3.19-check
 ```
 
-The interactive make targets temporarily disable the host terminal's local
-echo. The guest serial console still echoes the line once, which is normal
-TTY behavior; the old duplicate echo came from both the host and the guest.
+The 3.19 init turns off the guest TTY echo. The host terminal keeps its
+local echo, so you see what you type (including backspace), and the guest does
+not echo the line a second time.
 The boot reuses the stock initramfs, repacked as gzip. 3.19's LZO initrd path
 rejects the stock lzop file (`Initramfs unpacking failed: file corrupted`);
 the same cpio stream as gzip unpacks cleanly.
