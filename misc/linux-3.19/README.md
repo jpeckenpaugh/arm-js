@@ -63,6 +63,11 @@ Put files in `./share` to see them in the guest. Override the host directory
 with `LINUX_319_SHARE=/path` or pass an explicit `--9p` in
 `RUST_BOOT_ARGS`.
 
+Interactive boots are unlimited by default (`--max-steps 0`). The Linux idle
+loop keeps retiring instructions while the shell sits still, so a fixed
+instruction cap would eventually stop an otherwise healthy session. Pass
+`RUST_BOOT_ARGS="--max-steps N"` or set `LINUX_319_MAX_STEPS=N` to impose one.
+
 3.19's 9P client defaults to 9P2000.L. The emulated `ldlt-arm9p` server speaks
 9P2000.u, so the build patches the initramfs mount line to
 `trans=virtio,version=9p2000.u`. Without a share the DTB node still exists but

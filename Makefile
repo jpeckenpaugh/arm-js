@@ -58,12 +58,12 @@ help:
 	  '  make arm-core-diff   published ldlt-arm-core micro-traces vs the JS CPU oracle' \
 	  '  make arm-run-check   validate boot images load at the vexpress addresses (fast)' \
 	  '  make arm9p-native-test  cargo test the native 9P HostFs (fast)' \
-	  '  make rust-boot       boot Linux 3.10 on the Rust CPU (interactive; B19)' \
+	  '  make rust-boot       boot Linux 3.10 on the Rust CPU (interactive, unlimited)' \
 	  '  make rust-boot-check scripted boot to the guest shell on the Rust CPU' \
 	  '  make rust-9p-check   boot with a host share and read/write /v9fs on the Rust CPU' \
 	  '  make rust-eval       run the full 46-check guest suite on the Rust boot + /v9fs' \
 	  '  make linux-3.19-build  build Linux 3.19.8 in the pinned Docker builder' \
-	  '  make linux-3.19-boot   boot 3.19.8 with $(LINUX_319_SHARE) at /v9fs' \
+	  '  make linux-3.19-boot   boot 3.19.8 with $(LINUX_319_SHARE) at /v9fs (unlimited)' \
 	  '  make linux-3.19-check  scripted 3.19.8 boot to the guest shell' \
 	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
@@ -173,8 +173,14 @@ arm9p-native-test:
 # Boot the stock Linux image on the Rust CPU. Interactive; pass extra flags in
 # RUST_BOOT_ARGS (e.g. RUST_BOOT_ARGS="--max-steps 2000000 --trace-pc 100000").
 RUST_BOOT_ARGS ?=
+# Interactive boots are unlimited by default. The guest keeps executing its
+# idle loop while the shell sits still, so a finite instruction cap would
+# eventually kick an interactive session out. Pass RUST_BOOT_ARGS="--max-steps N"
+# to impose one.
+RUST_BOOT_MAX_STEPS ?= 0
 rust-boot:
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- --boot $(RUST_BOOT_ARGS)
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --boot --max-steps $(RUST_BOOT_MAX_STEPS) $(RUST_BOOT_ARGS)
 
 # Scripted P0 gate: boot to `~ #` on the Rust CPU and echo a marker.
 rust-boot-check:
@@ -190,6 +196,7 @@ LINUX_319_INITRAMFS ?= $(LINUX_319_DIR)/initramfs-3.19.8.cpio.gz
 # host side to ./share so `make linux-3.19-boot` works out of the box.
 LINUX_319_SHARE ?= $(SHARE)
 LINUX_319_9P_ARGS ?= --9p $(LINUX_319_SHARE)
+LINUX_319_MAX_STEPS ?= 0
 
 linux-3.19-build:
 	./misc/linux-3.19/build.sh
@@ -203,7 +210,8 @@ linux-3.19-share:
 linux-3.19-boot: linux-3.19-share
 	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
 	    --boot --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
-	    --initramfs $(LINUX_319_INITRAMFS) $(LINUX_319_9P_ARGS) $(RUST_BOOT_ARGS)
+	    --initramfs $(LINUX_319_INITRAMFS) --max-steps $(LINUX_319_MAX_STEPS) \
+	    $(LINUX_319_9P_ARGS) $(RUST_BOOT_ARGS)
 
 linux-3.19-check: linux-3.19-share
 	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-300} \

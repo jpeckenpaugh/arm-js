@@ -298,12 +298,17 @@ pub fn run(opts: &BootOptions) -> u8 {
     cpu.vbar = 0; // low vectors until CP15 VBAR support lands
     cpu.set_pc(IMAGE_BASE);
 
+    let step_limit = if opts.max_steps == 0 {
+        "unlimited".to_string()
+    } else {
+        format!("{} steps max", opts.max_steps)
+    };
     eprintln!(
-        "arm-run: boot starting at pc {:#010x} (r1={}, dtb={:#010x}, {} steps max, {})",
+        "arm-run: boot starting at pc {:#010x} (r1={}, dtb={:#010x}, {}, {})",
         cpu.pc(),
         MACHINE_ID,
         DTB_BASE,
-        opts.max_steps,
+        step_limit,
         if opts.realtime {
             "realtime"
         } else {
