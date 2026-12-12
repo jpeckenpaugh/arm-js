@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>arm-rs · GPU framebuffer demo</title>
+    <meta
+      name="description"
+      content="Two GPU paths side by side: the real ARM guest 128×128 framebuffer submitted through syscall 400, and the host-side GLES wasm sidecar spinning Human-in-the-Loop at 320×320."
+    />
+    <meta name="theme-color" content="#060b09" />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./gpu.css" />
+  </head>
+  <body class="gpu-page">
+    <div class="gpu-app">
+      <header class="gpu-bar">
+        <a class="gpu-brand" href="./" aria-label="Back to the game appliance">
+          <span class="brand-mark" aria-hidden="true">AR</span>
+          <span class="brand-text">
+            <strong>arm-rs</strong>
+            <span>GPU demo</span>
+          </span>
+        </a>
+
+        <div class="gpu-bar-actions">
+          <a class="gpu-back" href="./">← Terminal</a>
+          <a
+            class="icon-button"
+            href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
+            aria-label="Source code on GitHub"
+            title="Source code"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M14 4h6v6"></path>
+              <path d="M20 4l-9 9"></path>
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
+            </svg>
+          </a>
+        </div>
+      </header>
+
+      <main class="gpu-main">
+        <section class="gpu-intro" aria-labelledby="gpu-heading">
+          <p class="eyebrow">Two independent framebuffer paths</p>
+          <h1 id="gpu-heading">GPU framebuffers, honestly labelled</h1>
+          <p>
+            The left card is the <strong>real ARM guest</strong>: the
+            <code>game-appliance.elf</code> binary runs on the Rust A32 core in
+            wasm32, selects its GPU menu item, and submits a 128×128 RGBA8 frame
+            through <code>syscall 400</code>. The right card is a
+            <strong>host GPU sidecar</strong>: the separately published
+            <code>ldlt-gpu-web</code> wasm module renders the Human-in-the-Loop
+            model spin. It is not ARM guest rendering and makes no such claim.
+          </p>
+        </section>
+
+        <div class="gpu-grid">
+          <section class="gpu-card" aria-labelledby="arm-card-title">
+            <header class="gpu-card-head">
+              <div>
+                <h2 id="arm-card-title">ARM GPU device · 128×128</h2>
+                <p class="gpu-kicker">Real ARM guest framebuffer · syscall 400</p>
+              </div>
+              <span class="gpu-tag guest">ARM guest</span>
+            </header>
+
+            <div class="gpu-canvas-frame">
+              <canvas
+                id="arm-canvas"
+                class="gpu-canvas"
+                width="128"
+                height="128"
+                aria-label="128 by 128 framebuffer rendered by the ARM guest"
+              ></canvas>
+            </div>
+
+            <p class="gpu-note">
+              <code>arm-machine.wasm</code> loads the freestanding appliance,
+              feeds <code>10</code> to the guest menu, and stops when
+              <code>arm_gpu_present_seq()</code> is non-zero. The canvas is the
+              guest's own framebuffer copied from wasm memory; no pixels are
+              synthesized in JavaScript.
+            </p>
+
+            <dl class="gpu-facts">
+              <div>
+                <dt>Status</dt>
+                <dd id="arm-status" role="status" aria-live="polite">starting…</dd>
+              </div>
+              <div>
+                <dt>Frame</dt>
+                <dd id="arm-dims">128 × 128 RGBA8</dd>
+              </div>
+              <div>
+                <dt>Guest hash</dt>
+                <dd><code id="arm-hash">—</code></dd>
+              </div>
+              <div>
+                <dt>Expected</dt>
+                <dd><code>0x09bf7db223e17525</code></dd>
+              </div>
+              <div>
+                <dt>Verdict</dt>
+                <dd id="arm-verdict">—</dd>
+              </div>
+            </dl>
+
+            <div class="gpu-controls">
+              <button type="button" id="arm-run" class="gpu-button">Run again</button>
+              <span class="gpu-hint">Reboots the wasm machine and replays menu item 10.</span>
+            </div>
+
+            <p id="arm-error" class="gpu-error" hidden></p>
+          </section>
+
+          <section class="gpu-card" aria-labelledby="human-card-title">
+            <header class="gpu-card-head">
+              <div>
+                <h2 id="human-card-title">Human-in-the-Loop · 320×320 · 10 fps</h2>
+                <p class="gpu-kicker">Host GLES wasm sidecar · not ARM guest rendering</p>
+              </div>
+              <span class="gpu-tag sidecar">Host sidecar</span>
+            </header>
+
+            <div class="gpu-canvas-frame">
+              <canvas
+                id="human-canvas"
+                class="gpu-canvas gpu-canvas-checker"
+                width="320"
+                height="320"
+                aria-label="320 by 320 Human-in-the-Loop model spin rendered by the host GPU sidecar"
+              ></canvas>
+            </div>
+
+            <p class="gpu-note">
+              The published <code>ldlt_gpu_web.wasm</code> sidecar runs
+              <code>gpu_run_spin(2, frame)</code> every 100 ms. The transparent
+              model is composited over a checkerboard. The frame SHA-256 comes
+              from the sidecar's <code>gpu_hash_ptr/len</code>; the 50-frame
+              sequence hash is SHA-256 over the concatenated RGBA frames and is
+              compared with the published sequence pin.
+            </p>
+
+            <dl class="gpu-facts">
+              <div>
+                <dt>Status</dt>
+                <dd id="human-status" role="status" aria-live="polite">starting…</dd>
+              </div>
+              <div>
+                <dt>Frame</dt>
+                <dd id="human-dims">320 × 320 RGBA8</dd>
+              </div>
+              <div>
+                <dt>Frame SHA-256</dt>
+                <dd><code id="human-hash">—</code></dd>
+              </div>
+              <div>
+                <dt>Sequence SHA-256</dt>
+                <dd><code id="human-sequence">waiting for a full 50-frame loop…</code></dd>
+              </div>
+              <div>
+                <dt>Expected sequence</dt>
+                <dd><code>82020feb3d31751e9d35b9d3fc414b01b707db319fd55dc65ada1a9d65a2b496</code></dd>
+              </div>
+              <div>
+                <dt>Verdict</dt>
+                <dd id="human-verdict">—</dd>
+              </div>
+            </dl>
+
+            <div class="gpu-controls">
+              <button type="button" id="human-toggle" class="gpu-button">Pause</button>
+              <span id="human-counter" class="gpu-hint" aria-live="polite">frame 0 / 50</span>
+            </div>
+
+            <p id="human-error" class="gpu-error" hidden></p>
+          </section>
+        </div>
+
+        <section class="gpu-footer" aria-label="About these GPU paths">
+          <p>
+            Both wasm modules are served locally from this directory; there are
+            no CDN or third-party runtime dependencies. The ARM card is the
+            B28d <code>arm-wasm</code> device path and the same frame asserted by
+            <code>make gpu-frame-check</code>. The sidecar card consumes the
+            published <code>ldlt-gpu</code> wasm artifact and its manifest
+            sequence pin.
+          </p>
+          <p class="gpu-links">
+            <a href="./">Game appliance terminal</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/jpeckenpaugh/ldlt-gpu">ldlt-gpu</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/jpeckenpaugh/arm-rs-livive-net">arm-rs</a>
+          </p>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./gpu-demo.js?v=20261212a"></script>
+  </body>
+</html>

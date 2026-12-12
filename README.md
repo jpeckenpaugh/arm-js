@@ -60,7 +60,14 @@ Browser machine and headless checks:
 ```sh
 make web              # build the wasm32 machine and site assets
 make web-check        # run the wasm machine and appliance transcript checks
+make gpu-frame-check  # 128×128 ARM guest framebuffer hash (B28d)
+node scripts/gpu-demo-browser-check.mjs  # headless Chrome: both /gpu.html canvases
 ```
+
+The live site has two pages: the terminal appliance at `/` and the
+[GPU framebuffer demo](web/gpu.html) at `/gpu.html`. The demo places the real
+ARM guest's 128×128 syscall-400 frame next to the separately published
+Human-in-the-Loop 320×320 host GLES sidecar, with both hashes visible.
 
 ## Documentation
 

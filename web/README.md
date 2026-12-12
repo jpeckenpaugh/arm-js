@@ -79,10 +79,41 @@ for the older single-game demo.
 node scripts/game-app-check.mjs
 node web/actions.check.mjs          # parser grammar, DOM-free
 node scripts/arm-wasm-check.mjs     # older umpire-play transcript
+node scripts/arm-gpu-frame-check.mjs  # B28d 128×128 guest framebuffer hash
+node scripts/gpu-demo-browser-check.mjs  # headless Chrome, both demo canvases
 python3 -m http.server 8000 --directory web
 ```
 
-Open <http://localhost:8000/>.
+Open <http://localhost:8000/> for the terminal and
+<http://localhost:8000/gpu.html> for the GPU framebuffer demo.
+
+## GPU framebuffer demo
+
+`gpu.html` shows two independent framebuffer paths in responsive cards:
+
+| Card | Source | Frame | Evidence |
+|---|---|---|---|
+| ARM GPU device | real `game-appliance.elf` on `arm-machine.wasm`, syscall 400 | 128×128 RGBA8 | FNV-1a 64 `0x09bf7db223e17525` |
+| Human-in-the-Loop | published `ldlt_gpu_web.wasm` host sidecar | 320×320 RGBA8 at 10 fps | per-frame SHA-256 plus 50-frame sequence SHA-256 `82020feb3d31751e9d35b9d3fc414b01b707db319fd55dc65ada1a9d65a2b496` |
+
+The ARM card boots the guest, feeds menu item `10`, and blits
+`arm_gpu_fb_ptr/len/width/height` only after `arm_gpu_present_seq()` is
+non-zero. It displays `arm_gpu_fnv1a64()` and checks it against both the pinned
+value and a fresh FNV pass over the framebuffer bytes; JavaScript never
+synthesizes the frame.
+
+The Human card instantiates the published GLES sidecar and calls
+`gpu_run_spin(2, frame)` every 100 ms. The transparent model is composited over
+a CSS checkerboard. The **host GPU sidecar** label is deliberate: this is not
+ARM guest rendering. `gpu-demo-browser-check.mjs` serves the directory, loads
+the page in headless Chrome, reads both canvases back, asserts the hashes and
+dimensions, and writes a screenshot (default under the system temp directory;
+pass `--out` to choose a path).
+
+`ldlt_gpu_web.wasm` is the canonical published sidecar artifact copied from
+the `ldlt-gpu` repository. Its sha256 is
+`24ff34a36ca3ab2ba94cb4237aa704b1245b2de4b87329c41dda37e600020e06`, matching
+`ldlt-gpu/web/manifest.json`. Re-copy it when the published sidecar moves.
 
 `scripts/game-app-check.mjs` loads `share/game-appliance` into the wasm machine
 and plays a scripted menu transcript: UMPIRE 1P seed 42 with `r,p,s,r,p`

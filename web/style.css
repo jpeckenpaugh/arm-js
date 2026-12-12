@@ -555,6 +555,15 @@ button {
   margin: 0 0 0.9rem;
 }
 
+.sheet-body a {
+  color: var(--green);
+  text-decoration: none;
+}
+
+.sheet-body a:hover {
+  text-decoration: underline;
+}
+
 .sheet-body h3 {
   margin: 1.3rem 0 0.5rem;
   font-size: 0.68rem;

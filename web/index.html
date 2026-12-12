@@ -72,6 +72,17 @@
           </button>
           <a
             class="icon-button"
+            href="./gpu.html"
+            aria-label="GPU framebuffer demo"
+            title="GPU framebuffer demo"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+              <path d="M8 21h8M12 17v4"></path>
+              <path d="M7 8h4M7 11h7M7 14h2"></path>
+            </svg>
+          </a>
+          <a
+            class="icon-button"
             href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
             aria-label="Source code on GitHub"
             title="Source code"
@@ -194,6 +205,15 @@
           No game rules, scorekeeping, or randomness live in JavaScript. The
           hypervisor only loads the ELF, moves stdin/stdout, and schedules the
           CPU.
+        </p>
+
+        <h3>GPU framebuffer demo</h3>
+        <p>
+          The <a href="./gpu.html">GPU framebuffer demo</a> shows the real ARM
+          guest's 128×128 framebuffer from syscall 400 next to the separately
+          published host GLES sidecar spinning Human-in-the-Loop at 320×320.
+          The two paths are labelled separately: only the first is ARM guest
+          rendering.
         </p>
       </div>
 
