@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>arm-rs · 3D Workloads</title>
+    <meta
+      name="description"
+      content="The real ARM appliance selects one of four 3D workloads (Gem, NPU, Human-in-the-Loop, Buddha); the host GLES wasm sidecar renders the selected model at 320×320 and 10 fps."
+    />
+    <meta name="theme-color" content="#060b09" />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./gpu.css" />
+    <link rel="stylesheet" href="./spin.css" />
+  </head>
+  <body class="gpu-page spin-page">
+    <div class="gpu-app">
+      <header class="gpu-bar">
+        <a class="gpu-brand" href="./" aria-label="Back to the game appliance">
+          <span class="brand-mark" aria-hidden="true">AR</span>
+          <span class="brand-text">
+            <strong>arm-rs</strong>
+            <span>3D Workloads</span>
+          </span>
+        </a>
+
+        <div class="gpu-bar-actions">
+          <a class="gpu-back" href="./gpu.html">GPU demo</a>
+          <a class="gpu-back" href="./">← Terminal</a>
+          <a
+            class="icon-button"
+            href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
+            aria-label="Source code on GitHub"
+            title="Source code"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M14 4h6v6"></path>
+              <path d="M20 4l-9 9"></path>
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
+            </svg>
+          </a>
+        </div>
+      </header>
+
+      <main class="gpu-main">
+        <section class="gpu-intro" aria-labelledby="spin-heading">
+          <p class="eyebrow">ARM-selected · host-rendered</p>
+          <h1 id="spin-heading">Four 3D workloads, selected inside the ARM guest</h1>
+          <p>
+            The <strong>real ARM appliance</strong> boots on the Rust A32 core in
+            wasm32, navigates to menu item <code>11) 3D Workloads</code>, and
+            publishes the four model buttons through its ordinary OSC action
+            manifest. The selected model is rendered by the
+            <strong>host GLES wasm sidecar, selected by the ARM app</strong> —
+            not by the ARM guest. No model assets or framebuffers live in the
+            ARM ELF.
+          </p>
+        </section>
+
+        <div class="spin-grid">
+          <section class="gpu-card" aria-labelledby="arm-panel-title">
+            <header class="gpu-card-head">
+              <div>
+                <h2 id="arm-panel-title">ARM guest · model selection</h2>
+                <p class="gpu-kicker">Real ARM binary · menu item 11</p>
+              </div>
+              <span class="gpu-tag guest">ARM guest</span>
+            </header>
+
+            <p class="gpu-note">
+              The guest owns the choice. Its <code>1</code>–<code>4</code> tokens
+              are sent to the running appliance; the guest replies with a hidden
+              <code>_spin:&lt;index&gt;</code> host-control token that names the
+              workload for the sidecar.
+            </p>
+
+            <div id="spin-models" class="spin-models" role="group" aria-label="3D workload models">
+              <p class="spin-models-wait">waiting for the guest menu…</p>
+            </div>
+
+            <dl class="gpu-facts">
+              <div>
+                <dt>ARM status</dt>
+                <dd id="spin-status" role="status" aria-live="polite">starting…</dd>
+              </div>
+              <div>
+                <dt>Guest selection</dt>
+                <dd id="spin-selection">—</dd>
+              </div>
+              <div>
+                <dt>Last host token</dt>
+                <dd><code id="spin-token">—</code></dd>
+              </div>
+            </dl>
+
+            <p class="spin-log-label">Guest output (tail)</p>
+            <pre id="spin-guest-log" class="spin-log" aria-live="off">booting arm-machine.wasm…</pre>
+
+            <p id="spin-arm-error" class="gpu-error" hidden></p>
+          </section>
+
+          <section class="gpu-card" aria-labelledby="render-panel-title">
+            <header class="gpu-card-head">
+              <div>
+                <h2 id="render-panel-title">Host GLES sidecar · 320×320 · 10 fps</h2>
+                <p class="gpu-kicker">Host GLES sidecar, selected by the ARM app</p>
+              </div>
+              <span class="gpu-tag sidecar">Host sidecar</span>
+            </header>
+
+            <div class="gpu-canvas-frame">
+              <canvas
+                id="spin-canvas"
+                class="gpu-canvas gpu-canvas-checker"
+                width="320"
+                height="320"
+                aria-label="320 by 320 selected 3D workload rendered by the host GPU sidecar"
+              ></canvas>
+            </div>
+
+            <p class="gpu-note">
+              <code>ldlt_gpu_web.wasm</code> runs
+              <code>gpu_run_spin(index, frame)</code> every 100 ms. The framebuffer
+              is copied from wasm memory; the model is composited over a
+              checkerboard. The per-frame SHA-256 comes from the sidecar, and the
+              50-frame sequence hash is SHA-256 over the concatenated RGBA frames.
+            </p>
+
+            <dl class="gpu-facts">
+              <div>
+                <dt>Model</dt>
+                <dd id="spin-model-name">waiting for the ARM guest…</dd>
+              </div>
+              <div>
+                <dt>Sidecar status</dt>
+                <dd id="spin-sidecar-status" role="status" aria-live="polite">loading…</dd>
+              </div>
+              <div>
+                <dt>Frame</dt>
+                <dd id="spin-frame">—</dd>
+              </div>
+              <div>
+                <dt>Frame SHA-256</dt>
+                <dd><code id="spin-frame-hash">—</code></dd>
+              </div>
+              <div>
+                <dt>50-frame sequence</dt>
+                <dd><code id="spin-sequence">waiting for a full loop…</code></dd>
+              </div>
+              <div>
+                <dt>Pinned sequence</dt>
+                <dd><code id="spin-expected">—</code></dd>
+              </div>
+              <div>
+                <dt>Verdict</dt>
+                <dd id="spin-verdict">—</dd>
+              </div>
+            </dl>
+
+            <div class="gpu-controls">
+              <button type="button" id="spin-toggle" class="gpu-button" disabled>Play</button>
+              <span id="spin-counter" class="gpu-hint" aria-live="polite">frame 0 / 50</span>
+            </div>
+
+            <p id="spin-error" class="gpu-error" hidden></p>
+          </section>
+        </div>
+
+        <section class="gpu-footer" aria-label="About the 3D workload path">
+          <p>
+            The ARM card and the render card are still two separate paths. The
+            ARM guest only selects a workload; the host sidecar owns the GLES
+            rendering and its published hashes. Both wasm modules are served
+            locally from this directory.
+          </p>
+          <p class="gpu-links">
+            <a href="./">Game appliance terminal</a>
+            <span aria-hidden="true">·</span>
+            <a href="./gpu.html">GPU framebuffer demo</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/jpeckenpaugh/ldlt-gpu">ldlt-gpu</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/jpeckenpaugh/arm-rs-livive-net">arm-rs</a>
+          </p>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./spin-demo.js?v=20261212a"></script>
+  </body>
+</html>

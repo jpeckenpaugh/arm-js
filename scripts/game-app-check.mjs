@@ -71,6 +71,10 @@ const DEFAULT_INPUT = [
   "q", // back to game menu
   "9", "1", "n", "s", "1", "b", "f", "f", "m", "2", "y", "t", "q",
   "9", "1", "c", "o", "1", "q", // World Maker combat and resume
+  "11", // game: 3D Workloads (host GLES sidecar selector)
+  "1", // model: Gem
+  "2", // model: NPU
+  "q", // back to game menu
   "q", // quit
 ].join("\n") + "\n";
 
@@ -105,7 +109,18 @@ const EXPECT = {
     "Victory! Loot collected.",
     "Used item.",
     "0x48f2082f6ae60e09",
+    "3D Workloads",
+    "Choose a game (1-11 or Q)",
+    "Gem",
+    "NPU",
+    "Human-in-the-Loop",
+    "Buddha",
+    "Selected: Gem (model 0)",
+    "Selected: NPU (model 1)",
   ],
+  // Raw OSC manifests include hidden host-control tokens the browser watches
+  // for. The cleaned transcript above cannot show them.
+  osc: ["_spin:0|Gem", "_spin:1|NPU"],
 };
 
 function parseArgs(argv) {
@@ -201,6 +216,12 @@ async function main() {
         `\n[game-app] exit ${code}, pc 0x${e.arm_pc().toString(16)}\n`,
       );
       if (code !== EXPECT.exit) process.exit(1);
+      for (const text of EXPECT.osc) {
+        if (!output.includes(text)) {
+          process.stderr.write(`[game-app] expected OSC token missing: ${text}\n`);
+          process.exit(1);
+        }
+      }
       for (const text of EXPECT.strings) {
         if (!clean.includes(text)) {
           process.stderr.write(`[game-app] expected output missing: ${text}\n`);

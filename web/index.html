@@ -83,6 +83,16 @@
           </a>
           <a
             class="icon-button"
+            href="./spin.html"
+            aria-label="3D workloads selected by the ARM app"
+            title="3D Workloads"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"></path>
+              <path d="M4 7.5l8 4.5 8-4.5M12 12v9"></path>
+            </svg>
+          </a>
+          <a
+            class="icon-button"
             href="https://github.com/jpeckenpaugh/arm-rs-livive-net"
             aria-label="Source code on GitHub"
             title="Source code"
@@ -214,6 +224,12 @@
           published host GLES sidecar spinning Human-in-the-Loop at 320×320.
           The two paths are labelled separately: only the first is ARM guest
           rendering.
+        </p>
+        <p>
+          The <a href="./spin.html">3D Workloads</a> page uses the real ARM
+          appliance to select one of four models (Gem, NPU, Human-in-the-Loop,
+          Buddha). The ARM guest only publishes the choice; the host GLES
+          sidecar renders the selected model at 10 fps.
         </p>
       </div>
 

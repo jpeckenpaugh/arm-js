@@ -40,7 +40,7 @@ GPU_HASH ?= 0x09bf7db223e17525
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
-        gpu-app gpu-check gpu-check-negative gpu-frame-check
+        gpu-app gpu-check gpu-check-negative gpu-frame-check spin-page-check
 
 help:
 	@printf '%s\n' \
@@ -93,6 +93,7 @@ help:
 	  '  make gpu-check       build the appliance and assert the pinned GPU hash (Docker)' \
 	  '  make gpu-check-negative  corrupt-stream control must fail loudly' \
 	  '  make gpu-frame-check  browser wasm GPU framebuffer path + pinned hash' \
+	  '  make spin-page-check  headless Chrome 3D workload selector + pinned hashes (local Chrome)' \
 	  '  make web            build the wasm32 browser machine + site assets' \
 	  '  make web-check      headless wasm machine + game appliance checks' \
 	  '  make external        payloads + umpire + both demos' \
@@ -347,6 +348,11 @@ gpu-check-negative:
 gpu-frame-check: web
 	node scripts/arm-gpu-frame-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
+
+# Headless Chrome smoke check for the 3D workload selector. Local only (Chrome).
+SPIN_PAGE_SHOT ?= $(or $(TMPDIR),/tmp)/arm-rs-spin-page.png
+spin-page-check: web
+	node scripts/spin-page-check.mjs --out $(SPIN_PAGE_SHOT)
 
 # Browser machine: arm-core + ELF loader + syscall shim compiled to wasm32.
 # The site is served from web/ (GitHub Pages, main:/web).

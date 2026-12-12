@@ -1,0 +1,108 @@
+/* 3D workload selector. Reuses gpu.css shell/card/facts primitives. */
+
+.spin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(14px, 2.4vw, 22px);
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.spin-models {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.spin-models-wait {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-align: center;
+}
+
+.spin-model {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 62px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #102019, #0a1510);
+  color: var(--ink);
+  text-align: left;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms ease;
+}
+
+.spin-model:hover:not(:disabled) {
+  border-color: #34634b;
+  background: linear-gradient(180deg, #163026, #10231a);
+}
+
+.spin-model:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.spin-model[aria-pressed="true"] {
+  border-color: var(--green);
+  background: linear-gradient(180deg, #1b3a2b, #142c21);
+  box-shadow: inset 0 0 0 1px #2f6b4d;
+}
+
+.spin-model-index {
+  color: #6f8f7e;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.spin-model-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.spin-log-label {
+  margin: 0 0 6px;
+  color: #6f8f7e;
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.spin-log {
+  max-height: 190px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: #040a07;
+  color: #a7c8b5;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.66rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+  .spin-grid {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    align-items: start;
+  }
+}
+
+@media (max-width: 460px) {
+  .spin-models {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

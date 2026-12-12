@@ -23,7 +23,9 @@
 //! 6) Minesweeper             -> 1P classic
 //! 7) Colour Cube             -> 1P puzzle
 //! 8) Byte-Y-Mice             -> 1P maze chase
-//! 9) GPU demo                -> one deterministic 128×128 frame
+//! 9) Lokarta: World Maker    -> 1P adventure
+//! 10) GPU demo               -> one deterministic 128×128 frame
+//! 11) 3D Workloads           -> select a host GLES sidecar model
 //! Q) Quit
 //! ```
 //!
@@ -36,6 +38,7 @@
 #![no_std]
 
 mod gpu_demo;
+mod spin_demo;
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
@@ -316,11 +319,22 @@ fn first_token(line: &[u8]) -> Option<u8> {
         .find(|byte| !byte.is_ascii_whitespace())
 }
 
-/// The GPU demo is menu item 10, the only two-digit choice. It must be checked
-/// before `first_token`, which would otherwise route "10" to game 1.
+/// The two-digit menu choices (10 GPU demo, 11 3D Workloads) must be checked
+/// before `first_token`, which would otherwise route "10"/"11" to game 1.
+fn menu_is_two_digit(line: &[u8], tens: u8, ones: u8) -> bool {
+    let mut chars = line
+        .iter()
+        .copied()
+        .filter(|byte| !byte.is_ascii_whitespace());
+    chars.next() == Some(tens) && chars.next() == Some(ones) && chars.next().is_none()
+}
+
 fn menu_is_10(line: &[u8]) -> bool {
-    let mut chars = line.iter().copied().filter(|byte| !byte.is_ascii_whitespace());
-    chars.next() == Some(b'1') && chars.next() == Some(b'0') && chars.next().is_none()
+    menu_is_two_digit(line, b'1', b'0')
+}
+
+fn menu_is_11(line: &[u8]) -> bool {
+    menu_is_two_digit(line, b'1', b'1')
 }
 
 // ---------------------------------------------------------------------------
@@ -587,6 +601,7 @@ fn game_menu_actions() -> ActionSet {
     push_action(&mut set, ActionId::SelectGame, "8", "Byte-Y-Mice");
     push_action(&mut set, ActionId::SelectGame, "9", "Lokarta: World Maker");
     push_action(&mut set, ActionId::SelectGame, "10", "GPU demo");
+    push_action(&mut set, ActionId::SelectGame, "11", "3D Workloads");
     push_action(&mut set, ActionId::Quit, "q", "Quit");
     set
 }
@@ -603,7 +618,7 @@ fn print_game_menu(set: &ActionSet) {
             None => print(format_args!("  {}) {}\n", action.token(), action.label())),
         }
     }
-    write_text("\n  Choose a game (1-10 or Q): ");
+    write_text("\n  Choose a game (1-11 or Q): ");
 }
 
 fn mode_actions(choice: GameChoice) -> ActionSet {
@@ -706,6 +721,10 @@ pub extern "C" fn game_app_main() -> i32 {
             gpu_demo::run_gpu_demo();
             continue;
         }
+        if menu_is_11(&line[..len]) {
+            spin_demo::run_spin_demo();
+            continue;
+        }
         match first_token(&line[..len]) {
             Some(b'1') => run_game_choice(GameChoice::Rps, &mut world),
             Some(b'2') => run_game_choice(GameChoice::Checkers, &mut world),
@@ -717,7 +736,7 @@ pub extern "C" fn game_app_main() -> i32 {
             Some(b'8') => run_game_choice(GameChoice::ByteYMice, &mut world),
             Some(b'9') => run_game_choice(GameChoice::WorldMaker, &mut world),
             Some(b'q') | Some(b'Q') => return 0,
-            Some(_) => write_text("\n  Please choose 1-10 or Q.\n"),
+            Some(_) => write_text("\n  Please choose 1-11 or Q.\n"),
             None => {}
         }
     }

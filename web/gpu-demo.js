@@ -11,6 +11,16 @@
 //                Human-in-the-Loop model spin at 320×320; this is host GPU
 //                rendering, not ARM guest rendering.
 
+import {
+  blit,
+  fnv1a64,
+  hex64,
+  sha256Hex,
+  stripAnsi,
+  u8,
+  yieldToPage,
+} from "./gpu-shared.js";
+
 const ARM_WIDTH = 128;
 const ARM_HEIGHT = 128;
 const ARM_BYTES = ARM_WIDTH * ARM_HEIGHT * 4;
@@ -65,64 +75,6 @@ function verdict(element, ok, text) {
   element.textContent = text;
   element.classList.toggle("gpu-verdict-match", ok === true);
   element.classList.toggle("gpu-verdict-mismatch", ok === false);
-}
-
-function stripAnsi(text) {
-  return text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\x1b\][^\x07]*\x07/g, "");
-}
-
-function u8(memory, ptr, len) {
-  const start = ptr >>> 0;
-  const count = len >>> 0;
-  if (start + count > memory.buffer.byteLength) {
-    throw new Error(
-      `wasm range 0x${start.toString(16)}+${count}B is outside ${memory.buffer.byteLength}B memory`,
-    );
-  }
-  return new Uint8Array(memory.buffer, start, count);
-}
-
-function fnv1a64(bytes) {
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of bytes) {
-    hash ^= BigInt(byte);
-    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
-  }
-  return hash;
-}
-
-function hex64(value) {
-  return `0x${value.toString(16).padStart(16, "0")}`;
-}
-
-function hexBytes(bytes) {
-  let text = "";
-  for (const byte of bytes) text += byte.toString(16).padStart(2, "0");
-  return text;
-}
-
-function yieldToPage() {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-// Copy the RGBA8 framebuffer into the canvas. ImageData takes its own copy, so
-// a later wasm memory growth or guest write cannot alias the displayed frame.
-function blit(canvas, memory, ptr, len, width, height, label) {
-  const need = width * height * 4;
-  if (width <= 0 || height <= 0) {
-    throw new Error(`${label}: zero frame dimensions ${width}×${height}`);
-  }
-  if (len < need) {
-    throw new Error(`${label}: framebuffer is ${len}B, expected ${need}B for ${width}×${height}`);
-  }
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
-  const source = new Uint8ClampedArray(u8(memory, ptr, need));
-  const image = new ImageData(source, width, height);
-  const context = canvas.getContext("2d", { alpha: true });
-  if (!context) throw new Error(`${label}: 2D canvas context unavailable`);
-  context.putImageData(image, 0, 0);
-  return need;
 }
 
 /* ── ARM guest 128×128 ─────────────────────────────────────────────────── */
@@ -311,17 +263,6 @@ async function runArmDemo() {
 }
 
 /* ── Human-in-the-Loop host sidecar 320×320 ────────────────────────────── */
-
-async function sha256Hex(bytes) {
-  const subtle = globalThis.crypto && globalThis.crypto.subtle;
-  if (!subtle) {
-    throw new Error(
-      "Web Crypto SHA-256 is unavailable; serve this page over http://localhost or https://",
-    );
-  }
-  const digest = await subtle.digest("SHA-256", bytes);
-  return hexBytes(new Uint8Array(digest));
-}
 
 let human = null;
 
