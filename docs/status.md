@@ -49,7 +49,7 @@ clocksource.
 | Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
-| **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 build, gzip initramfs, shell + marker (~44.9M steps) |
+| **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 kernel, musl-static BusyBox 1.38.0, gzip initramfs, `/v9fs` share, shell + marker (~46.1M steps) |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 

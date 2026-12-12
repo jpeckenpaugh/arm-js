@@ -1,7 +1,9 @@
 #!/bin/bash
 # Runs inside the armjs-linux-3.19 container. Produces:
 #   /out/Image-3.19.8
+#   /out/busybox-1.38.0
 #   /out/vexpress-armjs-3.19.dtb
+#   /out/initramfs-3.19.8.cpio.gz
 #   /out/config-3.19.8
 #   /out/build-info.txt
 set -euo pipefail
@@ -94,7 +96,25 @@ make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
     KCFLAGS="$PIE_CFLAGS" KAFLAGS="$PIE_CFLAGS" \
     Image
 
-echo "==> building initramfs (gzip, 9P2000.u mount)"
+echo "==> building BusyBox 1.38.0 (musl, static, size-optimized)"
+export PATH="/opt/musl/bin:$PATH"
+BUSYBOX_SRC="/opt/busybox-src/busybox-1.38.0"
+BUSYBOX_BUILD="/work/busybox-build"
+rm -rf "$BUSYBOX_BUILD"
+cp -a "$BUSYBOX_SRC" "$BUSYBOX_BUILD"
+cd "$BUSYBOX_BUILD"
+cp "$REPO/misc/linux-3.19/busybox-1.38.0.config" .config
+# `yes` exits with SIGPIPE once oldconfig is done; don't let pipefail turn a
+# successful oldconfig into a build failure.
+set +o pipefail
+yes "" | make ARCH=arm CROSS_COMPILE=arm-linux-musleabi- oldconfig >/dev/null
+set -o pipefail
+make -j"$JOBS" ARCH=arm CROSS_COMPILE=arm-linux-musleabi- busybox
+arm-linux-musleabi-strip busybox
+cp busybox "$OUT/busybox-1.38.0"
+cd "$SRC"
+
+echo "==> building initramfs (gzip, 9P2000.u mount, BusyBox 1.38.0)"
 # 3.19's 9P client defaults to 9P2000.L; the emulated 9P server (ldlt-arm9p)
 # speaks 9P2000.u. Patch the initramfs mount line accordingly. Also repack as
 # gzip: 3.19's LZO initrd path rejects the stock lzop file.
@@ -109,6 +129,24 @@ mkdir -p "$initramfs_root"
         exit 1
     fi
     sed -i 's|mount -t 9p -o trans=virtio armjs /v9fs|mount -t 9p -o trans=virtio,version=9p2000.u armjs /v9fs|' init
+    # Keep the familiar root prompt; also keeps arm-run --stop-at-shell's
+    # "~ #" detection working.
+    awk -v ps1="PS1='~ # '" '
+        /^export HOME=\/root$/ { print; print ps1; print "export PS1"; next }
+        { print }
+    ' init > init.new && mv init.new init
+    chmod 0755 init
+    # Replace the old BusyBox and its applet links with the new build.
+    find . -type l -print | while IFS= read -r link; do
+        target=$(readlink "$link")
+        case "$target" in
+            *busybox) rm -f "$link" ;;
+        esac
+    done
+    ( cd "$BUSYBOX_BUILD" && make ARCH=arm CROSS_COMPILE=arm-linux-musleabi- \
+        CONFIG_PREFIX="$initramfs_root" install >/dev/null )
+    # The stock /init calls /bin/setsid; BusyBox installs setsid under /usr/bin.
+    ln -sf busybox "$initramfs_root/bin/setsid"
     find . -print | LC_ALL=C sort | cpio -o -H newc --quiet \
         | gzip -9 -n > "$OUT/initramfs-$KVER.cpio.gz"
 )
@@ -134,9 +172,13 @@ cp .config "$OUT/config-$KVER"
     echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-armjs-3.19.dtb")"
     echo "initramfs_bytes: $initrd_bytes"
     echo "initramfs_end: $initrd_end"
+    echo "busybox_version: 1.38.0"
+    echo "busybox_bytes: $(stat -c %s "$OUT/busybox-1.38.0")"
+    echo "busybox_toolchain: $(/opt/musl/bin/arm-linux-musleabi-gcc --version | head -n 1)"
     echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"
     echo "dtb_sha256: $(sha256sum "$OUT/vexpress-armjs-3.19.dtb" | cut -d' ' -f1)"
     echo "initramfs_sha256: $(sha256sum "$OUT/initramfs-$KVER.cpio.gz" | cut -d' ' -f1)"
+    echo "busybox_sha256: $(sha256sum "$OUT/busybox-1.38.0" | cut -d' ' -f1)"
     echo "config_sha256: $(sha256sum "$OUT/config-$KVER" | cut -d' ' -f1)"
 } > "$OUT/build-info.txt"
 

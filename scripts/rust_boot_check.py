@@ -33,6 +33,7 @@ def run(
     image: Path | None = None,
     dtb: Path | None = None,
     initramfs: Path | None = None,
+    prompt: bytes = b"~ #",
 ) -> int:
     argv = [
         "cargo",
@@ -96,7 +97,7 @@ def run(
             buf.extend(chunk)
             note(chunk)
 
-            if not saw_prompt and b"~ #" in buf:
+            if not saw_prompt and prompt in buf:
                 saw_prompt = True
                 proc.stdin.write(b"echo " + MARKER + b"\n")
                 proc.stdin.flush()
@@ -148,6 +149,11 @@ def main() -> int:
     parser.add_argument(
         "--initramfs", type=Path, default=None, help="initramfs blob"
     )
+    parser.add_argument(
+        "--prompt",
+        default="~ #",
+        help="guest shell prompt to wait for (default: '~ #')",
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     return run(
@@ -158,6 +164,7 @@ def main() -> int:
         image=args.image,
         dtb=args.dtb,
         initramfs=args.initramfs,
+        prompt=args.prompt.encode(),
     )
 
 

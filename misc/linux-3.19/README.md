@@ -30,12 +30,42 @@ Debian stretch (GCC 6.3, amd64 host) container. Outputs:
 
 ```text
 build/linux-3.19/Image-3.19.8
+build/linux-3.19/busybox-1.38.0
 build/linux-3.19/vexpress-armjs-3.19.dtb
 build/linux-3.19/vexpress-armjs-3.19.dts   (generated from the .dts.in)
 build/linux-3.19/initramfs-3.19.8.cpio.gz
 build/linux-3.19/config-3.19.8
 build/linux-3.19/build-info.txt
 ```
+
+## BusyBox 1.38.0
+
+The initramfs carries a fresh BusyBox 1.38.0 (the current upstream stable
+release), replacing the stock 1.20.2 binary from 2012. It is:
+
+- built with the musl `arm-linux-musleabi` cross toolchain (GCC 11.2.1),
+- static, EABI soft-float, large-file support, non-PIE,
+- compiled with BusyBox's size-optimized `-Oz` path and stripped,
+- restricted to the initramfs applet set (`busybox`, `grep`, core shell tools),
+  with a usable ash: job control, aliases, tab completion, history, and
+  POSIX `$((...))` math.
+
+The resulting binary is about 262 KiB. The stock `/init`, device nodes, and
+directory layout are preserved. `make install` recreates the applet links, and
+`/bin/setsid` is added because the stock `/init` calls it by that path.
+
+Pinned sources:
+
+```text
+busybox-1.38.0.tar.bz2
+  sha256 34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2
+
+arm-linux-musleabi-cross.tgz
+  sha256 d70c607101fee5330083463feacf5992892a85b826d1626094500e0c37ec7d25
+```
+
+The applet/feature set lives in
+`misc/linux-3.19/busybox-1.38.0.config`. Add applets there and rebuild.
 
 ## Boot
 
