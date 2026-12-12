@@ -50,18 +50,23 @@ The boot reuses the stock initramfs, repacked as gzip. 3.19's LZO initrd path
 rejects the stock lzop file (`Initramfs unpacking failed: file corrupted`);
 the same cpio stream as gzip unpacks cleanly.
 
-The initramfs also mounts the virtio-9P share at **`/v9fs`**:
+The initramfs also mounts the virtio-9P share at **`/v9fs`**. The make target
+creates and chmods `./share` automatically and exports it:
 
 ```sh
-make linux-3.19-boot RUST_BOOT_ARGS="--9p ./share"
+make linux-3.19-boot
 # guest:
 ls /v9fs
 ```
 
+Put files in `./share` to see them in the guest. Override the host directory
+with `LINUX_319_SHARE=/path` or pass an explicit `--9p` in
+`RUST_BOOT_ARGS`.
+
 3.19's 9P client defaults to 9P2000.L. The emulated `ldlt-arm9p` server speaks
 9P2000.u, so the build patches the initramfs mount line to
-`trans=virtio,version=9p2000.u`. Without `--9p`, the DTB node still exists but
-the machine provides a silent stub, which is why the boot log reports
+`trans=virtio,version=9p2000.u`. Without a share the DTB node still exists but
+the machine provides a silent stub, which is why a shareless boot reports
 `Wrong magic value 0x00000000` and `9pnet_virtio: no channels available`.
 
 The DTB hands the initramfs over with `/chosen/linux,initrd-start` and
