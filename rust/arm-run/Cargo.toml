@@ -16,15 +16,6 @@ arm9p-native = { path = "../arm9p-native" }
 gpu-device = { package = "ldlt-gpu-device", version = "0.1.0" }
 gpu-protocol = { package = "ldlt-gpu-protocol", version = "0.1.0" }
 
-# Pre-publication bootstrap: use the sibling extractions until their 0.1.0
-# releases are available on crates.io. Remove this block after all three
-# crates are published.
-[patch.crates-io]
-ldlt-arm-core = { path = "../../../ldlt-arm-core" }
-ldlt-gpu-protocol = { path = "../../../ldlt-gpu-protocol" }
-ldlt-gles = { path = "../../../ldlt-gles" }
-ldlt-gpu-device = { path = "../../../ldlt-gpu-device" }
-
 # The boot loop is the performance-sensitive artifact; give it whole-program
 # optimization so instruction dispatch and device access inline across crates.
 [profile.release]

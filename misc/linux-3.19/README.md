@@ -63,9 +63,8 @@ The deployable artifacts live in `web/linux/` (the kernel is shipped as
 `Image-3.19.8.gz` and unpacked in the browser). The game appliance links to the
 console from its app bar.
 
-The wasm build resolves `ldlt-arm-core` from the sibling checkout through
-`[patch.crates-io]`; the published 0.1.1 predates the ID-register and barrier
-fixes 3.19 needs.
+The wasm build uses the published `ldlt-arm-core` 0.1.2, which includes the
+ARMv7 ID-register and barrier fixes 3.19 needs.
 
 ## BusyBox 1.38.0
 
@@ -157,8 +156,8 @@ Starting from `vexpress_defconfig`, the builder changes:
 
 ## Required CPU-core fixes
 
-These are in the local `ldlt-arm-core` checkout and are picked up through the
-`[patch.crates-io]` entry in `rust/arm-run/Cargo.toml`:
+These are in the published `ldlt-arm-core` 0.1.2 (and in the sibling
+checkout used for development):
 
 1. **CP15 identification registers.** 3.19 reads `ID_ISAR3` (and can read the
    rest of `ID_PFR1`, `ID_DFR0`, `ID_AFR0`, `ID_MMFR2/3`, `ID_ISAR1–5`).

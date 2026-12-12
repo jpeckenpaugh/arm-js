@@ -18,11 +18,6 @@ game-core = { path = "../game-core" }
 gpu-protocol = { package = "ldlt-gpu-protocol", version = "0.1.0" }
 umpire-core = { package = "ldlt-umpire", version = "0.1.0" }
 
-# Pre-publication bootstrap: use the sibling extraction until 0.1.0 is
-# available on crates.io. Remove this block after the crate is published.
-[patch.crates-io]
-ldlt-gpu-protocol = { path = "../../../ldlt-gpu-protocol" }
-
 [profile.release]
 panic = "abort"
 opt-level = "s"

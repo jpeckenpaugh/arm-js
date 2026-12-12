@@ -14,11 +14,6 @@ arm-devs = { package = "ldlt-arm-devs", version = "0.1.0" }
 arm9p = { package = "ldlt-arm9p", version = "0.1.0" }
 lterm = { path = "../../../ldlt-term/crates/lterm" }
 
-# The published 0.1.1 core predates the ARMv7 ID-register and barrier fixes
-# that 3.19 needs; use the sibling checkout while it is unpublished.
-[patch.crates-io]
-ldlt-arm-core = { path = "../../../ldlt-arm-core" }
-
 [profile.release]
 opt-level = 3
 lto = true

@@ -46,7 +46,7 @@ clocksource.
 | CPU corpus in the green gate | `make check` → 5/5 subset; CI/push → `make payload-gate` 15/15 vs `qemu-arm` |
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
-| Rust core | `ldlt-arm-core` 0.1.1 (the wasm console patches `crates-io` to the sibling checkout for the 3.19 ID/barrier fixes); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
+| Rust core | published `ldlt-arm-core` 0.1.2 (ARMv7 ID registers + barrier options); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
 | Rust loader + boot | `make arm-run-check` validates the DTB and load ranges; `make rust-boot` and `make linux-3.19-check` boot real kernels to `~ #` |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
@@ -191,9 +191,6 @@ sake; the placeholder remains documented rather than hidden.
 - Virtio-net (the 3.19 BusyBox has network applets but no NIC) and virtio-rng.
 - Browser save/restore + writable host filesystem; the 3.19 console currently
   ships a read-only packed `ArchiveFs`.
-- Clean-clone/CI boot gate: `[patch.crates-io]` points at sibling checkouts
-  (`ldlt-arm-core`, `ldlt-gles`, `ldlt-gpu-*`). Publish the fixed core (and
-  changed GPU crates) or vendor them; see KI-13. The Pages deploy is green.
 - Rust CPU/MMU/device port: B16/B17a are done, Linux 3.10 and 3.19 boot on the
   Rust CPU, and the guest suite passes over Rust 9P; remaining work is B20
   parity.

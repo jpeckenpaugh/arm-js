@@ -366,7 +366,7 @@ low-word-zero programs diverge on CPSR.Z; after it they match.
 
 ---
 
-## KI-13 — Clean clones cannot resolve the local crate patches
+## KI-13 — Clean clones cannot resolve the local crate patches — **resolved**
 
 **Severity:** high (fresh-clone build and the CI boot gate).
 
@@ -386,8 +386,13 @@ crates differ from their published 0.1.0s. The Pages deploy is unaffected
 (it uses committed `web/` artifacts), but `make rust-boot-check` cannot build
 in CI.
 
-**Workaround.** Develop with the sibling checkouts present.
+**Workaround (historical).** Develop with the sibling checkouts present.
 
-**Fix.** Publish `ldlt-arm-core` 0.1.2 (and any changed GPU crates) and drop
-the patches, or vendor the crates under `rust/` and point the patches there.
-Until then the CI boot gate stays red; the Pages job remains green.
+**Resolution.** `ldlt-arm-core` 0.1.2 was published on 2026-12-12 with the
+ARMv7 ID-register and barrier-option fixes. The `[patch.crates-io]` blocks
+were removed from `rust/arm-run`, `rust/arm-linux-wasm`, and
+`rust/game-guest`; the locks now resolve `ldlt-arm-core` 0.1.2 and the
+published `ldlt-gles`/`ldlt-gpu-*` 0.1.0 crates. Verified:
+`make rust-boot-check`, `make linux-3.19-check`, `make linux-wasm-check`,
+`make gpu-selftest`, `make gpu-frame-check` (hash `0x09bf7db223e17525`), and
+`make arm-core-diff` (22/22) all pass without the sibling paths.

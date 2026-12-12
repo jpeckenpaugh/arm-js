@@ -14,7 +14,9 @@ dependencies = [
 
 [[package]]
 name = "ldlt-arm-core"
-version = "0.1.1"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f5ba112430eb495685cc238e4e2c9e40353f1a779f1a51c2c11367e5fc54ff8"
 
 [[package]]
 name = "ldlt-arm-devs"
