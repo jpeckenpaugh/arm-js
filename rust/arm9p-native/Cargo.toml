@@ -9,4 +9,4 @@ description = "std HostFs backend for arm9p: a host directory exported as a 9P20
 path = "src/lib.rs"
 
 [dependencies]
-arm9p = { path = "../arm9p" }
+arm9p = { package = "ldlt-arm9p", version = "0.1.0" }

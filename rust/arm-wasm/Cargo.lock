@@ -3,12 +3,14 @@
 version = 4
 
 [[package]]
-name = "arm-core"
-version = "0.1.0"
-
-[[package]]
 name = "arm-wasm"
 version = "0.1.0"
 dependencies = [
- "arm-core",
+ "ldlt-arm-core",
 ]
+
+[[package]]
+name = "ldlt-arm-core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "013d166e4a3d74c23b7c9c4e5856eab49fdce2a92eb9b46f9e3765ff8833c569"

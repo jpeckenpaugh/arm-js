@@ -3,12 +3,14 @@
 version = 4
 
 [[package]]
-name = "arm9p"
-version = "0.1.0"
-
-[[package]]
 name = "arm9p-native"
 version = "0.1.0"
 dependencies = [
- "arm9p",
+ "ldlt-arm9p",
 ]
+
+[[package]]
+name = "ldlt-arm9p"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ff1b4a7e45422153a24edc9db5ce57da6538158765b212761b72b19a4cdb442"

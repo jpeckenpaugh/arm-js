@@ -12,7 +12,7 @@ clocksource.
 |---|---|
 | Boot the stock image headlessly to `~ #` | `node misc/headless.js` |
 | Interactive UART, clean detach | `Ctrl-]`; `exit` auto-detaches |
-| Rust 9P2000.u engine | `cargo test --manifest-path rust/arm9p/Cargo.toml` → 11 passed |
+| Rust 9P2000.u engine | published `ldlt-arm9p` 0.1.0; `make rust-9p-check` mounts and exercises `/v9fs` |
 | Wasm 9P bridge + Node HostFs | `node misc/rust9p-selftest.js` → 15 checks |
 | Guest mounts host dir at `/v9fs` | `./run-9p.sh`, `mount` shows `armjs ... type 9p` |
 | Guest reads host files (incl. 10 KiB) | `p9_host_large_*` checks |
@@ -45,7 +45,7 @@ clocksource.
 | CPU corpus in the green gate | `make check` → 5/5 subset; CI/push → `make payload-gate` 15/15 vs `qemu-arm` |
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
-| Rust core skeleton | `make arm-core-test` (28 tests); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
+| Rust core | published `ldlt-arm-core` 0.1.0; `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
 | Rust boot loader seam | `make arm-run-check` → DTB magic + image/initrd load ranges; boot deliberately refused until B17–B19 |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |

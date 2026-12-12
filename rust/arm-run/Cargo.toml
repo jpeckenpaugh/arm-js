@@ -10,8 +10,8 @@ name = "arm-run"
 path = "src/main.rs"
 
 [dependencies]
-arm-core = { path = "../arm-core" }
-arm-devs = { path = "../arm-devs" }
+arm-core = { package = "ldlt-arm-core", version = "0.1.0" }
+arm-devs = { package = "ldlt-arm-devs", version = "0.1.0" }
 arm9p-native = { path = "../arm9p-native" }
 gpu-device = { path = "../gpu-device" }
 gpu-protocol = { path = "../gpu-protocol" }

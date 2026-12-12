@@ -50,8 +50,8 @@ jobs:
       - name: Two-player game/referee gate
         run: make referee-check
 
-      - name: Rust core + device unit tests
-        run: make arm-core-test arm-devs-test arm9p-native-test arm-core-diff
+      - name: Native 9P + CPU differential gates
+        run: make arm9p-native-test arm-core-diff
 
       # The World Maker generator and oracle read the owner's ../lokarta
       # checkout, which CI does not have. Run the gate only when it is

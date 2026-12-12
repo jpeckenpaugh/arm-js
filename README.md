@@ -28,8 +28,8 @@ appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
 - **Two machines, one image.** Based on upstream
   [`ozaki-r/arm-js`](https://github.com/ozaki-r/arm-js) at `5afce12`, the
   JavaScript ARMv7-A VExpress emulator runs beside a Rust `no_std` A32 core
-  (`rust/arm-core`) with CP15/MMU and modelled PL011, GIC, SP804, virtio-9p,
-  and sysreg devices; every intentional JS patch is enumerated in
+  (`ldlt-arm-core`) with CP15/MMU and modelled PL011, GIC, SP804, virtio-9p,
+  and sysreg devices from `ldlt-arm-devs`; every intentional JS patch is enumerated in
   [`docs/fork-delta.md`](docs/fork-delta.md) and guarded by `make fork-delta`.
 - **Linux boots on the Rust CPU.** Stock Linux 3.10.29 reaches `~ #` in about
   0.4 s, virtio-9p mounts a host directory at `/v9fs`, and the full 46-check

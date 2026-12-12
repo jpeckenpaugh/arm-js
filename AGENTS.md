@@ -13,7 +13,7 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a CPU differential corpus (static ARM payloads vs `qemu-arm`),
 - a deterministic guest-time mode and a free-running SP804 clock,
 - UMPIRE JSONL/menu guest clients,
-- a Rust CPU core (`rust/arm-core`) that runs UMPIRE bare-metal, with a JS
+- a Rust CPU core (`ldlt-arm-core`) that runs UMPIRE bare-metal, with a JS
   differential oracle and a Linux-boot plan (B17–B20),
 - a wasm32 browser machine (`rust/arm-wasm`) that runs the real ARM UMPIRE ELF
   on the Rust CPU, published at <https://arm-rs.livive.net/>,
@@ -60,8 +60,7 @@ make ci-local
 make cpu-gate
 make mutation
 
-# Rust core skeleton vs the JS CPU oracle
-make arm-core-test
+# Published ldlt-arm-core vs the JS CPU oracle
 make arm-core-diff
 
 # Full 15-payload gate (required on push in CI)
@@ -78,8 +77,7 @@ make rust-boot-check
 make rust-9p-check
 make rust-eval
 
-# Rust VExpress device models and native 9P host filesystem
-make arm-devs-test
+# Native 9P host filesystem backend
 make arm9p-native-test
 
 # Play UMPIRE on the Rust CPU (bare-metal) and diff vs qemu-arm
@@ -126,8 +124,8 @@ make scenarios
 # Docker-dependent CPU corpus + UMPIRE guest clients
 make external
 
-# Rust 9P engine only
-cargo test --manifest-path rust/arm9p/Cargo.toml
+# Rust 9P engine integration
+make rust-9p-check
 
 # Rebuild the wasm bridge
 cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
@@ -186,12 +184,9 @@ scripts/check_fork_delta.py  js/ patch -> covering-artifact inventory
 scripts/mutation_test.py     CPU mutation negative control
 scripts/armcore_diff.py      Rust core micro-programs vs the JS oracle
 scripts/umpire_core_diff.py  bare-metal UMPIRE vs qemu-arm
-rust/arm9p/              no_std 9P2000.u protocol engine (11 protocol tests)
 rust/arm9p-native/       std HostFs over a host directory (virtio-9p backing)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
-rust/arm-core/           no_std A32 CPU/Bus/Trap/Host + CP15/MMU (mmu.rs)
-rust/arm-devs/           no_std VExpress devices: PL011, GIC, SP804, sysregs, virtio-9p, Machine
-rust/arm-wasm/           wasm32 machine: arm-core + ELF loader + syscall shim
+rust/arm-wasm/           wasm32 machine: ldlt-arm-core + ELF loader + syscall shim
 rust/game-core/          no_std games + contract + two-player referee
 rust/referee-cli/        one authority, two clients (TCP / shared folder)
 rust/player-cli/         terminal client for the referee

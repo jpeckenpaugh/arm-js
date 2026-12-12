@@ -5,7 +5,7 @@
 Run the existing arm-js guest (Linux 3.10.29 + busybox) headlessly, expose a
 host directory over 9P, and port the JavaScript components to Rust behind
 differential gates. The 9P server is already Rust; the CPU/MMU/device port is
-in progress. `rust/arm-core` runs the freestanding UMPIRE client bare-metal,
+in progress. `ldlt-arm-core` runs the freestanding UMPIRE client bare-metal,
 while the full Linux boot remains B17–B19.
 
 ## Layers
@@ -23,7 +23,7 @@ while the full Linux boot remains B17–B19.
              (Net9p-shaped adapter; synchronous reply)
                               │  wasm call
                               ▼
-        rust/arm9p-wasm  ──handle_request──►  rust/arm9p `Machine`
+        rust/arm9p-wasm  ──handle_request──►  ldlt-arm9p `Machine`
           (C ABI shim)                         wire / proto / fs / fid table
                               ▲                        │
                               │  env.host_* imports    │
@@ -61,7 +61,7 @@ The harness is intentionally the *oracle*: the emulator core is unchanged.
 
 ## 9P engine
 
-`rust/arm9p` is a pure request/response state machine:
+`ldlt-arm9p` is a pure request/response state machine:
 
 ```text
 handle(frame: &[u8]) -> Vec<u8>
@@ -86,14 +86,14 @@ Design choices:
 - `HostFs` is synchronous. This is sufficient for native/headless and for a
   browser Worker with OPFS sync access handles. A main-thread async backend
   would need the `Step::Call` / `resume` wrapper described in
-  `rust/arm9p/README.md`; all continuation state already lives in `Machine`.
+  `ldlt-arm9p/README.md`; all continuation state already lives in `Machine`.
 - Stat mode is propagated from the host (`statSync().mode & 0o7777`); dirs get
   `DMDIR | mode`, files get `mode`. Host scripts/binaries can execute from
   `/v9fs`.
 
 ## Rust core path
 
-`rust/arm-core` is the first slice of the CPU port. It is `no_std`,
+`ldlt-arm-core` is the first slice of the CPU port. It is `no_std`,
 `#![forbid(unsafe_code)]`, and pure: `Bus` for memory, `Host` for time, `Cpu`
 for architectural state, and `step()` returning `Trap` on unsupported input.
 It currently covers the A32 subset exercised by the UMPIRE client plus the B16
@@ -278,7 +278,7 @@ The root `Makefile` wraps the reproducible scenarios: `make ci-local`
 (fork-delta + fast eval, Docker-free), `make check` (fast + boot + 5-payload
 CPU gate; **needs Docker**), `make scenarios` (determinism + timer + KI-8),
 `make mutation` (mutation negative control), `make determinism-envelope`,
-`make arm-core-test`/`arm-core-diff`, `make umpire-core`/`umpire-core-check`,
+`make arm-core-diff`, `make umpire-core`/`umpire-core-check`,
 and `make external` (Docker payload corpus + UMPIRE guest clients).
 
 `.github/workflows/ci.yml` runs the fast gate, the boot gate (including the

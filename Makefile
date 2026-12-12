@@ -35,8 +35,8 @@ GPU_HASH ?= 0x09bf7db223e17525
 .PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
         payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
         umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
-        timer-probe ki8 scenarios external clean-logs arm-core-test arm-core-diff \
-        arm-run-check arm-devs-test arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
+        timer-probe ki8 scenarios external clean-logs arm-core-diff \
+        arm-run-check arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
@@ -54,10 +54,8 @@ help:
 	  '  make boot            ./eval.sh --boot (Docker-free)' \
 	  '  make cpu-gate        payload subset vs qemu-arm (Docker; in check)' \
 	  '  make payload-gate    full 15-payload corpus vs qemu-arm (Docker; required in CI)' \
-	  '  make arm-core-test   cargo test rust/arm-core (fast; in ci-local/check)' \
-	  '  make arm-core-diff   Rust core micro-traces vs the JS CPU oracle' \
+	  '  make arm-core-diff   published ldlt-arm-core micro-traces vs the JS CPU oracle' \
 	  '  make arm-run-check   validate boot images load at the vexpress addresses (fast)' \
-	  '  make arm-devs-test   cargo test the Rust VExpress device models (fast)' \
 	  '  make arm9p-native-test  cargo test the native 9P HostFs (fast)' \
 	  '  make rust-boot       boot Linux 3.10 on the Rust CPU (interactive; B19)' \
 	  '  make rust-boot-check scripted boot to the guest shell on the Rust CPU' \
@@ -101,10 +99,10 @@ help:
 
 all: check
 
-check: arm-core-test arm-devs-test arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate world-maker-check gpu-check
+check: arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate world-maker-check gpu-check
 
 # Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm-core-test arm-devs-test arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check world-maker-check \
+ci-local: fork-delta arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check world-maker-check \
           gpu-protocol-test gpu-device-test gpu-selftest
 	./eval.sh --fast
 	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
@@ -121,7 +119,7 @@ image-digest:
 	@printf '%s\n' "pinned:  $(PAYLOAD_IMAGE)"
 	@$(DOCKER) image inspect $(IMAGE) --format '{{index .RepoDigests 0}}'
 
-fast: arm-core-test
+fast:
 	./eval.sh --fast
 
 eval:
@@ -152,12 +150,8 @@ payload-gate:
 mutation:
 	$(PYTHON) scripts/mutation_test.py
 
-# Rust core unit tests (no_std crate; std only for the test harness).
-arm-core-test:
-	cargo test --manifest-path rust/arm-core/Cargo.toml
-
-# Differential micro-program traces: rust/arm-core vs the JS CPU oracle.
-# Writes eval/armcore_diff.json and exits nonzero on any divergence.
+# Differential micro-program traces: published ldlt-arm-core via arm-cli vs
+# the JS CPU oracle. Writes eval/armcore_diff.json.
 arm-core-diff:
 	$(PYTHON) scripts/armcore_diff.py
 
@@ -165,10 +159,6 @@ arm-core-diff:
 # vexpress load addresses. Fast, Docker-free, part of `make ci-local`.
 arm-run-check:
 	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --check
-
-# Rust VExpress device models (PL011, GIC-400, SP804, sysregs, sysctl).
-arm-devs-test:
-	cargo test --manifest-path rust/arm-devs/Cargo.toml
 
 # Native (std) HostFs backing the Rust virtio-9p device.
 arm9p-native-test:

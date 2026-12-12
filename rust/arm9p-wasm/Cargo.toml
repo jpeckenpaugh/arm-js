@@ -10,4 +10,4 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [dependencies]
-arm9p = { path = "../arm9p" }
+arm9p = { package = "ldlt-arm9p", version = "0.1.0" }

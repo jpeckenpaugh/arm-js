@@ -9,7 +9,7 @@ description = "wasm32 bare-metal machine: arm-core + ELF loader + syscall/UART s
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-arm-core = { path = "../arm-core" }
+arm-core = { package = "ldlt-arm-core", version = "0.1.0" }
 
 [profile.release]
 opt-level = "s"

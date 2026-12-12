@@ -6,7 +6,6 @@ on:
     paths:
       - "web/**"
       - "rust/arm-wasm/**"
-      - "rust/arm-core/**"
       - "scripts/arm-wasm-check.mjs"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

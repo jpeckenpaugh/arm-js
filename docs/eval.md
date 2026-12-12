@@ -15,8 +15,7 @@ make payload-gate         # all 15 payloads vs qemu-arm (required on push)
 make mutation             # 20-mutant negative control (expect >=18/20)
 make determinism-envelope # measured determinism table
 make determinism-negative # injected time leak must turn the check red
-make arm-core-test        # Rust core unit tests
-make arm-core-diff        # Rust core micro-programs vs the JS oracle
+make arm-core-diff        # published ldlt-arm-core micro-programs vs the JS oracle
 make arm-run-check        # loader seam: DTB magic + image/initrd ranges
 make umpire-core          # play UMPIRE bare-metal on the Rust CPU
 make umpire-core-check    # bare-metal transcripts vs qemu-arm
@@ -51,10 +50,9 @@ coverage tooling in detail.
 
 ## What runs
 
-`make fast` runs the Rust `arm-core` tests first, then `./eval.sh --fast`
-(below). `./eval.sh --fast` alone does not run `arm-core`.
+`make fast` runs `./eval.sh --fast` (below).
 
-1. `cargo test --manifest-path rust/arm9p/Cargo.toml` — 11 protocol + 4 fuzz
+1. `cargo test --manifest-path ldlt-arm9p/Cargo.toml` — 11 protocol + 4 fuzz
    tests.
 2. `node misc/rust9p-selftest.js` — 15 synthetic 9P checks.
 3. `node misc/virtio-usedring-test.js` — virtio used-ring wrap/no-overrun test.

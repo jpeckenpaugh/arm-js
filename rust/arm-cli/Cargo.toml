@@ -10,4 +10,4 @@ name = "arm-cli"
 path = "src/main.rs"
 
 [dependencies]
-arm-core = { path = "../arm-core" }
+arm-core = { package = "ldlt-arm-core", version = "0.1.0" }
